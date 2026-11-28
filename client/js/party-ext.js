@@ -4,4 +4,5 @@
    swing(tg), act(), sub(), result(), teardown }. Messages a game sends use a `k` starting with 'x'. */
 import harvest from './party-harvest.js';
 import roundup from './party-roundup.js';
-export const EXT_GAMES = [harvest, roundup];
+import fossil from './party-fossil.js';
+export const EXT_GAMES = [harvest, roundup, fossil];

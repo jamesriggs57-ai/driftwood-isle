@@ -188,6 +188,80 @@ const OUTFIT_BUILD = {
     const patch=new THREE.Mesh(new THREE.CircleGeometry(0.1,28), letterMat(c, 0xf6f2ea)); patch.castShadow=false; onSurf(body, patch, 0.84, 0.4, 0.5, 0.008);
     for (const s of [-1,1]) onSurf(body, mesh(new THREE.BoxGeometry(0.03,0.14,0.016), Lt), 0.5, s*0.7, 0.5, 0.01); },
 };
+/* ---------- v1.80 dresses, skirts and cute tops ---------- */
+function floralMat(c){ return texMat('floral:'+c, 128,128,(x,W,H)=>{ x.fillStyle=hexCss(c); x.fillRect(0,0,W,H);
+  const pet=[hexCss(mix(c,0xffffff,0.85)), hexCss(lum(c)>0.6?shade(c,-0.22):mix(c,0xffffff,0.5))]; let s=5; const r=()=>{ s=(s*16807)%2147483647; return s/2147483647; };
+  for (let i=0;i<14;i++){ const cx=r()*W, cy=r()*H, R=4+r()*3; x.fillStyle=pet[i%2]; for (let k=0;k<5;k++){ const a=k/5*TAU; x.beginPath(); x.arc(cx+Math.cos(a)*R, cy+Math.sin(a)*R, R*0.62, 0, TAU); x.fill(); }
+    x.fillStyle='#f8d050'; x.beginPath(); x.arc(cx,cy,R*0.45,0,TAU); x.fill(); }
+  x.fillStyle='rgba(90,150,80,.7)'; for (let i=0;i<18;i++){ x.beginPath(); x.ellipse(r()*W, r()*H, 3, 1.4, r()*3, 0, TAU); x.fill(); } }, { roughness:0.8, side:THREE.DoubleSide }, [4,2]); }
+function ginghamMat(c){ return texMat('gingham:'+c, 64,64,(x,W,H)=>{ x.fillStyle='#fbf8f2'; x.fillRect(0,0,W,H); x.fillStyle=hexCss(c);
+  for (let i=0;i<4;i++){ x.globalAlpha=0.5; x.fillRect(i*16,0,8,H); x.fillRect(0,i*16,W,8); } x.globalAlpha=1; }, { roughness:0.8, side:THREE.DoubleSide }, [8,3]); }
+function heartKnitMat(c){ return texMat('heartknit:'+c, 128,128,(x,W,H)=>{ const base=hexCss(c), lt=hexCss(shade(c,0.07)), dk=hexCss(shade(c,-0.09)); x.fillStyle=base; x.fillRect(0,0,W,H);
+  const rows=14, rh=H/rows; for (let j=0;j<rows;j++) for (let i=0;i<16;i++){ const cx=i*8+4, y0=j*rh; x.fillStyle=lt; x.beginPath(); x.ellipse(cx-2,y0+rh*0.5,2.2,rh*0.42,0.5,0,TAU); x.fill(); x.beginPath(); x.ellipse(cx+2,y0+rh*0.5,2.2,rh*0.42,-0.5,0,TAU); x.fill(); x.strokeStyle=dk; x.lineWidth=0.7; x.beginPath(); x.moveTo(cx,y0+rh*0.1); x.lineTo(cx,y0+rh*0.95); x.stroke(); }
+  const heart=(cx,cy,s)=>{ x.beginPath(); x.moveTo(cx,cy+s*0.6); x.bezierCurveTo(cx-s*0.95,cy-s*0.05,cx-s*0.55,cy-s*0.9,cx,cy-s*0.42); x.bezierCurveTo(cx+s*0.55,cy-s*0.9,cx+s*0.95,cy-s*0.05,cx,cy+s*0.6); x.fill(); };
+  x.fillStyle=lum(c)>0.75 ? '#e2486a' : '#fbf6ee'; for (let j=0;j<2;j++) for (let i=0;i<2;i++) heart(32+i*64+(j%2)*32, 34+j*64, 15); }, { roughness:0.95 }, [3,1]); }
+function polkaMat(c, dot=0xffffff){ return texMat('polka:'+c+':'+dot, 64,64,(x,W,H)=>{ x.fillStyle=hexCss(c); x.fillRect(0,0,W,H); x.fillStyle=hexCss(dot);
+  for (const [cx,cy] of [[16,16],[48,48]]){ x.beginPath(); x.arc(cx,cy,7,0,TAU); x.fill(); } }, { roughness:0.5 }, [2,1]); }
+// a ribbon bow: two loops, a knot and (unless tails:false) two tails hanging from the knot. Faces +z.
+function ribbonBow(parent, M, o={}){ const b=new THREE.Group(); parent.add(b); const L=o.loop||0.075, T=o.thick||0.026, K=o.knot||M, TL=L*(o.tailLen||2.1);
+  for (const s of [-1,1]){ const lp=mesh(new THREE.TorusGeometry(L,T,10,24), M, s*L*1.15,0.004,0, b); lp.scale.set(1.3,0.85,0.55); lp.rotation.z=s*0.15;
+    if (o.tails!==false){ const p=new THREE.Group(); p.position.set(0,0,-0.006); p.rotation.z=s*0.32; b.add(p); mesh(new THREE.BoxGeometry(L*0.62,TL,0.014), M, 0,-TL/2,0, p);
+      const tip=mesh(new THREE.ConeGeometry(L*0.31,L*0.5,3), M, 0,-TL-L*0.12,0, p); tip.scale.z=0.15; } }
+  mesh(sph(T*1.4,12,10), K, 0,0,0.008, b).scale.set(1,1.15,0.8); return b; }
+// a skirt from a lathe profile, with pleats (k = how deep) or a soft wave
+function skirt(body, pts, m, o={}){ const g=lathe(pts, o.seg||64), p=g.attributes.position, y0=pts[0][1], y1=pts[pts.length-1][1];
+  if (o.pleat || o.wave) for (let i=0;i<p.count;i++){ const x=p.getX(i), z=p.getZ(i), y=p.getY(i), a=Math.atan2(z,x), f=Math.max(0,Math.min(1,(y0-y)/(y0-y1)));
+    const w = o.pleat ? 1+o.pleat*f*(2/Math.PI)*Math.asin(Math.sin(a*(o.n||14))) : 1+o.wave*f*Math.sin(a*(o.n||12)); p.setX(i,x*w); p.setZ(i,z*w); if (o.wave) p.setY(i, y+Math.cos(a*(o.n||12))*o.wave*0.25*f); }
+  g.computeVertexNormals(); const s=mesh(g, m, 0,0,0, body); s.scale.z=o.zs||0.9; return s; }
+const hemRing = (body, y, r, t, m, zs=0.9) => { const h=mesh(new THREE.TorusGeometry(r,t,8,56), m, 0,y,0, body); h.rotation.x=Math.PI/2; h.scale.set(1,zs,1); return h; };
+const puffs = (arms, m, band) => { for (const a of arms){ const s=a.userData.side; const pf=mesh(sph(0.15,20,14), m, s*0.02,-0.02,0, a); pf.scale.set(1,0.82,1);
+  if (band){ const b=mesh(new THREE.TorusGeometry(0.122,0.016,6,24), band, s*0.04,-0.12,0, a); b.rotation.order='ZXY'; b.rotation.set(Math.PI/2,0,s*0.25); } } };
+const strap = (body, m, s, r=0.02, front=0.4, back=0.4, yF=0.95, yB=0.95) => mesh(tubeG([surf(0.5,yF,s*front), [s*0.23,1.115,0.06], [s*0.23,1.115,-0.08], surf(0.5,yB,Math.PI-s*back)], r, 24, 6), m, 0,0,0, body);
+Object.assign(OUTFIT_BUILD, {
+  sundress(body, arms, c){ const F=floralMat(c), T=satin(lum(c)>0.75 ? shade(c,-0.25) : 0xfaf4ea);
+    shell(body,0.492,0.24,0.52,F); band(body, TORSO_Y+Math.cos(Math.PI*0.24)*0.492*0.92, radAt(0.492,TORSO_Y+Math.cos(Math.PI*0.24)*0.492*0.92)+0.004, 0.014, T);
+    skirt(body, [[0.45,0.64],[0.5,0.52],[0.56,0.38],[0.61,0.24],[0.6,0.21]], F, { wave:0.025, n:9 });
+    for (const s of [-1,1]) strap(body, T, s, 0.014, 0.35, 0.35, 0.93, 0.93);
+    band(body,0.66,radAt(0.492,0.66)+0.01,0.02,T); const b=ribbonBow(body, T, { loop:0.05, thick:0.018, tailLen:1.6 }); b.position.copy(surf(0.53,0.66,0)); },
+  tutu(body, arms, c){ const C=satin(c);
+    shell(body,0.49,0.14,0.64,C); sleeves(arms, C, 0.01);
+    [[0.6,0.84,0.62],[0.565,0.8,0.42],[0.53,0.76,0.22]].forEach(([y,R,w],k)=>skirt(body, [[0.44,y],[0.62,y-0.03],[R,y-0.09]], mat(mix(c,0xffffff,w),{ side:THREE.DoubleSide, roughness:0.75 }), { wave:0.06, n:18+k*3 }));
+    band(body,0.62,radAt(0.49,0.62)+0.01,0.022,satin(shade(c,-0.12)));
+    const b=ribbonBow(body, satin(mix(c,0xffffff,0.5)), { loop:0.045, thick:0.016, tails:false }); b.position.copy(surf(0.52,1.0,0)); b.rotation.x=-0.4;
+    for (let i=0;i<9;i++){ const a=-0.9+i*0.225, p=surf(0.5,0.86-Math.abs(a)*0.06,a); mesh(sph(0.012,6,4), glowM(0xfff4d0,0.6), p.x,p.y,p.z+0.004, body, false); } },
+  pinafore(body, arms, c){ const W=mat(0xfaf6ee), C=mat(c,{ side:THREE.DoubleSide }), D=mat(shade(c,-0.12));
+    shell(body,0.488,0.12,0.56,W); puffs(arms, W, D); band(body,1.08,0.25,0.035,W,0,0.9);
+    shell(body,0.496,0.44,0.58,C);
+    onSurf(body, mesh(new THREE.BoxGeometry(0.34,0.26,0.03), C), 0.84, 0, 0.5, 0.012);
+    for (const s of [-1,1]){ strap(body, C, s, 0.022, 0.3, 0.35, 0.96, 0.76); const h=mesh(extrude(heartShape(0.045),0.012,0.004), W); onSurf(body, h, 0.95, s*0.3, 0.52, 0.01); }
+    skirt(body, [[0.44,0.62],[0.5,0.5],[0.57,0.34],[0.6,0.24],[0.58,0.21]], C);
+    hemRing(body, 0.215, 0.588, 0.02, W);
+    onSkirt(body, mesh(extrude(heartShape(0.075),0.012,0.004), D), 0.38, 0.35, 0.552, 0.9); },
+  skirtset(body, arms, c){ const W=mat(0xfaf6ee), P=plaidMat(c), PD=mat(0xffffff,{ map:P.map, side:THREE.DoubleSide, roughness:0.85 });
+    shell(body,0.488,0.12,0.6,W); sleeves(arms, W, 0.05); band(body,1.08,0.25,0.035,W,0,0.9);
+    const b=ribbonBow(body, satin(shade(c,-0.05)), { loop:0.055, thick:0.02, tailLen:1.8 }); b.position.copy(surf(0.53,1.0,0)); b.rotation.x=-0.45;
+    skirt(body, [[0.45,0.63],[0.5,0.55],[0.56,0.42],[0.6,0.3],[0.595,0.28]], PD, { pleat:0.035, n:14 });
+    band(body,0.6,radAt(0.49,0.6)+0.012,0.024,mat(shade(c,-0.18))); },
+  heartknit(body, arms, c){ const H=heartKnitMat(c), R=knit(shade(c,-0.06),null,20), skC=lum(c)>0.72 ? shade(c,-0.3) : mix(c,0xffffff,0.78);
+    shell(body,0.5,0.12,0.6,H); sleeves(arms, H, 0.15, { cuff:R, cr:0.114, ct:0.03 }); band(body,1.08,0.24,0.05,R,0,0.9);
+    const yb=TORSO_Y+Math.cos(Math.PI*0.6)*0.5*0.92; band(body, yb, radAt(0.5,yb)+0.006, 0.03, R);
+    skirt(body, [[0.44,0.6],[0.5,0.5],[0.56,0.38],[0.6,0.28],[0.59,0.26]], mat(skC,{ side:THREE.DoubleSide }));
+    const lace=mat(0xfffaf0); for (let i=0;i<30;i++){ const a=i/30*TAU; mesh(sph(0.026,8,6), lace, Math.sin(a)*0.592, 0.262, Math.cos(a)*0.592*0.9, body, false).scale.set(1,0.6,1); } },
+  gingham(body, arms, c){ const G=ginghamMat(c), W=mat(0xfaf6ee), WD=mat(0xfaf6ee,{ side:THREE.DoubleSide, roughness:0.6 });
+    shell(body,0.49,0.13,0.52,G); puffs(arms, G, W); band(body,1.08,0.25,0.035,W,0,0.9);
+    skirt(body, [[0.45,0.64],[0.51,0.5],[0.59,0.32],[0.63,0.22],[0.62,0.2]], G);
+    skirt(body, [[0.615,0.215],[0.65,0.17],[0.67,0.15]], WD, { wave:0.05, n:20 });
+    band(body,0.66,radAt(0.49,0.66)+0.01,0.026,W); const b=ribbonBow(body, W, { loop:0.07, thick:0.024, tailLen:2.4 }); b.position.copy(surf(0.53,0.66,Math.PI)); b.rotation.y=Math.PI; },
+  princess(body, arms, c){ const C=satin(c), CL=mat(mix(c,0xffffff,0.4),{ roughness:0.4 }), SK=mat(c,{ roughness:0.36, side:THREE.DoubleSide }), G1=gold();
+    const yT=TORSO_Y+Math.cos(Math.PI*0.22)*0.49*0.92; shell(body,0.49,0.22,0.56,C); band(body, yT, radAt(0.49,yT)+0.006, 0.014, G1);
+    puffs(arms, CL, G1);
+    const prof=[[0.44,0.64],[0.53,0.52],[0.63,0.36],[0.72,0.2],[0.76,0.11],[0.745,0.08]];
+    skirt(body, prof, SK, { wave:0.018, n:8, zs:0.92 });
+    skirt(body, prof.slice(1).map(([r,y])=>[r*1.03+0.008,y+0.005]), mat(mix(c,0xffffff,0.6),{ side:THREE.DoubleSide, transparent:true, opacity:0.45, roughness:0.5, depthWrite:false }), { wave:0.04, n:10, zs:0.92 });
+    hemRing(body, 0.085, 0.75, 0.014, G1, 0.92); band(body,0.64,radAt(0.49,0.64)+0.01,0.018,G1);
+    const gem=glowM(0xfff2c8,0.7); for (let i=0;i<14;i++){ const a=i/14*TAU, y=0.3+(i%2)*0.1, r=y>0.35?0.635:0.682; mesh(sph(0.018,8,6), gem, Math.sin(a)*(r+0.03), y, Math.cos(a)*(r+0.03)*0.92, body, false); }
+    const st=mesh(extrude(starShape(0.045,0.02),0.012,0.004), G1); onSurf(body, st, 0.9, 0, 0.5, 0.012); },
+});
 export function buildOutfitNew(kind, body, arms, color, sc){ const f=OUTFIT_BUILD[kind]; if (!f) return false; f(body, arms, color, sc); return true; }
 
 /* ================= accessories ================= */
@@ -360,6 +434,37 @@ const ACC_BUILD = {
     mesh(new THREE.ConeGeometry(0.03,0.05,10), mat(0xc82838), 0,-0.17,0, b).rotation.x=Math.PI; mesh(sph(0.03,10,8), mat(0xffffff,{ transparent:true, opacity:0.6 }), -0.08,0.08,0.11, b, false).scale.set(1,1.6,0.4);
     ctx.anim((t)=>{ piv.rotation.z=Math.sin(t*1.3)*0.08; piv.rotation.x=Math.sin(t*0.9+1)*0.06; b.rotation.y=Math.sin(t*0.7)*0.4; }); },
 };
+/* ---------- v1.80 bows ---------- */
+// a bow on the upper right of the head, standing up and facing forward
+function hairBow(c, M){ const b=ribbonBow(CUR.head, M||satin(c), { knot:satin(shade(c,-0.08)), tailLen:1.5 }); b.position.set(0.34,0.47,0.12); b.rotation.set(-0.1,0.4,-0.55); b.scale.setScalar(1.3); return b; }
+Object.assign(ACC_BUILD, {
+  bow_pink(){ hairBow(0xf590b8); },
+  bow_red(){ hairBow(0xd8303e); },
+  bow_lav(){ hairBow(0xb89ae8); },
+  bow_mint(){ hairBow(0x8ad8b8); },
+  bow_sky(){ hairBow(0x7ab8ec); },
+  bow_white(){ hairBow(0xfaf6ee); },
+  bow_dots(){ hairBow(0xd8303e, polkaMat(0xd8303e)); },
+  twinbows(){ const M=satin(0xf590b8), K=satin(0xe27aa2); for (const s of [-1,1]){ const b=ribbonBow(CUR.head, M, { knot:K, tailLen:1.4 }); b.position.set(s*0.4,0.36,0.1); b.rotation.set(-0.1,s*0.6,-s*0.35); b.scale.setScalar(0.95); } },
+  bowband(){ const g=new THREE.Group(); g.rotation.x=-0.28; CUR.head.add(g); const M=satin(0xe2486a);
+    const a=mesh(new THREE.TorusGeometry(0.585,0.026,8,48,Math.PI), M, 0,0,0, g); a.scale.set(1.06,0.95,1.4);
+    const b=ribbonBow(g, M, { knot:satin(0xc83858), tailLen:1.3 }); b.position.set(0.37,0.46,0.04); b.rotation.set(0,0.3,-0.65); b.scale.setScalar(1.15); },
+  heartshades(){ const g=faceGroup(), F=gloss(0xf06aa0), L=mat(0xff7aa8,{ roughness:0.05, transparent:true, opacity:0.6, depthWrite:false });
+    for (const s of [-1,1]){ const h=new THREE.Group(); h.position.set(s*0.2,0.03,0.585); h.rotation.y=s*0.22; g.add(h);
+      const out=heartShape(0.16); out.holes.push(heartShape(0.122)); mesh(extrude(out,0.02,0.005), F, 0,0,0, h); mesh(new THREE.ShapeGeometry(heartShape(0.125)), L, 0,0,-0.002, h, false);
+      bar(g, F, [s*0.32,0.06,0.53], [s*0.56,0.1,0.06], 0.014, 0.014); }
+    mesh(new THREE.TorusGeometry(0.05,0.012,6,14,Math.PI), F, 0,0.06,0.6, g); },
+  choker(){ const g=neckGroup(), V=mat(0x3a1e34,{ roughness:0.75 }), P=satin(0xf08ab0);
+    band(g, 1.02, radAt(0.5,1.02)+0.012, 0.02, V);
+    const b=ribbonBow(g, P, { loop:0.04, thick:0.014, tailLen:1.4 }); b.position.copy(surf(0.52,1.0,0)); b.rotation.x=-0.5;
+    const h=mesh(extrude(heartShape(0.035),0.01,0.003), gold()); onSurf(g, h, 0.93, 0, 0.5, 0.014); },
+  neckbow(){ const g=neckGroup(), P=satin(0xf27aa8);
+    band(g,1.06,0.27,0.014,P,0,0.9);
+    const b=ribbonBow(g, P, { knot:satin(0xe0628f), loop:0.08, thick:0.028, tailLen:2.6 }); b.position.copy(surf(0.53,0.95,0)); b.rotation.x=-0.4; b.scale.setScalar(1.15); },
+  backbow(){ const g=backGroup(), P=satin(0xf6a8c4), K=satin(0xe890b0);
+    band(g, 0.74, radAt(0.5,0.74)+0.01, 0.026, P);
+    const b=ribbonBow(g, P, { knot:K, loop:0.09, thick:0.03, tailLen:2.4 }); b.position.copy(surf(0.53,0.74,Math.PI)); b.rotation.y=Math.PI; b.scale.setScalar(1.8); },
+});
 // hat holder: y = height on the head, tilt back (x), tilt sideways (z)
 let CUR=null;
 function hatGroup(c, y, rx=0, rz=0){ const g=new THREE.Group(); g.position.set(0,y,-0.02); g.rotation.set(rx,0,rz); CUR.head.add(g); return g; }

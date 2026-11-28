@@ -155,7 +155,7 @@ export function createSewing(C){
       h+=sl(d.shape===1?'Size':'Width','w'); if (d.shape!==1) h+=sl('Length','d');
       h+=row('Edge','edge',T.RUG_EDGES)+row('Pile','pile',T.RUG_PILES);
       h+=`<div style="margin:8px 0 2px"><b>Edge colour</b></div><div>${palette(d.ec).map(i=>`<button data-sec="${i}" title="${T.YARN_NAMES[i]}" style="width:22px;height:22px;border-radius:50%;margin:0 3px 3px 0;background:${hex(T.YARN[i])};border:3px solid ${d.ec===i?'#5b4336':'#fff'};box-shadow:0 0 0 1px #e7d1a6"></button>`).join('')}</div>`; }
-    else { h+=row('Garment','base',T.GARMENTS)+row('Sleeves','sleeve',T.SLEEVES)+row('Length','hem',T.HEMS)+row('Skirt','flare',T.FLARES, !(d.base===1||d.base===4));
+    else { h+=row('Garment','base',T.GARMENTS)+row('Sleeves','sleeve',T.SLEEVES)+row('Length','hem',T.HEMS)+row('Skirt','flare',T.FLARES, !T.hasSkirt(d.base));
       const used=T.altList(d.alts).length; h+=`<div style="margin:8px 0 2px"><b>Alterations</b> <span class="muted">${used}/${L().alts}</span></div><div>${T.ALTS.map((a,i)=>{ const on=!!(d.alts&(1<<i)), lock=a.lv>l || (!on && used>=L().alts); return chip(a.name, `data-salt="${i}"`, on, lock, a.lv>l?lockTitle(a.lv):lock?'You can\'t add more yet':''); }).join('')}</div>`; }
     // the painter
     h+=`<div style="margin:12px 0 4px"><b>Paint it</b> <span class="muted">· ${G}x${G}${G<maxG?` · <a href="#" id="sxFiner">use your ${maxG}x${maxG} grid</a>`:''}</span></div>

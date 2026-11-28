@@ -293,7 +293,7 @@ Object.assign(FURN_BUILDERS, {
 
 /* ---------- wardrobe icons ---------- */
 ITEM_BUILDERS.wear = (g, d) => {
-  if (d.w==='outfit'){ const c=CH.buildCritter({ sp:'bear', c:0, top:d.i, tc:({5:14,6:2,7:11,8:0,9:10,10:14,11:9,12:5,13:7,14:13})[d.i]??5, e:0, n:0, m:0, f:0 }); c.rotation.y=-0.35; g.add(c); return; }
+  if (d.w==='outfit'){ const c=CH.buildCritter({ sp:'bear', c:0, top:d.i, tc:({5:14,6:2,7:11,8:0,9:10,10:14,11:9,12:5,13:7,14:13,15:16,16:21,17:7,18:0,19:20,20:5,21:15})[d.i]??5, e:0, n:0, m:0, f:0 }); c.rotation.y=-0.35; g.add(c); return; }
   if (d.w==='color'){ const col=CH.OUTFIT_COLORS[d.i]; const bolt=new THREE.Group(); bolt.rotation.set(0,0.5,0); g.add(bolt);
     mk(CYL(0.32,0.32,0.9,32), fabricMat(col,'plain'), 0,0.32,0,bolt).rotation.z=Math.PI/2; mk(CYL(0.08,0.08,0.96,12), woodMat(0xc99a6a), 0,0.32,0,bolt).rotation.z=Math.PI/2;
     const fl=mk(G.box(0.9,0.02,0.5), fabricMat(col,'plain'), 0,0.01,0.3,bolt); fl.rotation.x=0.05; mk(G.tor(0.33,0.02,8,30), M(0xf2ead8), 0.2,0.32,0,bolt).rotation.y=Math.PI/2; return; }

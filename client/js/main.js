@@ -2394,7 +2394,8 @@ function townNewDay(key){
   if (T.leaving && now>=dayNum(T.leaving.day)){ const id=T.leaving.id; storyOnLeave(id); T.res=T.res.filter(x=>x!==id); T.left[id]=now; T.leaving=null; T.departed=id; T.last=T.last||key;
     Q.active=Q.active.filter(f=>f.who!==id && f.to!==id); delete Q.offers[id]; }
   if (T.hallPend){ T.hall=Math.min(2,(T.hall||0)+1); T.hallPend=false; T.fund=0; T.hallNews=true; T.moveOffer=true; }
-  if (S.museum.grow){ const plans=museumExpand(); S.museum.grow=0; if (plans.length){ S.museum.grewNews=plans; S.museum.moveOffer=true; } }
+  // v1.80 Thistle only offers to move the museum when the building outside grows a step, not for new tanks or cases inside
+  if (S.museum.grow){ const t0=S.museum.tier||0, plans=museumExpand(); S.museum.grow=0; if (plans.length){ S.museum.grewNews=plans; if ((S.museum.tier||0)>t0) S.museum.moveOffer=true; } }
   if (T.next && T.res.length>=townCap()) T.next=null;   // saves from before v1.19 may have someone booked without room
   const ref = Math.max(dayNum(T.day0), T.last ? dayNum(T.last) : 0, T.lastNew ?? 0);   // v1.58 a keeper turning up counts too
   if (!T.next && T.res.length<townCap() && now-ref>=MOVE_GAP && mulberry32(hashStr(key+':movein:'+S.seed))()<MOVE_DAILY){
@@ -5571,7 +5572,7 @@ const MOVE_OFFER = {
   aquarium:'Ooh, with the new tanks going in we could move the whole shop! Closer to the water, maybe? Anywhere you like, partner.',
   garden:'Since we\'re building anyway... do you want the shop somewhere sunnier? Or shadier? Your call!',
   hall:'The builders say that if the hall is ever going to stand somewhere else, now\'s the time, dear. Shall we pick a new spot?',
-  museum:'Hm. The builders have finished in the museum. While the scaffolding still stands one could, in principle, move the entire museum. Would you like to?',
+  museum:'Hm. The builders have finished the museum\'s new front. While the scaffolding still stands one could, in principle, move the entire museum. Would you like to?',
   inc:'With the new {name}, I could set up somewhere else if you\'d like. Want to show me a spot?' };
 function offerMove(key, who, line, back){
   if (VISIT || GUEST || TRIP || !placeOf(key)) { if (back) back(); return; }

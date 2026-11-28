@@ -572,3 +572,10 @@ Code: `lighthouse.js` (shared `stairMove`, `stairTap`, `deckMove`, `followCam`, 
 - **Wendell's balcony.** A ring balcony under the tower's eaves (`buildTower`, `userData.balcony`), reached by a little door in the observatory glass ("Out on the balcony"). Friendship with Wendell (`S.kfriend.wendell`) of 5 or more (`BALCONY_FRIEND`): a daily chat is +1, a favor +3. Below that he stops you at the door. Out there you walk round the rail with the usual camera and walk back in at the door (`towertop.js`). Wendell had no existing "stops you" code; this is new.
 - Test hooks: `window.__game.v147.towerRoof`, `window.__game.v147.balcony`, `window.__game.v127.perch`.
 - Save: `S.magic.balcony` (Wendell's first-time line).
+
+## v1.79: a bad piece of save data no longer stops the island loading
+Code: `main.js` (`loadSafe`, `LOAD_SKIPPED`, search `v1.79`), `boot.js` (`launch`, `loadFailed`), `online.js` (`holdSaves`).
+- **Skip, don't hang.** Each load step that reads saved data runs through `loadSafe(what, fn)`: stumps, plants, ground items, the new day, today's finds, favors, each piece of furniture, each islander going home, each garden, the town buildings and the town. If one throws, that piece is skipped, the rest of the island loads, and once you're in a toast lists what was skipped ("Nothing was deleted; it stays in your save").
+- **Junk entries.** Right after `migrate`, null or non-object entries in `placed`, `plants`, `ground`, `stumps`, `gardens` and `inv` are left out, and a garden's `cells` keep only `'i,j'` strings (the garden editor reads them every frame).
+- **If the game still can't start**, `boot.js` replaces "Building the island..." with a "Your island didn't load" screen showing the error message and file and line, plus Try again. `online.js` `holdSaves()` stops any further pushes to the server from that load.
+- Wiki: Guest mode vs an account, "If your island won't load".

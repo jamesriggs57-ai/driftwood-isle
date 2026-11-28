@@ -239,10 +239,28 @@ function info(title, text) { return new Promise(r => { const el = screen(`<h2 st
 
 async function launch(B) {
   window.__BOOT = B;
-  const net = await import('./online.js');
-  net.setup(B);   // save handlers, live room, friends panel
-  await import('./main.js');
-  net.afterGame();
+  let net = null;
+  try {
+    net = await import('./online.js');
+    net.setup(B);   // save handlers, live room, friends panel
+    await import('./main.js');
+  } catch (e) { try { if (net && net.holdSaves) net.holdSaves(); } catch {} loadFailed(e); return; }
+  net.afterGame();   // the island is up by now; a problem here (friends panel) shouldn't cover the game
+}
+// v1.79: if the game can't start, say so and show what went wrong, instead of sitting on "Building the island..." forever.
+// Saving to the server stops as soon as a load goes wrong, so the island stored there stays as it was.
+function loadFailed(e) {
+  console.error(e);
+  const msg = String((e && e.message) || e || 'Unknown error').slice(0, 300);
+  const at = String((e && e.stack) || '').split('\n').map(l => l.trim()).find(l => /\.js:\d+/.test(l)) || '';
+  const where = (at.match(/([\w-]+\.js):(\d+)/) || []).slice(1).join(' line ');
+  const ld = $('#loading'); if (ld) ld.textContent = '';
+  const el = screen(`<h2 style="margin:0 0 6px">Your island didn't load</h2>
+    <div style="margin-bottom:8px">Something in the game went wrong while building it. Your saved island is safe: the game stops saving as soon as a load goes wrong.</div>
+    <div class="notice" style="margin-bottom:10px;font-size:13px;word-break:break-word"><b>What went wrong</b><br>${esc(msg)}${where ? '<br><span class="muted">' + esc(where) + '</span>' : ''}</div>
+    <div class="muted" style="margin-bottom:10px;font-size:13px">A screenshot of this helps get it fixed.</div>
+    <button class="btn" id="lfR">Try again</button>`);
+  el.querySelector('#lfR').onclick = () => location.reload();
 }
 
 start();

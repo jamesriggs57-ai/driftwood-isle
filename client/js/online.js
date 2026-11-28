@@ -370,6 +370,9 @@ async function openMail(directOnly, fromName) {
   for (const m of list) { const ok = await claim(m.id); if (!ok) { G().net.toast(`${fromName || 'A friend'} sent you something. It's in your mailbox.`); break; } }
 }
 
+// v1.79 the game didn't finish loading: send nothing more to the server, so the island stored there stays as it was
+export function holdSaves() { blocked = true; clearTimeout(timer); }
+
 /* ---------- after the game has loaded ---------- */
 export function afterGame() {
   // panel markup

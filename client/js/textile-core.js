@@ -60,7 +60,9 @@ export const RUG_PILES = [ ['Flat weave',0], ['Plush',1], ['Braided',2] ].map(([
 export const rugSize = s => +(0.6 + s*0.1).toFixed(2);
 
 /* ---------- clothes ---------- */
-export const GARMENTS = [ ['Shirt',0], ['Dress',0], ['Coat',1], ['Overalls',1], ['Robe',2] ].map(([name,lv])=>({ name, lv }));
+export const GARMENTS = [ ['Shirt',0], ['Dress',0], ['Coat',1], ['Overalls',1], ['Robe',2], ['Skirt and top',0] ].map(([name,lv])=>({ name, lv }));
+// garments with a skirt (the Skirt row applies to these)
+export const hasSkirt = base => base===1 || base===4 || base===5;
 export const SLEEVES = [ ['No sleeves',0], ['Short sleeves',0], ['Long sleeves',0], ['Bell sleeves',2], ['Puffed sleeves',3] ].map(([name,lv])=>({ name, lv }));
 export const HEMS = [ ['Cropped',0], ['Regular',0], ['Long',0] ].map(([name,lv])=>({ name, lv }));
 export const FLARES = [ ['Straight',0], ['A-line',0], ['Full',1], ['Ballgown',3] ].map(([name,lv])=>({ name, lv }));

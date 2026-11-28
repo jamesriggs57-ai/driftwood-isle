@@ -735,9 +735,9 @@ ${steps([
  'Gill lends you his old rowboat at the dock. Tap it and pick "Row out to Cay Bay" to go to <b>Cay Bay</b>, or "Row around the island" (see Gill\'s rowboat).',
  'Row with the joystick or WASD. Over old rubble, <b>Drop</b> a starter. Anywhere else, <b>Cast</b>. The way home is the buoy with the tall yellow flag and lamp. A <b>Home</b> tag sits over it, or points to it from the edge of the screen when it is out of sight. Tap the tag to row home from anywhere, or row up to the buoy and press <b>Row home</b>.'])}
 <h3>Reef stages</h3>
-<p>Coral grows over 2 days (sprig, small, full). Fish only arrive between visits. Score = full-grown coral + 5 for each coral kind with 5 or more grown.</p>
+<p>Coral grows over 2 days: a sprig the day you drop it, settled (small) the next day, full grown the day after. Settled coral already draws fish, so <b>3 coral a day after you drop them</b> are enough for First Fins. Fish only arrive between visits, and they gather at the patches where coral has settled. After First Fins, only full-grown coral counts: score = full-grown coral + 5 for each coral kind with 5 or more grown.</p>
 <table class="t"><tr><th>Stage</th><th>Score</th><th>What changes</th></tr>
-<tr><td>Barren</td><td>0</td><td>Grey rubble</td></tr><tr><td>First Fins</td><td>6</td><td>A few fish shadows</td></tr>
+<tr><td>Barren</td><td>0</td><td>Grey rubble</td></tr><tr><td>First Fins</td><td>3 settled coral, or a score of 3</td><td>A few fish shadows and a small school</td></tr>
 <tr><td>Stirring</td><td>15</td><td>Small schools. Gill offers the Dinghy (25,000)</td></tr>
 <tr><td>Schooling</td><td>30</td><td>Schools at each patch; bay fish in Gill's crate; night fish if the lighthouse is lit</td></tr>
 <tr><td>Teeming</td><td>50</td><td>Big shadows, a sea turtle. Trawler (125,000 + 40 planks). Needed for Hollow Crags</td></tr>

@@ -584,10 +584,10 @@ Code: hooks in main.js (search `v1.81`: `camIn`, `camOut`, `snapNorth`, `northNe
 - Test hooks: `window.__game.dbg.yaw`, `window.__game.v126.updateCamera`, `window.__game.v181`.
 - Save: `S.settings.keys.north` (cleared if that key is already used for something else), `S.settings.controls.followCam`.
 
-## v1.82: the Stories tab, and picking what you give for a favor
-Code: main.js only (search `v1.82`): `pickFor`, `storyLog`, `favorLog`, `storyLogHTML`, the Stories tab in `openBook`. Wiki: Favors and the Island Board, Kinds of wood.
+## v1.83: the Stories tab, and picking what you give for a favor
+Code: main.js only (search `v1.83`): `pickFor`, `storyLog`, `favorLog`, `storyLogHTML`, the Stories tab in `openBook`. Wiki: Favors and the Island Board, Kinds of wood.
 - **Stories tab.** The Collection Book's last tab lists open favors, then every storyline that has started (`storyLog`), then finished ones behind a Show finished stories button. Each entry is a title, one line on what it is, and the next step. Steps only use what the characters say in their own lines (for example Hollis's bees say "a real mix of colors" near the hives, so the step gives the count in bloom but not the hidden target of 6). Stories that haven't started (`st:'pending'`, no `SY` entry, a wish not asked yet) aren't listed. Covers the reef, workshop, Wendell's next isle (once asked), the three wish favors, the apiary, tea room, lighthouse, forge, Reef Hall, mill, post office, bathhouse, glade, wreck, reading room, race, flower show, the newcomer and the charter. Each story is wrapped in a try, so one bad save entry can't blank the tab.
 - **Picking what you give.** `pickFor(needs, who, done, cancel)`: needs for one exact item keep their units first; each kind need (a `KIND_WORD` kind, a story need like `fossil`, or `wood`) lists the bag slots that fit, cheapest first (`entryPrice`), with anything the museum lacks last and marked. Single units toggle Giving/Keep, stacks get + and -, a tap past the count swaps out the earliest pick. Skipped (taken straight away) when every unit that fits is the same item, or there are only just enough. Used by item-kind favors, wood favors, and the three wish favors (`finishStory(..., taken)`).
 - Not changed: Sprig's 3 coral fragments, Thistle's millstone trade, Wendell's stream fish, bath salts, town projects and Wendell's isle needs still choose for you.
-- Test hooks: `window.__game.v182` (`pickFor`, `storyLog`, `storyLogHTML`, `favorLog`, `finishStory`, `SY`).
+- Test hooks: `window.__game.v183` (`pickFor`, `storyLog`, `storyLogHTML`, `favorLog`, `finishStory`, `SY`).
 - Save: nothing new.

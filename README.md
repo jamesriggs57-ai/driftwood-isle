@@ -572,3 +572,13 @@ Code: `lighthouse.js` (shared `stairMove`, `stairTap`, `deckMove`, `followCam`, 
 - **Wendell's balcony.** A ring balcony under the tower's eaves (`buildTower`, `userData.balcony`), reached by a little door in the observatory glass ("Out on the balcony"). Friendship with Wendell (`S.kfriend.wendell`) of 5 or more (`BALCONY_FRIEND`): a daily chat is +1, a favor +3. Below that he stops you at the door. Out there you walk round the rail with the usual camera and walk back in at the door (`towertop.js`). Wendell had no existing "stops you" code; this is new.
 - Test hooks: `window.__game.v147.towerRoof`, `window.__game.v147.balcony`, `window.__game.v127.perch`.
 - Save: `S.magic.balcony` (Wendell's first-time line).
+
+## v1.81: the camera turns all the way round outdoors
+Code: hooks in main.js (search `v1.81`: `camIn`, `camOut`, `snapNorth`, `northNeedle`, `hiddenSpot`, `dropNear`), `party.js` (game spot), `lighthouse.js` and `bluffhouse.js` (`restoreYaw`), `index.html` (`#northBtn`).
+- **Free camera.** The outdoor limit (`CAM_OUT_SWING`, 0.45 rad) and the ease back to north are gone. Drag, two-finger twist, right-drag, trackpad swipe and the turn keys all turn it any amount, and it stays where you leave it.
+- **Compass.** Under the map button once the camera is more than 0.15 rad off north (`NORTH_SHOW`). The red tip points north; tap it, or press N (new rebindable key `north`), to ease back to the nearest north. Turning by hand cancels the ease. The pick-up list moves down while it shows.
+- **Rooms and lighthouses.** Going in remembers the outdoor angle (`outYaw`) and starts the room at its usual view. Coming out gives it back, kept within 1.2 rad (`OUT_KEEP`) of looking at your front at the door, so the building never sits between you and the camera.
+- **Spells and story scenes** no longer pull the camera to north. When one ends, the view eases from the scene's angle back to yours over 0.6 s (`yawBlend`).
+- **Things that assumed north.** Drops land on the camera's side of a tree or rock, and `hiddenSpot` checks the camera's side, whichever way it faces. The party game spot avoids trees on the camera's side. Map, tap-to-walk, placing and fishing already worked from any angle. A ray check on a fresh island found no building open at the back.
+- Test hooks: `window.__game.dbg.yaw`, `window.__game.v126.updateCamera`.
+- Save: `S.settings.keys.north` (cleared if that key is already used for something else).

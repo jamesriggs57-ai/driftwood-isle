@@ -188,8 +188,9 @@ else if (S.settings.controls.move!=='tap') S.settings.controls.move='joystick';
 function saveControls(){ try { localStorage.setItem(CTRL_KEY, JSON.stringify(S.settings.controls)); } catch(e){} }
 saveControls();
 // Keyboard shortcuts (Menu > Controls lets you change them)
-const KEY_DEFAULT = { act:'e', swing:' ', tool:'q', bike:'b', sled:'g', bag:'i', turnL:'z', turnR:'c', sneak:'x' };   // v1.77 sneak: X turns slow walking on and off (holding Shift works too)
+const KEY_DEFAULT = { act:'e', swing:' ', tool:'q', bike:'b', sled:'g', bag:'i', turnL:'z', turnR:'c', sneak:'x', north:'n' };   // v1.77 sneak: X turns slow walking on and off (holding Shift works too)
 S.settings.keys = Object.assign({}, KEY_DEFAULT, S.settings.keys||{});
+{ const kb=S.settings.keys; if (Object.keys(kb).some(x=>x!=='north' && kb[x]===kb.north)) kb.north=''; }   // v1.81 a key you already use for something else stays yours
 const KB = () => S.settings.keys;
 if (S.settings.bright===undefined) S.settings.bright=1;
 let saveOK=true;
@@ -265,6 +266,7 @@ const starMat = new THREE.PointsMaterial({ color:0xfff8e0, size:2, sizeAttenuati
 const stars = new THREE.Points(starGeo, starMat); scene.add(stars);
 const moon = new THREE.Mesh(new THREE.SphereGeometry(14, 24, 16), new THREE.MeshBasicMaterial({ color:0xfff3d0, fog:false, transparent:true })); scene.add(moon);
 const hemi = new THREE.HemisphereLight(0xffffff, 0x6a8a50, 1); scene.add(hemi);
+let camYaw=0;   // the camera's turn round you (0 = looking north). Declared early: drops and daily spawns read it while the island loads (v1.81)
 const sun = new THREE.DirectionalLight(0xffffff, 2); sun.castShadow = true;
 sun.shadow.mapSize.set(isMobile?1024:2048, isMobile?1024:2048);
 Object.assign(sun.shadow.camera, { left:-26, right:26, top:26, bottom:-26, near:1, far:120 });
@@ -1964,13 +1966,15 @@ function freeSpotNear(x,z,r,self,maxR=10,ok=null){ const good=(px,pz)=>walkable(
   for (let d=0.25; d<=maxR; d+=0.25){ const n=Math.max(8, Math.round(d*12));
     for (let k=0;k<n;k++){ const a=k/n*Math.PI*2, px=x+Math.cos(a)*d, pz=z+Math.sin(a)*d; if (good(px,pz)) return [px,pz]; } }
   return null; }
-/* Would something lying at (x,z) be hidden from the camera? The camera looks north from the south (+z),
-   so a tree canopy, a rock or a building just south of a spot covers it. */
-function hiddenSpot(x,z){
+/* Would something lying at (x,z) be hidden from the camera? A tree canopy, a rock or a building just on the
+   camera's side of a spot covers it. v1.81 the camera can face any way, so "the camera's side" follows its angle. */
+function hiddenSpot(x,z,yaw=camYaw){
   if (x>500) return false;
-  for (const t of trees){ if (t.removed || (t.rec && t.rec.stage<2)) continue; const dz=t.pos.z-z; if (dz>-0.6 && dz<4.2 && Math.abs(t.pos.x-x)<1.9) return true; }
-  for (const r of rocks){ if (r.removed) continue; const dz=r.pos.z-z; if (dz>-0.3 && dz<1.7 && Math.abs(r.pos.x-x)<1.15) return true; }
-  if (inRects(x, z+1.4, 0.2) || inRects(x, z+2.8, 0.2)) return true;
+  const fx=Math.sin(yaw), fz=Math.cos(yaw);   // from the spot toward the camera
+  const near=(p,a0,a1,side)=>{ const dx=p.x-x, dz=p.z-z, along=dx*fx+dz*fz, across=dx*fz-dz*fx; return along>a0 && along<a1 && Math.abs(across)<side; };
+  for (const t of trees){ if (t.removed || (t.rec && t.rec.stage<2)) continue; if (near(t.pos,-0.6,4.2,1.9)) return true; }
+  for (const r of rocks){ if (r.removed) continue; if (near(r.pos,-0.3,1.7,1.15)) return true; }
+  if (inRects(x+fx*1.4, z+fz*1.4, 0.2) || inRects(x+fx*2.8, z+fz*2.8, 0.2)) return true;
   return false; }
 /* v1.56: things a tree or rock drops share a group (rec.g). Clicking or tapping one picks up the rest of its group too. */
 var DROP_GRP=null;   // var, not let: dropNear can run before this line does
@@ -1982,7 +1986,8 @@ function dropGroup(g, fn){ DROP_CLAIMED.delete(g); const o=DROP_GRP; DROP_GRP=g;
 function dropNear(id, at, rad=1.4, exact=false, meta, grp=DROP_GRP){
   let x=at.x, z=at.z, fallback=null;
   // look for open ground on the camera's side first, and never tuck it behind a tree, rock or building
-  for(let k=0;k<40;k++){ const a = k<20 ? Math.random()*Math.PI : Math.random()*TAU, d=exact?0:(rad*0.7+Math.random()*rad*0.6)*(k<30?1:1.6); const tx=at.x+Math.cos(a)*d, tz=at.z+Math.sin(a)*d;
+  const a0=Math.atan2(Math.cos(camYaw), Math.sin(camYaw))-Math.PI/2;   // v1.81 the half circle toward the camera, whichever way it faces
+  for(let k=0;k<40;k++){ const a = k<20 ? a0+Math.random()*Math.PI : Math.random()*TAU, d=exact?0:(rad*0.7+Math.random()*rad*0.6)*(k<30?1:1.6); const tx=at.x+Math.cos(a)*d, tz=at.z+Math.sin(a)*d;
     if(walkable(tx,tz) && !blocked(tx,tz,0.3)){ if (!hiddenSpot(tx,tz)){ x=tx; z=tz; fallback=null; break; } if (!fallback) fallback=[tx,tz]; } }
   if (fallback){ x=fallback[0]; z=fallback[1]; }
   const rec={ id, x, z, fresh:true }; if(meta) rec.m=meta; if(grp) rec.g=grp; S.ground.push(rec); const gi=new GroundItem(rec); Snd.pop(); save();
@@ -3471,7 +3476,7 @@ function lighthouseAct(lm){   // from the lamp room, at the top of the stair
 // v1.60 the bluff isle loads its lighthouse: the controller for walking in and climbing, and anything left inside its new, bigger footprint moved out
 function setupBluff(I, lm, th){
   const ctx={ tower:lm, cx:th.pos.x, cz:th.pos.z, rot:lm.rotation.y, player, camera, scene, get camTarget(){ return camTarget; }, groundY, Thing, Snd, toast, dialog, fade, save, stopMove, interact, nearestEnt, updateSky, updateCamera,
-    hud:$('#hud'), step:()=>Snd.click(), night:()=>World.night, dialogOpen:()=>!!dlgState, getCamYaw:()=>camYaw, setCamYaw:v=>{ camYaw=v; }, setPerch:p=>{ PERCH=p; },
+    hud:$('#hud'), step:()=>Snd.click(), night:()=>World.night, dialogOpen:()=>!!dlgState, getCamYaw:()=>camYaw, setCamYaw:v=>{ camYaw=v; }, setPerch:p=>{ if (p && !PERCH && !World.inside) outYaw=camYaw; PERCH=p; }, restoreYaw:f=>camOut(f), /* v1.81 out of the lighthouse with the angle you had */
     busy:()=>!!(dlgState || placing || buildMode || magicMode || cine || Fishing.state!=='idle' || knockedDown()),
     prep:()=>{ if (riding) setRiding(false); if (sledding) setSled(false); },
     input:()=>{ const jm=Math.hypot(joy.x,joy.y); if (joy.active && jm>0.15) return [joy.x/jm*clamp((jm-0.15)/0.7,0.25,1), joy.y/jm*clamp((jm-0.15)/0.7,0.25,1)];
@@ -5086,7 +5091,7 @@ function towerRoof(){ if (!towerEnt || !ROOMS.towertop || dlgState) return; cons
   if (((S.kfriend||{}).wendell||0) < BALCONY_FRIEND){ dialog(W.name, W.voice, ['Ah, ah! Not the balcony, if you please.', 'I only let friends out there. Stop for a chat now and then, help me with a favor or two, and we\'ll see.']); return; }
   const out=()=>{ if (!TB || TB.model!==towerEnt.model){ if (TB) TB.door.remove(); TB=TT.makeTowerBalcony(towerBalcCtx()); TB.model=towerEnt.model; }
     Snd.door(); fade(()=>{ for (const id of Object.keys(rebuildOnExit)){ delete rebuildOnExit[id]; setTimeout(()=>rebuildPlace(id),0); }
-      World.inside=null; camYaw=0; OUT.visible=true; for (const k in ROOMS) ROOMS[k].group.visible=false; stopMove(); TB.arrive(); updateSky(); }); };
+      World.inside=null; camYaw=0; northGoal=null; OUT.visible=true; for (const k in ROOMS) ROOMS[k].group.visible=false; stopMove(); TB.arrive(); updateSky(); }); };
   if (!S.magic.balcony){ S.magic.balcony=true; save(); dialog(W.name, W.voice, ['Going out on the balcony? Go on then, you\'ve earned it.', 'Mind the eaves. And don\'t lean on the rail, it\'s older than I am.'], out); return; }
   out(); }
 function towerBalcCtx(){ return { player, camera, scene, model:towerEnt.model, Thing, fade, toast, stopMove, interact, hud:$('#hud'), step:()=>Snd.click(),
@@ -6525,13 +6530,13 @@ function enterRoom(id){
   if (id==='store') storeVisit++;
   if (id==='portal') setTimeout(()=>refreshPortals(), 400);
   if (id==='hall') refreshHallInside();   // v1.49
-  fade(()=>{ const R=ROOMS[id]; World.inside=id; camYaw=0; OUT.visible=false; for(const k in ROOMS) ROOMS[k].group.visible=(k===id);
+  fade(()=>{ const R=ROOMS[id]; camIn(); World.inside=id; OUT.visible=false; for(const k in ROOMS) ROOMS[k].group.visible=(k===id);
     if (Fishing.state!=='idle') reel(); stopMove(); player.pos.set(R.entry[0],0,R.entry[1]); player.face=Math.PI; player.obj.rotation.y=Math.PI; camTarget.copy(player.pos); updateSky(); updateCamera(1);
     const res=residents.find(r=>r.spec.id===id); if (res && res.loc==='in' && !res.asleep){ const P=DIALOGUE[res.spec.personality]; setTimeout(()=>dialog(res.spec.name,res.spec.voice,[fill(P.home[Math.floor(Math.random()*P.home.length)],{c:res.spec.catch})]),350); } });
   Snd.door();
 }
 function exitRoom(){
-  const R=ROOMS[World.inside]; fade(()=>{ for (const id of Object.keys(rebuildOnExit)){ delete rebuildOnExit[id]; setTimeout(()=>rebuildPlace(id),0); } World.inside=null; camYaw=0; OUT.visible=true; for(const k in ROOMS) ROOMS[k].group.visible=false; stopMove();
+  const R=ROOMS[World.inside]; fade(()=>{ for (const id of Object.keys(rebuildOnExit)){ delete rebuildOnExit[id]; setTimeout(()=>rebuildPlace(id),0); } World.inside=null; camOut(0); OUT.visible=true; for(const k in ROOMS) ROOMS[k].group.visible=false; stopMove();
     player.pos.set(R.exit[0],0,R.exit[1]); player.pos.y=groundY(player.pos.x,player.pos.z); player.face=0; player.obj.rotation.y=0; camTarget.copy(player.pos); updateSky(); updateCamera(1); });
   Snd.door();
 }
@@ -7912,7 +7917,7 @@ function setupLighthouse(lh, P){
   const g=lh.g; OUT.add(LH.buildFarIsles(S.seed));
   const ctx={ tower:g, cx:lh.x, cz:lh.z, rot:g.rotation.y, player, camera, scene, get camTarget(){ return camTarget; } /* declared further down, so read it late */, groundY, Thing, Snd, toast, dialog, fade, save, stopMove, interact, nearestEnt, updateSky, updateCamera,
     get TX(){ return TX; }, keeperSpec:P||null, folkKeeper:(x,z,face)=>folkKeeper(P, x, z, roleMenu(P), face), hud:$('#hud'),
-    step:()=>Snd.click(), night:()=>World.night, dialogOpen:()=>!!dlgState, getCamYaw:()=>camYaw, setCamYaw:v=>{ camYaw=v; }, setPerch:p=>{ PERCH=p; }, ray:()=>ray /* v1.78 the stair: tap a tread to walk to it */,
+    step:()=>Snd.click(), night:()=>World.night, dialogOpen:()=>!!dlgState, getCamYaw:()=>camYaw, setCamYaw:v=>{ camYaw=v; }, setPerch:p=>{ if (p && !PERCH && !World.inside) outYaw=camYaw; PERCH=p; }, restoreYaw:f=>camOut(f), /* v1.81 out of the lighthouse with the angle you had */ ray:()=>ray /* v1.78 the stair: tap a tread to walk to it */,
     busy:()=>!!(dlgState || placing || buildMode || magicMode || cine || Fishing.state!=='idle' || knockedDown()),
     prep:()=>{ if (riding) setRiding(false); if (sledding) setSled(false); },
     input:()=>{ const jm=Math.hypot(joy.x,joy.y); if (joy.active && jm>0.15) return [joy.x/jm*clamp((jm-0.15)/0.7,0.25,1), joy.y/jm*clamp((jm-0.15)/0.7,0.25,1)];
@@ -8898,8 +8903,8 @@ function openBoard(){
 
 /* Menu: settings, controls, testing tools */
 let menuOpen=false;
-const KEY_ROWS=[['act','Use / talk / pick up (Enter works too)'],['swing','Use your tool (chop, dig, cast...)'],['tool','Switch tool'],['bike','Hop on the bike'],['sled','Ride the sled'],['bag','Open the bag'],['turnL','Turn the view left'],['turnR','Turn the view right'],['sneak','Sneak on or off (or hold Shift)']];
-const keyName = k => k===' '?'Space' : k.length===1 ? k.toUpperCase() : k[0].toUpperCase()+k.slice(1);
+const KEY_ROWS=[['act','Use / talk / pick up (Enter works too)'],['swing','Use your tool (chop, dig, cast...)'],['tool','Switch tool'],['bike','Hop on the bike'],['sled','Ride the sled'],['bag','Open the bag'],['turnL','Turn the view left'],['turnR','Turn the view right'],['north','Turn the view back to north'],['sneak','Sneak on or off (or hold Shift)']];
+const keyName = k => !k?'None' : k===' '?'Space' : k.length===1 ? k.toUpperCase() : k[0].toUpperCase()+k.slice(1);
 function openMenu(){
   const c=CT();
   const render=()=>{
@@ -9049,6 +9054,12 @@ function mapThumb(){ if (_mapThumb) return _mapThumb; const cv=document.createEl
   x.fillStyle='#7cbf5a'; x.beginPath(); x.ellipse(0,0,13,10,0.3,0,TAU); x.fill(); x.strokeStyle='#e2483d'; x.lineWidth=2.5; x.beginPath(); x.moveTo(3,-3); x.lineTo(9,3); x.moveTo(9,-3); x.lineTo(3,3); x.stroke();
   return _mapThumb=cv.toDataURL(); }
 if (mapBtn) mapBtn.innerHTML=`<img src="${mapThumb()}" alt="">`;
+// v1.81 the compass under the map: shows once the camera is turned more than a little off north, its red tip points north; tap it to turn back
+const northBtn=$('#northBtn'), NORTH_SHOW=0.15;
+if (northBtn){ northBtn.addEventListener('pointerdown', e=>e.stopPropagation()); northBtn.addEventListener('click', e=>{ e.stopPropagation(); Snd.click(); snapNorth(); }); }
+function northNeedle(yaw){ if (!northBtn) return; const w=wrapA(yaw), on=!World.inside && (Math.abs(w)>NORTH_SHOW || northGoal!==null);
+  if (on!==northNeedle.on){ northNeedle.on=on; northBtn.classList.toggle('show', on); $('#hud').classList.toggle('turned', on); }
+  if (on){ const deg=Math.round(w*180/Math.PI); if (deg!==northNeedle.deg){ northNeedle.deg=deg; const n=$('#northNeedle'); if (n){ n.style.transformOrigin='16px 16px'; n.style.transformBox='view-box'; n.style.transform=`rotate(${deg}deg)`; } } } }
 // v1.58 the map frames the island, its far shore and the isles (no longer always centred on the plaza)
 function mapExtent(){ let x0=1e9, z0=1e9, x1=-1e9, z1=-1e9; const grow=(x,z)=>{ x0=Math.min(x0,x); x1=Math.max(x1,x); z0=Math.min(z0,z); z1=Math.max(z1,z); };
   for (let i=0;i<128;i++){ const a=i/128*TAU, r=islandR(a)*1.12; grow(Math.cos(a)*r, Math.sin(a)*r); }
@@ -9394,6 +9405,7 @@ addEventListener('keydown', e=>{ if(e.target.tagName==='INPUT'||e.target.tagName
   if (k===(kb.swing||' ')){ e.preventDefault(); swing(); return; }
   if (k===kb.act||k==='enter'){ e.preventDefault(); if (performance.now()>popupCool) doAction(); return; }
   if (scrim.classList.contains('show')){ if (k===kb.bag && !menuOpen) closePanel(); return; }
+  if (k===kb.north && !PERCH && !buildMode){ snapNorth(); return; }   // v1.81
   if (PERCH) return;   // v1.39 fixes: no bike, sled, tools or bag on the lighthouse stair or gallery
   if (k===kb.sneak && !isTouchDevice){ setSneak(!sneakOn); return; }   // v1.77
   if (k===kb.tool) cycleTool(); else if (k===kb.bike) toggleBike(); else if (k===kb.sled) toggleSled(); else if (k===kb.bag && !buildMode && !placing) openBag(); });
@@ -9559,9 +9571,19 @@ if (screen.orientation && screen.orientation.addEventListener) screen.orientatio
 
 // Canvas pointer: tap, hold-to-walk, pinch-zoom, wheel-zoom
 const ptrs=new Map(); let camDist=isMobile?21:22, pinch0=0, dist0=0;
-// Camera turning: right-drag (mouse), two-finger twist (touch), or Z / C keys. Free indoors; outdoors a small swing that eases back.
-let camYaw=0, camYawHeld=false, rotPtr=null, twist0=0, yaw0=0;
-const CAM_OUT_SWING=0.45;
+// Camera turning: right-drag (mouse), two-finger twist (touch), or Z / C keys. v1.81 free all the way round, indoors and out, and it stays where you leave it.
+let camYawHeld=false, rotPtr=null, twist0=0, yaw0=0;
+const wrapA = a => Math.atan2(Math.sin(a), Math.cos(a));
+let outYaw=0;          // v1.81 the outdoor angle you had before going in somewhere, given back when you come out
+let northGoal=null;    // v1.81 the camera easing back to north (the compass button or N)
+let yawBlend=null, camHandBack=null;   // v1.81 after a spell or cutscene the camera eases from its view back to yours
+function snapNorth(){ northGoal=camYaw-wrapA(camYaw); }
+// going in: remember the outdoor angle (only when coming from outdoors), the room starts at its usual view
+function camIn(){ if (!World.inside && !PERCH) outYaw=camYaw; camYaw=0; northGoal=null; }
+// coming out: your angle again, unless that would put the building between you and the camera. face = the way you face
+// coming out of the door; the camera stays within about 70 degrees of looking at your front, so the walls don't hide you.
+const OUT_KEEP=1.2;
+function camOut(face=0){ camYaw=face+clamp(wrapA(outYaw-face), -OUT_KEEP, OUT_KEEP); northGoal=null; }
 canvas.addEventListener('contextmenu', e=>e.preventDefault());
 canvas.addEventListener('pointerdown', e=>{ if(e.button===2 && !buildMode){ rotPtr={ id:e.pointerId, x:e.clientX }; e.stopImmediatePropagation(); } }, true);
 addEventListener('pointermove', e=>{ if(rotPtr && e.pointerId===rotPtr.id){ camYaw-=(e.clientX-rotPtr.x)*0.008; rotPtr.x=e.clientX; } });
@@ -9664,18 +9686,23 @@ function updateCamera(dt){
     camera.position.set(camTarget.x+Math.sin(yaw)*Math.cos(pitch)*dist, camTarget.y+Math.sin(pitch)*dist, camTarget.z+Math.cos(yaw)*Math.cos(pitch)*dist); camera.lookAt(camTarget);
     camera.setViewOffset(innerWidth, innerHeight, 0, buildEl.offsetHeight*0.5, innerWidth, innerHeight);
     sky.position.copy(camera.position); stars.position.copy(camera.position); sun.target.position.copy(camTarget); sun.position.copy(camTarget).addScaledVector(sunDir,50); return; }
-  if (cine){ camTarget.lerp(cine.camT, Math.min(1,dt*4)); const dist=cine.dist, pitch=cine.pitch||1.0, sh=cine.shake||0; camYaw*=Math.exp(-dt*4);
+  if (cine){ camTarget.lerp(cine.camT, Math.min(1,dt*4)); const dist=cine.dist, pitch=cine.pitch||1.0, sh=cine.shake||0; camHandBack=cine.yaw||0;
     const cy=cine.yaw||0; camera.position.set(camTarget.x+Math.sin(cy)*Math.cos(pitch)*dist+(Math.random()-0.5)*sh, camTarget.y+Math.sin(pitch)*dist+(Math.random()-0.5)*sh, camTarget.z+Math.cos(cy)*Math.cos(pitch)*dist); camera.lookAt(camTarget);
     sky.position.copy(camera.position); stars.position.copy(camera.position); sun.target.position.copy(camTarget); sun.position.copy(camTarget).addScaledVector(sunDir,50); return; }
-  if (magicMode){ camTarget.lerp(magicMode.camT, Math.min(1,dt*6)); const dist=magicMode.dist, pitch=1.05; camYaw*=Math.exp(-dt*4);
+  if (magicMode){ camTarget.lerp(magicMode.camT, Math.min(1,dt*6)); const dist=magicMode.dist, pitch=1.05; camHandBack=0;
     camera.position.set(camTarget.x, camTarget.y+Math.sin(pitch)*dist, camTarget.z+Math.cos(pitch)*dist); camera.lookAt(camTarget);
     sky.position.copy(camera.position); stars.position.copy(camera.position); sun.target.position.copy(camTarget); sun.position.copy(camTarget).addScaledVector(sunDir,50); return; }
   camTarget.lerp(player.pos.clone().add(new THREE.Vector3(0,0.8,0)), Math.min(1,dt*5));
   const turn=(keys[KB().turnR]?1:0)-(keys[KB().turnL]?1:0); if(turn && !dlgState) camYaw+=turn*dt*1.8;
   camYawHeld = !!rotPtr || ptrs.size===2 || !!turn || performance.now()-lookDragT<250;
-  if (!World.inside){ camYaw=clamp(camYaw,-CAM_OUT_SWING,CAM_OUT_SWING); if(!camYawHeld) camYaw*=Math.exp(-dt*2.5); }   // outdoors: north stays up
+  // v1.81 no limit and no spring back: the camera stays at whatever angle you leave it
+  if (camYawHeld) northGoal=null;
+  if (northGoal!==null){ const d=northGoal-camYaw; if (Math.abs(d)<0.003){ camYaw=northGoal; northGoal=null; } else camYaw+=d*Math.min(1,dt*7); }
+  if (camHandBack!==null){ yawBlend={ from:camHandBack, t:0 }; camHandBack=null; }
+  let yaw=camYaw; if (yawBlend){ yawBlend.t+=dt; const u=Math.min(1,yawBlend.t/0.6), k=1-(1-u)**3; yaw=yawBlend.from+wrapA(camYaw-yawBlend.from)*k; if (u>=1) yawBlend=null; }
+  northNeedle(yaw);
   const dist = World.inside ? Math.min(camDist,15) : camDist; const pitch = World.inside ? 0.95 : 0.62+(camDist-11)/25*0.18;
-  const ch=Math.cos(pitch)*dist; camera.position.set(camTarget.x+Math.sin(camYaw)*ch, camTarget.y+Math.sin(pitch)*dist, camTarget.z+Math.cos(camYaw)*ch); camera.lookAt(camTarget);
+  const ch=Math.cos(pitch)*dist; camera.position.set(camTarget.x+Math.sin(yaw)*ch, camTarget.y+Math.sin(pitch)*dist, camTarget.z+Math.cos(yaw)*ch); camera.lookAt(camTarget);
   sky.position.copy(camera.position); stars.position.copy(camera.position);
   sun.target.position.copy(camTarget); sun.position.copy(camTarget).addScaledVector(sunDir,50);
 }
@@ -10081,7 +10108,7 @@ if (VISIT) setTimeout(()=>toast(`Visiting ${BOOT.host.name}'s island${BOOT.host.
 
 addEventListener('visibilitychange', ()=>{ if(document.hidden) save(); else if(Snd.ctx) Snd.ctx.resume(); });
 /* ---------- Party games (v1.14): Bonk Ball and Crown Keeper, in party.js ---------- */
-const PARTY = createParty({ scene, player, meBody, remotes, groundY, walkable, rawHeight, ents, isNpc, World, BOOT, toast, dialog, Snd, puff, sparkBurst, floatText, nameTag, launchRag, endRag, itemToast, addClams, exitRoom,
+const PARTY = createParty({ getCamYaw:()=>camYaw, scene, player, meBody, remotes, groundY, walkable, rawHeight, ents, isNpc, World, BOOT, toast, dialog, Snd, puff, sparkBurst, floatText, nameTag, launchRag, endRag, itemToast, addClams, exitRoom,
   get S(){ return S; },
   addItem:(id)=>addItem(id), dropNear:(id,at)=>dropNear(id,at),
   staticBlocked:(x,z,r)=>!!inRects(x,z,r) || (FENCE_SEGS.length>0 && fenceHit(x,z,r)) || keptOut(x,z),

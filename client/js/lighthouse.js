@@ -182,8 +182,8 @@ export function makeLighthouse(ctx){
   function jumpTop(){   // #dev shortcut: straight out onto the gallery
     if (st.mode!=='off' || ctx.busy()) return false; ctx.prep(); ctx.stopMove(); ctx.setPerch(perch); P.obj.visible=true;
     onDeck(A1, LT.walkR); pose(A1, LT.walkR, LT.G, W(A1)); st.camSnap=true; arrive(); return true; }
-  function outside(){ st.mode='off'; P.obj.visible=true; cutaway(false); fadeTo(U.roofM, false, 1); hud(false); ctx.setPerch(null); ctx.setCamYaw(0);
-    const a=0, p=at(a, LT.rBot+1.1, 0); p.y=ctx.groundY(p.x,p.z); P.pos.copy(p); P.obj.position.copy(p); P.face=W(a); P.obj.rotation.y=P.face;
+  function outside(){ st.mode='off'; P.obj.visible=true; cutaway(false); fadeTo(U.roofM, false, 1); hud(false); ctx.setPerch(null); if (!ctx.restoreYaw) ctx.setCamYaw(0);
+    const a=0, p=at(a, LT.rBot+1.1, 0); p.y=ctx.groundY(p.x,p.z); P.pos.copy(p); P.obj.position.copy(p); P.face=W(a); P.obj.rotation.y=P.face; if (ctx.restoreYaw) ctx.restoreYaw(P.face);   // v1.81 your outdoor angle again, kept on the door's side
     ctx.camTarget.copy(P.pos); ctx.updateSky(); ctx.updateCamera(1); }
   function goDown(){ st.mode='down'; ctx.stopMove(); ctx.fade(outside); ctx.Snd.door(); }
   function arrive(){

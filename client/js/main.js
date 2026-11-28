@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { TAU, clamp, lerp, smooth, mulberry32, hashStr, hash2, vnoise, fbm, weightedPick, inHours, inMonths, fmt, polyDist, segDist, Time, seasonOf } from './util.js';
 import { WOOD_START, WOOD_TEN, WOOD_ORDER, WOOD_MILESTONES, WOOD_PLAN_PRICE, WOOD_TEN_KINDS, WOOD_TEN_MADE, WOOD_BATCH, WOOD_PER_KIND, WOOD_MS_PER_DAY } from './content.js';
 import { TICKET_THEMES } from './content.js';   // v1.39 fixes: captain's parting line
+import { TIPS } from './content.js';   // v1.80 fishing tips: spots, fast water
 import { ITEMS, NATIVE_FRUITS, PLANTS, TOOLS, WOODWORK, BACKPACKS, BASE_SLOTS, HOUSE_LEVELS, RESIDENTS, DIALOGUE, PEDDLER, EVENTS, rarityLabel, RARITY_COLORS, SHOPS, INVEST, KEEPERS, MUSEUM, BUILD,
   FOREIGN_FRUIT_PRICE, FRUIT_REGROW_DAYS, POTIONS, WIZARD, MAGIC, STORY, FAVOR_ASKS, CROPS, RECIPES, ARRIVE, MENTOR, islandSeedPool, ISLAND_SEED_BUY, islandFlowerPool, WILDFLOWER_SEEDS, GARDEN_FENCES, GARDEN_DECOR, FR, RARE_WORK, RARE_ODDS, PLAN_PRICE,
   WEAR_IDS, FAVOR_THEMES, DO_TASKS, ORIGINAL_RESIDENTS, LETTERS, LETTER_IDS, CORAL_KINDS, CORAL_NAMES, CORAL_FISH, NIGHT_BAY } from './content.js';
@@ -139,7 +140,8 @@ const SR = createShopRare({ S:()=>S, TRIP:()=>TRIP, VISIT:()=>VISIT, GUEST:()=>G
   addItem:id=>addItem(id), canAdd:id=>canAdd(id), updateHUD:()=>updateHUD(), itemToast:(...a)=>itemToast(...a), dialog:(...a)=>dialog(...a), openShop:(w,t)=>openShop(w,t),
   unfoundPlans:()=>unfoundPlans(), knowsPlan:fid=>knowsPlan(fid), learnPlan:id=>learnPlan(id), PLAN_PRICE, allowedFind:it=>allowedFind(it),
   homeWaters:()=>['sea','pond', ...(((RIVER&&RIVER.length&&LAY.riverType!=='sea') || XW.some(w=>w.type==='river') || (TERRA_ANY && Object.values(TERRA).some(c=>c&&c.w===2))) ? ['river'] : [])],
-  bayIds:()=>SY.reef&&SY.reef.rowboat ? bayTipIds() : [], boatTier:()=>incOf('boat').tier, gillTips:()=>!VISIT && !GUEST && !!(SY.reef && SY.reef.rowboat) && reefStage()>=1 });
+  bayIds:()=>SY.reef&&SY.reef.rowboat ? bayTipIds() : [], boatTier:()=>incOf('boat').tier, gillTips:()=>!VISIT && !GUEST && !!(SY.reef && SY.reef.rowboat) && reefStage()>=1,
+  zones:who=>who==='gill' ? bayZones() : fishZones(), folk:()=>RESIDENTS.filter(R=>livesHere(R.id)).map(R=>R.name), isleKinds:()=>ISLES.filter(I=>!I.sky).map(I=>I.kind), hour:()=>Time.hour() });   // v1.80 tips point at named water
 // v1.63 custom furniture (custom.js): the Design tab, islanders' requests, sketches, the first-sale bonus
 const CU = createCustom({ S:()=>S, save:()=>save(), toast:(...a)=>toast(...a), Snd, thumb:id=>thumb(id), fmt:n=>fmt(n), countItem:id=>matCount(id), removeItem:(id,n)=>matTake(id,n), addItem:id=>addItem(id), canAdd:id=>canAdd(id),
   dialog:(...a)=>dialog(...a), openPanel:(...a)=>openPanel(...a), closePanel:()=>closePanel(), pBody:()=>pBody, pTitle:()=>pTitle, setFoot:h=>setFoot(h), addClams:n=>addClams(n), noEdit:()=>noEdit(),
@@ -1796,13 +1798,72 @@ const fishes=[];
 const isleNear = (x,z,t=1.7) => { for (const I of ISLES) if (!I.sky && ISL.isleT(I,x,z)<t) return I; return null; };
 const fishHere = (i,type,I) => i.where===type || (i.where==='isle' && type==='sea' && !!I && I.kind===i.isle) || (i.where==='trip' && TRIP && (i.trip||[]).includes(TRIP_THEME) && (i.water==='any' ? type!=='spring' : i.water===type));
 function fishPool(type, x, z){ const h=Time.hour(), m=Time.month(), I=type==='sea' && x!==undefined ? isleNear(x,z) : null; return Object.values(ITEMS).filter(i=>i.kind==='fish' && fishHere(i,type,I) && inMonths(m,i.months) && inHours(h,i.hours)); }
-function waterSpot(){ for(let k=0;k<40;k++){ const a=Math.random()*TAU, d=4+Math.random()*12; const x=player.pos.x+Math.cos(a)*d, z=player.pos.z+Math.sin(a)*d; if(isFishWater(x,z) && rawHeight(x,z)<-0.45 && !onDock(x,z) && !onBridge(x,z)) return [x,z]; } return null; }
-function spawnFish(){ const p=waterSpot(); if(!p) return; const type=waterType(p[0],p[1]);
-  const pool=(TRIP_THEME==='shimmer' && type!=='spring' ? Object.values(ITEMS).filter(i=>i.kind==='fish' && (i.rarity??5)<1.5) : fishPool(type, p[0], p[1])).filter(allowedFind); if(!pool.length) return; const sp=SR.tipSwap(tierPick(Math.random, pool, i=>luckW(i,'fish'), 'fish'), pool, 'marlo');   // v1.44 Marlo's tip
+// zone: when given (a tip's water, see fishZones), only a spot inside it will do; falls back to anywhere if none turns up
+function waterSpot(zone){ for (const want of zone ? [zone, null] : [null]) for(let k=0;k<40;k++){ const a=Math.random()*TAU, d=4+Math.random()*12; const x=player.pos.x+Math.cos(a)*d, z=player.pos.z+Math.sin(a)*d; if(isFishWater(x,z) && rawHeight(x,z)<-0.45 && !onDock(x,z) && !onBridge(x,z) && (!want || want.has(x,z))) return [x,z]; } return null; }
+function spawnFish(){ const hot=Math.random()<TIPS.bias ? SR.hotNear('marlo', player.pos.x, player.pos.z) : null, p=waterSpot(hot && hot.Z); if(!p) return; const type=waterType(p[0],p[1]);   // v1.80 a tip's water draws the fish while you're near it
+  const pool=(TRIP_THEME==='shimmer' && type!=='spring' ? Object.values(ITEMS).filter(i=>i.kind==='fish' && (i.rarity??5)<1.5) : fishPool(type, p[0], p[1])).filter(allowedFind); if(!pool.length) return; const sp=SR.tipSwap(tierPick(Math.random, pool, i=>luckW(i,'fish'), 'fish'), pool, 'marlo', p[0], p[1]);   // v1.44 Marlo's tip (v1.80 only in the tipped water)
   // v1.26: the fish's length is decided when it spawns, and its shadow shows it: a big shadow is a big one for its species
   const meta=rollStats(sp.id), sz=(SIZE_SCALE[sp.size]||0.85)*(0.8+0.45*(meta.f||0));
   const m=new THREE.Mesh(shadowGeo, shadowMat); m.scale.set(sz*1.6,0.05,sz*0.8); m.position.set(p[0],-0.25,p[1]); m.visible=false; OUT.add(m);   // the water shader draws the shadow (see Water)
-  fishes.push({ id:sp.id, meta, m, size:sz, age:0, home:new THREE.Vector3(p[0],0,p[1]), ph:Math.random()*10, state:'swim', t:0, nib:0 }); }
+  fishes.push({ id:sp.id, meta, m, size:sz, age:0, home:new THREE.Vector3(p[0],0,p[1]), ph:Math.random()*10, state:'swim', t:0, nib:0, fast:SR.fastAt('marlo', p[0], p[1]) }); }   // v1.80 fast: in today's fast-biting water
+/* ---------- v1.80 FISHING SPOTS: the named stretches of water the fishing tips point at ----------
+   Each zone: id; at, how a tip says where ("near the waterfall", "off the south coast"); vague, the rough version for a
+   low-level tip ("up the river"); waters, the fish waters found there; isles, isle kinds whose own fish swim there; and
+   has(x,z,m), whether a point is in it (m widens it, to ask whether you're near). A zone is only kept if this island really
+   has fishable water there. Built once, the first time anything asks. Cay Bay's are its reef patches (bayZones). */
+let ZONES=null;
+function placeName(k){ const N={ home:'your house', shop:'Pemberton\'s shop', museum:'the museum', aquarium:'Marlo\'s shop', garden:'Sprig\'s shop', plaza:'the plaza', hall:'the town hall', tower:'Wendell\'s tower' };
+  if (N[k]) return N[k]; const R=RESIDENTS.find(x=>x.id===k); return R && livesHere(k) ? R.name+'\'s house' : null; }
+function nearestPlace(x,z,max){ let best=null, bd=max; for (const [k,p] of Object.entries(PLACES)){ const n=p && placeName(k), d=n ? Math.hypot(p[0]-x,p[1]-z) : 1e9; if (d<bd){ bd=d; best=n; } } return best; }
+function fishZones(){
+  if (ZONES) return ZONES; const Z=[];
+  const circ = (cx,cz,r) => ({ has:(x,z,m=0)=>Math.hypot(x-cx,z-cz)<r+m, samp:q=>{ const a=q()*TAU, d=Math.sqrt(q())*r; return [cx+Math.cos(a)*d, cz+Math.sin(a)*d]; } });
+  const add = (id, at, vague, shape, only, isleFish) => Z.push({ id, at, vague, ...shape, only, isleFish });   // only: the waters that count here; isleFish: an isle's own fish can be tipped here
+  const river = RIVER && RIVER.length>1 && LAY.riverType!=='sea';
+  if (river && FALLS.length) add('falls', 'near the waterfall', 'up the river', circ(FALLS[0].sx, FALLS[0].sz, 13), ['river']);
+  if (river){
+    // the river's bridges, top to bottom, named by the nearest building where that tells them apart
+    const along=(x,z)=>{ let best=0, bd=1e9; for (let i=0;i<RIVER.length-1;i++){ const d=segDist(x,z,RIVER[i][0],RIVER[i][1],RIVER[i+1][0],RIVER[i+1][1]); if (d<bd){ bd=d; best=i+Math.hypot(x-RIVER[i][0],z-RIVER[i][1])/Math.max(1,Math.hypot(RIVER[i+1][0]-RIVER[i][0],RIVER[i+1][1]-RIVER[i][1])); } } return best; };
+    const rb=BRIDGES.filter(b=>b.x<1000 && polyDist(b.x,b.z,RIVER)<4).sort((a,b)=>along(a.x,a.z)-along(b.x,b.z));
+    const by=rb.map(b=>nearestPlace(b.x,b.z,18)), uniq=by.every((n,i)=>n && by.indexOf(n)===i);
+    rb.forEach((b,i)=>add('br'+i, uniq ? `by the bridge near ${by[i]}` : rb.length===1 ? 'by the river bridge' : `by the ${i===0?'upper':i===rb.length-1?'lower':'middle'} bridge`, 'along the river', circ(b.x, b.z, 9), ['river']));
+    // where the river runs out into the sea
+    let mouth=null; for (let i=0;i<RIVER.length-1 && !mouth;i++) for (let s=0;s<1;s+=0.05){ const x=lerp(RIVER[i][0],RIVER[i+1][0],s), z=lerp(RIVER[i][1],RIVER[i+1][1],s); if (islandT(x,z)>=0.98){ mouth=[x,z]; break; } }
+    if (mouth) add('mouth', 'where the river meets the sea', 'along the river', circ(mouth[0], mouth[1], 10));
+  }
+  if (POND.x<1000){ const n=nearestPlace(POND.x, POND.z, 20); add('pond', n ? `in the pond near ${n}` : 'in the big pond', 'in the still water inland', circ(POND.x, POND.z, POND.r+1.6), ['pond']); }
+  add('dock', 'off the end of the dock', 'off the coast somewhere', circ(DOCK.x1+1.5, DOCK.z, 8), ['sea']);
+  for (const [dir, a0] of [['north',-Math.PI/2], ['south',Math.PI/2], ['east',0], ['west',Math.PI]]){   // +z is south
+    const R=50*SC, inSide=(x,z,m)=>{ const a=Math.atan2(z,x), da=Math.abs(Math.atan2(Math.sin(a-a0),Math.cos(a-a0))), t=islandT(x,z); return da<Math.PI/4+m/R && t>0.96-m/R && t<1.6+m/R; };
+    add('coast_'+dir, `off the ${dir} coast`, 'off the coast somewhere', { has:(x,z,m=0)=>inSide(x,z,m), samp:q=>{ const a=a0+(q()-0.5)*Math.PI/2, t=0.97+q()*0.6, r=islandR(a)*t; return [Math.cos(a)*r, Math.sin(a)*r]; } }, ['sea']); }
+  const BW={ causeway:'by the causeway out to', boardwalk:'by the boardwalk out to', trestle:'under the trestle bridge out to', rope:'under the rope bridge out to' };
+  for (const I of ISLES){ if (I.sky) continue;
+    add('isle_'+I.kind, `off ${I.name}`, 'out round the isles', { has:(x,z,m=0)=>{ if (!ISL.inBox(I,x,z) && m<=0) return false; const t=ISL.isleT(I,x,z); return t>0.95-m/I.r && t<1.7+m/I.r; },
+      samp:q=>{ const a=q()*TAU, t=0.97+q()*0.7, r=ISL.isleRadius(I,a)*t; return [I.cx+Math.cos(a)*r, I.cz+Math.sin(a)*r]; } }, ['sea'], true);
+    const B=I.bridge; if (B && BW[B.type]) add('xbr_'+I.kind, `${BW[B.type]} ${I.name}`, 'out round the isles', { has:(x,z,m=0)=>segDist(x,z,B.a[0],B.a[1],B.b[0],B.b[1])<6+m,
+      samp:q=>{ const s=q(), a=q()*TAU, d=Math.sqrt(q())*6; return [lerp(B.a[0],B.b[0],s)+Math.cos(a)*d, lerp(B.a[1],B.b[1],s)+Math.sin(a)*d]; } }, ['sea'], true);
+    let np=0; for (const F of (I.fxOn||[])){
+      if (F.t==='pond'){ np++; add(`fx_${I.kind}_pond${np}`, `in the ${np>1?'other ':''}pond on ${I.name}`, 'in the still water out on the isles', circ(F.x, F.z, F.r+1.4), ['pond']); }
+      else if (F.t==='grotto') add(`fx_${I.kind}_grotto`, `in the sunken pool on ${I.name}`, 'in the still water out on the isles', circ(F.x, F.z, F.rp+1.4), ['pond']);
+      else if (F.t==='stream' && F.pts && F.pts.length>1){ const P=F.pts; add(`fx_${I.kind}_brook`, `in the brook on ${I.name}`, 'in a brook out on the isles', { has:(x,z,m=0)=>polyDist(x,z,P)<F.hw+1.4+m,
+        samp:q=>{ const i=Math.floor(q()*(P.length-1)), s=q(), a=q()*TAU, d=q()*(F.hw+1.2); return [lerp(P[i][0],P[i+1][0],s)+Math.cos(a)*d, lerp(P[i][1],P[i+1][1],s)+Math.sin(a)*d]; } }, ['river']); } }
+  }
+  // keep only zones with real fishable water in them, and note what water (and which isles' fish) they hold
+  const q=mulberry32((S.seed|0)+8080);
+  ZONES=Z.filter(zn=>{ const W=new Set(), K=new Set(); let n=0;
+    for (let k=0;k<90;k++){ const [x,z]=zn.samp(q); if (!zn.has(x,z) || !isFishWater(x,z) || rawHeight(x,z)>=-0.45 || onDock(x,z) || onBridge(x,z)) continue; const w=waterType(x,z); if (zn.only && !zn.only.includes(w)) continue;
+      n++; W.add(w); if (w==='sea' && zn.isleFish){ const I=isleNear(x,z); if (I) K.add(I.kind); } }
+    zn.waters=[...W]; zn.isles=[...K]; delete zn.samp; delete zn.only; delete zn.isleFish; return n>=4; });
+  return ZONES; }
+// Cay Bay: the reef patches with coral grown on them (fish only come where the reef has come back), or the whole bay before any has
+const BAY_AT = ['over the reef on the west side of the bay', 'over the reef at the top of the bay', 'over the reef on the northeast side of the bay', 'over the reef on the east side of the bay',
+  'over the reef on the south side of the bay', 'over the reef in the southwest corner', 'out on the west end of the old outer reef', 'out on the east end of the old outer reef'];
+let BAYZ=null;
+function bayZones(){ const B=bayPlan(), grown=new Set(); for (const [i,p] of Object.entries(S.reef.plots||{})) if (plotAge(p)>=2 && B.plots[i]) grown.add(B.plots[i].patch);
+  const key=today()+':'+[...grown].sort().join(','); if (BAYZ && BAYZ.key===key) return BAYZ.list;
+  const list=[...grown].sort((a,b)=>a-b).map(p=>{ const [cx,cz]=B.centers[p]; return { id:'bay'+p, patch:p, at:BAY_AT[p]||'out by the cays', vague:'out by the cays', waters:['bay','sea'], isles:[], has:(x,z,m=0)=>Math.hypot(x-cx,z-cz)<7.5+m }; });
+  if (!list.length) list.push({ id:'bay', at:'out by the cays', vague:'out by the cays', waters:['bay','sea'], isles:[], has:()=>true });
+  BAYZ={ key, list }; return list; }
 // Hand the nearest fish to the water shader: position, heading, size. They fade in when they appear and out when they flee.
 function feedFishShadows(dt){ const U=WU.uFish.value, list=fishes.slice().sort((a,b)=>a.m.position.distanceToSquared(player.pos)-b.m.position.distanceToSquared(player.pos));
   for (let i=0;i<WATER_FISH_MAX;i++){ const f=list[i]; if (!f || World.inside){ U[i].set(0,0,0,0); continue; } f.age+=dt;
@@ -1830,16 +1891,17 @@ function reel(){
 const FISH_NEAR=2, FISH_MAX=5, FISH_RATE=0.15;
 function updateFishing(dt,t){
   feedFishShadows(dt); if (World.inside) return;
-  const near=fishes.filter(f=>f.m.position.distanceTo(player.pos)<22).length; if (near<FISH_NEAR && fishes.length<FISH_MAX && Math.random()<dt*FISH_RATE) spawnFish();
+  const near=fishes.filter(f=>f.m.position.distanceTo(player.pos)<22).length, fastHere=!!SR.hotNear('marlo', player.pos.x, player.pos.z, TIPS.near, 'fast');   // v1.80 near today's fast-biting water: more fish, sooner
+  if (near<FISH_NEAR+(fastHere?TIPS.fast.near:0) && fishes.length<FISH_MAX+(fastHere?TIPS.fast.near:0) && Math.random()<dt*FISH_RATE*(fastHere?TIPS.fast.rate:1)) spawnFish();
   for (let i=fishes.length-1;i>=0;i--){ const f=fishes[i]; f.ph+=dt;
     if (f.state==='swim'){ if(f.m.position.distanceTo(player.pos)>45){ f.state='flee'; f.t=0.9; continue; } const x=f.home.x+Math.sin(f.ph*0.3)*1.8, z=f.home.z+Math.cos(f.ph*0.23)*1.8; if(isFishWater(x,z)){ const a=Math.atan2(z-f.m.position.z, x-f.m.position.x); f.m.position.x=x; f.m.position.z=z; f.m.rotation.y=-a; } }
     else if (f.state==='approach'){ f.hes=(f.hes||0)-dt; const d=Fishing.pt.clone().sub(f.m.position); d.y=0; const L=d.length();
-      if (f.hes>0){ f.m.rotation.y+=Math.sin(t*3+f.ph)*dt*0.6; }   // hesitating, deciding whether it's worth it
-      else if(L>0.55){ d.normalize(); f.m.position.addScaledVector(d, dt*(TRIP && S.day.tx && S.day.tx.soak>0 ? 2.2 : 0.75)); f.m.rotation.y=-Math.atan2(d.z,d.x); if (Math.random()<dt*0.2) f.hes=0.4+Math.random()*0.9; }
-      else { f.state='nibble'; f.t=0.9+Math.random()*1.4; const rar=ITEMS[f.id].rarity; f.nib=2+Math.floor(Math.random()*(rar<1.5?5:4)); if (TRIP && S.day.tx && S.day.tx.soak>0){ f.nib=0; f.t=0.4; } } }
+      if (f.hes>0 && !f.fast){ f.m.rotation.y+=Math.sin(t*3+f.ph)*dt*0.6; }   // hesitating, deciding whether it's worth it (not in fast-biting water)
+      else if(L>0.55){ d.normalize(); f.m.position.addScaledVector(d, dt*(TRIP && S.day.tx && S.day.tx.soak>0 ? 2.2 : 0.75*(f.fast?TIPS.fast.speed:1))); f.m.rotation.y=-Math.atan2(d.z,d.x); if (!f.fast && Math.random()<dt*0.2) f.hes=0.4+Math.random()*0.9; }
+      else { f.state='nibble'; f.t=0.9+Math.random()*1.4; const rar=ITEMS[f.id].rarity; f.nib=2+Math.floor(Math.random()*(rar<1.5?5:4)); if (f.fast){ f.nib=Math.floor(Math.random()*(TIPS.fast.nib+1)); f.t*=0.6; } if (TRIP && S.day.tx && S.day.tx.soak>0){ f.nib=0; f.t=0.4; } } }
     else if (f.state==='nibble'){ f.t-=dt; if(f.t<=0){
         if (f.nib>0 && Math.random()<0.04*EN.sure('rod').lose){ loseInterest(f); continue; }   // sometimes it just swims off
-        if(f.nib>0){ f.nib--; f.t=0.5+Math.random()*1.6; Snd.plip(); ripple(bobber.position.x,bobber.position.z,0.5); Fishing.dip=0.22; } else { f.state='bite'; Fishing.state='bite'; Fishing.t=0; Fishing.win=biteWindow(f); Snd.splash(); ripple(bobber.position.x,bobber.position.z,1.3); } } }
+        if(f.nib>0){ f.nib--; f.t=(0.5+Math.random()*1.6)*(f.fast?0.5:1); Snd.plip(); ripple(bobber.position.x,bobber.position.z,0.5); Fishing.dip=0.22; } else { f.state='bite'; Fishing.state='bite'; Fishing.t=0; Fishing.win=biteWindow(f); Snd.splash(); ripple(bobber.position.x,bobber.position.z,1.3); } } }
     else if (f.state==='flee'){ f.t+=dt; f.m.position.x+=dt*5; if(f.t>1.2){ f.m.parent && f.m.parent.remove(f.m); fishes.splice(i,1); } }
   }
   if (Fishing.state==='idle') return;
@@ -1850,7 +1912,7 @@ function updateFishing(dt,t){
     // Fish only notice a bobber that lands close by, and not every fish is hungry. Landing right on top of one scares it off.
     if (!Fishing.fish && Fishing.t>0.6 && Fishing.t-(Fishing.lastLook||0)>1.2){ Fishing.lastLook=Fishing.t; const su=EN.sure('rod'); let best=null, bd=4.6*su.notice;
       for(const f of fishes){ if(f.state!=='swim' || f.ignore===Fishing.cast) continue; const d=Math.hypot(f.m.position.x-Fishing.pt.x, f.m.position.z-Fishing.pt.z); if(d<bd){ bd=d; best=f; } }
-      if (best){ const rar=ITEMS[best.id].rarity??5, want=clamp(0.6+rar*0.06+su.want,0.65,0.98);
+      if (best){ const rar=ITEMS[best.id].rarity??5, want=clamp(0.6+rar*0.06+su.want+(best.fast?TIPS.fast.want:0),0.65,0.98);
         if (bd<0.5 && Fishing.t<1.4 && Math.random()<0.3*su.scare){ best.state='flee'; best.t=0; Snd.splash(); toast('Splash! You scared it off.'); }
         else if (Math.random()<want){ best.state='approach'; best.hes=0.4+Math.random()*1.0; Fishing.fish=best; }
         else best.ignore=Fishing.cast; } }
@@ -2980,10 +3042,11 @@ function bayPool(){ const h=Time.hour(), m=Time.month(), st=reefStage();
 function bayTipIds(){ const own=[...baySpecies(), ...nightBay(), ...bayMore()]; if (own.length) return own; const m=Time.month(), st=reefStage();
   const sea=Object.values(ITEMS).filter(i=>i.kind==='fish' && i.where==='sea' && (i.rarity??5)>=3 && inMonths(m,i.months)); return (st>=1 ? sea.slice(0, st>=3?3:6) : sea).map(i=>i.id); }
 function baySpawnShadow(){ const R=BAYR, B=R.B, grownPlots=R.plots.filter(q=>q.rec && plotAge(q.rec)>=2); if (!grownPlots.length) return;
-  const q=grownPlots[Math.floor(Math.random()*grownPlots.length)], a=Math.random()*TAU, d=1+Math.random()*4, x=q.p.x+Math.cos(a)*d, z=q.p.z+Math.sin(a)*d;
-  const pool=bayPool(); if (!pool.length) return; const sp=SR.tipSwap(tierPick(Math.random, pool, i=>luckW(i,'fish'), 'fish'), pool, 'gill'), meta=rollStats(sp.id), sz=({S:0.6,M:0.85,L:1.15,XL:1.55}[sp.size]||0.85)*(0.8+0.45*(meta.f||0));
+  const hot=Math.random()<TIPS.bias ? SR.hotNear('gill', R.pos.x, R.pos.z) : null, hotPlots=hot ? grownPlots.filter(q=>hot.Z.has(q.p.x, q.p.z)) : [], from=hotPlots.length ? hotPlots : grownPlots;   // v1.80 a tipped patch draws the fish while you're near it
+  const q=from[Math.floor(Math.random()*from.length)], a=Math.random()*TAU, d=1+Math.random()*4, x=q.p.x+Math.cos(a)*d, z=q.p.z+Math.sin(a)*d;
+  const pool=bayPool(); if (!pool.length) return; const sp=SR.tipSwap(tierPick(Math.random, pool, i=>luckW(i,'fish'), 'fish'), pool, 'gill', x, z), meta=rollStats(sp.id), sz=({S:0.6,M:0.85,L:1.15,XL:1.55}[sp.size]||0.85)*(0.8+0.45*(meta.f||0));
   const m=new THREE.Mesh(G.sph(0.5,14,6), new THREE.MeshBasicMaterial({ color:0x163040, transparent:true, opacity:0.0, depthWrite:false })); m.scale.set(sz*1.6,0.05,sz*0.8); m.position.set(x,-0.12,z); m.renderOrder=3; R.life.add(m);
-  R.shadows.push({ id:sp.id, meta, m, home:new THREE.Vector3(x,0,z), ph:Math.random()*10, state:'swim', t:0, age:0, size:sz }); }
+  R.shadows.push({ id:sp.id, meta, m, home:new THREE.Vector3(x,0,z), ph:Math.random()*10, state:'swim', t:0, age:0, size:sz, fast:SR.fastAt('gill', x, z) }); }
 
 function enterBay(){
   if (VISIT || GUEST || noEdit()) return; if (riding) setRiding(false); if (sledding) setSled(false); stopMove(); if (Fishing.state!=='idle') reel();
@@ -3099,16 +3162,17 @@ function bayUpdate(dt, t){
   const night=World.night;
   for (let i=R.shadows.length-1;i>=0;i--){ const s=R.shadows[i]; s.ph+=dt; s.age+=dt; s.m.material.color.setHex(0x163040).lerp(FISH_NIGHT, smooth(0.2,0.5,night)); s.m.material.opacity=Math.min(0.45, s.age*0.4)*(s.state==='flee'?Math.max(0,1-s.t/1.1):1);
     if (s.state==='swim'){ const x=s.home.x+Math.sin(s.ph*0.3)*1.8, z=s.home.z+Math.cos(s.ph*0.23)*1.8, a=Math.atan2(z-s.m.position.z, x-s.m.position.x); s.m.position.x=x; s.m.position.z=z; s.m.rotation.y=-a; }
-    else if (s.state==='approach'){ const d=F.pt.clone().sub(s.m.position); d.y=0; const L=d.length(); if (L>0.55){ d.normalize(); s.m.position.addScaledVector(d, dt*0.8); s.m.rotation.y=-Math.atan2(d.z,d.x); } else { s.state='nibble'; s.t=0.9+Math.random()*1.2; s.nib=2+Math.floor(Math.random()*4); } }
-    else if (s.state==='nibble'){ s.t-=dt; if (s.t<=0){ if (s.nib>0){ s.nib--; s.t=0.5+Math.random()*1.4; Snd.plip(); bayRipple(R.bob.position.x,R.bob.position.z,0.5); F.dip=0.22; } else { s.state='bite'; F.state='bite'; F.t=0; F.win=biteWindow(s); Snd.splash(); bayRipple(R.bob.position.x,R.bob.position.z,1.3); } } }
+    else if (s.state==='approach'){ const d=F.pt.clone().sub(s.m.position); d.y=0; const L=d.length(); if (L>0.55){ d.normalize(); s.m.position.addScaledVector(d, dt*0.8*(s.fast?TIPS.fast.speed:1)); s.m.rotation.y=-Math.atan2(d.z,d.x); } else { s.state='nibble'; s.t=(0.9+Math.random()*1.2)*(s.fast?0.6:1); s.nib=s.fast ? Math.floor(Math.random()*(TIPS.fast.nib+1)) : 2+Math.floor(Math.random()*4); } }
+    else if (s.state==='nibble'){ s.t-=dt; if (s.t<=0){ if (s.nib>0){ s.nib--; s.t=(0.5+Math.random()*1.4)*(s.fast?0.5:1); Snd.plip(); bayRipple(R.bob.position.x,R.bob.position.z,0.5); F.dip=0.22; } else { s.state='bite'; F.state='bite'; F.t=0; F.win=biteWindow(s); Snd.splash(); bayRipple(R.bob.position.x,R.bob.position.z,1.3); } } }
     else if (s.state==='flee'){ s.t+=dt; s.m.position.x+=dt*4; if (s.t>1.2){ R.life.remove(s.m); R.shadows.splice(i,1); } } }
-  if (R.shadows.length<[0,2,3,5,7,8,10][reefStage()] && Math.random()<dt*0.15) baySpawnShadow();
+  { const fastHere=!!SR.hotNear('gill', R.pos.x, R.pos.z, TIPS.near, 'fast');   // v1.80 Gill's fast-biting patch: more fish, sooner
+    if (R.shadows.length<[0,2,3,5,7,8,10][reefStage()]+(fastHere?TIPS.fast.near:0) && Math.random()<dt*0.15*(fastHere?TIPS.fast.rate:1)) baySpawnShadow(); }
   // fishing from the boat
   if (F.state!=='idle'){ const hand=new THREE.Vector3(R.pos.x+Math.cos(R.head)*0.4, 1.3, R.pos.z-Math.sin(R.head)*0.4); F.t+=dt;
     if (F.state==='cast'){ const k=Math.min(1,F.t/0.5); R.bob.position.lerpVectors(hand, F.pt, k); R.bob.position.y+=Math.sin(k*Math.PI)*1.4; if (k>=1){ F.state='wait'; F.t=0; Snd.plip(); bayRipple(F.pt.x,F.pt.z); } }
     else if (F.state==='wait'){ R.bob.position.set(F.pt.x, Math.sin(t*2)*0.03-(F.dip||0), F.pt.z); F.dip=Math.max(0,(F.dip||0)-dt);
       if (!F.fish && F.t>0.6 && F.t-(F.lastLook||0)>1.2){ F.lastLook=F.t; let best=null, bd=5; for (const s of R.shadows){ if (s.state!=='swim' || s.ignore===F.cast) continue; const d=Math.hypot(s.m.position.x-F.pt.x, s.m.position.z-F.pt.z); if (d<bd){ bd=d; best=s; } }
-        if (best){ if (Math.random()<0.8){ best.state='approach'; F.fish=best; } else best.ignore=F.cast; } }
+        if (best){ if (Math.random()<(best.fast?0.8+TIPS.fast.want*0.6:0.8)){ best.state='approach'; F.fish=best; } else best.ignore=F.cast; } }
       if (F.t>25 && !F.fish){ bayReel(true); toast('Nothing biting.'); } }
     else if (F.state==='bite'){ R.bob.position.set(F.pt.x, -0.22, F.pt.z); R.ex.visible=true; R.ex.position.set(R.pos.x, 2.6, R.pos.z);
       if (F.t>F.win){ R.ex.visible=false; toast('It got away!'); Snd.fail(); const f=F.fish; if (f){ f.state='flee'; f.t=0; } F.fish=null; F.state='wait'; F.t=0; } }
@@ -10137,7 +10201,7 @@ function runWorldSync(){
 }
 window.__game = { v140:EN.dev, v140b:BN.dev, v123:{ toolPitch, pitchTool, buyTool, talkShop, get storeVisit(){ return storeVisit; } }, v120:{ track, checkAch, achValue, grantWear, ownsWear, openAchievements, makeFavor, rollFavors, favorChoices, npcOf, clothesStock, wardrobeOwned, get Q(){ return Q; } }, party:PARTY, v119:{ tierPick, openChest, townCap:()=>townCap() }, v13:{ shopStock:w=>shopStock(w), learnPlan, rareRoll, knowsPlan, unfoundPlans, stockWeight, RARE_WORK, GroundItem, ShopItem, Furniture }, v1:{ scene, camera, OUT, updateSky, updateHUD, snowPass, SNOW_U, townNewDay, applyTown, talkHall, openHallPanel, buildPlaza, refreshStoreItems, buildStoreAll, buildShop, buildMuseumAll, spawnExhibits, mentorMoment, teachWoodworking, openCraft, doCook, nearStation, toggleSled, setSled, get sledding(){ return sledding; }, sledV, eatFood, Plant, fullBagCatch, KB, landSeaTap, terraLand, LAMPS:()=>LAMPS, hasUpstairs, ShopItem, Stairs, get exhibits(){ return exhibits; }, onDisplay, museumNeeds, museumExpand, museumFitState, museumTanks, renderer, nearestEnt:()=>nearestEnt(), doAction:()=>doAction(), openTankView, closeTankView, get tankView(){ return tankView; }, KEEPOUT, dayKeyOf, World, startPlacing, checkPlace, get placing(){ return placing; }, FX, homeStock, buyHome, draftUnowned, get homeRack(){ return homeRack; }, openShop, openBuild:(o)=>openBuild(o), closeBuild, get buildMode(){ return buildMode; }, ents, Tree, Stump, Weed, Bug, bugs, player, interact, layoutBar, pickNote, itemToast, reel, Fishing, fishes, spawnFish, WU, relayout, enterRoom:(id)=>enterRoom(id), trees }, get S(){ return S; }, dbg:{ setCine:(c)=>{ cine=c; }, showChoices:(t,c)=>showChoices(t,c), dialog:(...a)=>dialog(...a), setRiding:(v)=>setRiding(v), enterRoom:(id)=>enterRoom(id), openBuild:()=>openBuild(), rooms:()=>Object.keys(ROOMS), get yaw(){ return camYaw; }, set yaw(v){ camYaw=v; }, get riding(){ return riding; }, get snow(){ return SNOW_U.value; }, setWeather:(w)=>{ weatherOverride=w; World.weather=w; snowT=0; }, get dlg(){ return !!dlgState; } }, walkable, blocked, groundY, launchRag, ragdolls, swing, meBody, refreshPortals, portalArches, get portalEnt(){ return portalEnt; }, enterRoom, PLACES, net:{ party:(id,d)=>PARTY.onNet(id,d), trip:(id,name,d)=>onTripNet(id,name,d), bonked, visibleRemotes:()=>[...remotes.values()].filter(r=>r.obj.visible).map(r=>[r.name,+r.pos.x.toFixed(1),+r.pos.z.toFixed(1)]), remoteUpsert, remotePos, remoteLeave, remoteEmote, playerState, setInventory, toast:(m)=>toast(m), updateHUD:()=>updateHUD(), get started(){ return started; } }, ITEMS, itemThumb:(id)=>thumb(id), layoutInfo:()=>({ id:LAYOUT_ID, PLACES, PATHS, LOT, rects:RECTS.map(r=>r.slice(0,4)), lot:lotRect() }), terrainH:(x,z)=>rawHeight(x,z), terrainSlope:(x,z)=>hillSlope(x,z), interact, spawnBug:(id,x,z)=>new Bug(id,x,z), tapOdds:()=>Object.fromEntries(Object.keys(TAP_BASE).map(k=>[k, +tapChance({rarity:k}).toFixed(2)])), placingObj:()=>placing&&placing.m, toScreen:v=>{ const p=v.clone().project(camera); return [(p.x*0.5+0.5)*innerWidth, (-p.y*0.5+0.5)*innerHeight]; }, rebuildHome:()=>{ buildPlayerHouse(); rebuildHomeRoom(); }, openBuild, closeBuild, get buildMode(){ return buildMode; }, talkShop, openDonate, talkCurator, spawnMossby, onFelled, findPath, startPlacing, LOT, RECTS, shopEnts, museumEnt, houseEnt:()=>houseEnt, Time, player, ents, ITEMS, residents, World, ROOMS, goTo, handleTap, doAction, updateSky, rollDay, spawnDaily, castAt, Fishing, fishes, bugs, openBag, openBook, openShop, openBoard, openMenu, openCraft, doCraft, WOODWORK, enterRoom, exitRoom, equip, startLayout, endLayout, trees, applyControls, magic:{ startMagic, endMagic, landTap, magicPlace, castMagic, get mode(){ return magicMode; }, raiseTower, talkWizard, drinkPotion, potionOn, luckW, rollFavors, Q, favorChoices, findTowerSpot, get tower(){ return towerEnt; }, PLACES, TERRA, FALLS } };
 window.__game.net.applyWorld = applyWorld;
-window.__game.v144 = Object.assign({ SR, shopStock:w=>shopStock(w), talkGill:()=>talkGill(), spawnFish:()=>spawnFish(), baySpawnShadow:()=>baySpawnShadow(), bayPool:()=>bayPool(), fishPool, incOf }, SR.dev);   // v1.44 tests   // v1.34 live island sync (online.js)
+window.__game.v144 = Object.assign({ SR, shopStock:w=>shopStock(w), talkGill:()=>talkGill(), spawnFish:()=>spawnFish(), baySpawnShadow:()=>baySpawnShadow(), bayPool:()=>bayPool(), fishPool, incOf, fishZones:()=>fishZones(), bayZones:()=>bayZones(), waterSpot:z=>waterSpot(z), get fishes(){ return fishes; } }, SR.dev);   // v1.44 tests   // v1.34 live island sync (online.js)
 // v1.52 test hooks: where the new fish and bugs turn up
 window.__game.v145 = { fishPool, bugPool, isleNear, isleAt, bayMore, bayTipIds, bayPool:()=>bayPool(), waterType, isleSpot, get trees(){ return trees; }, get bugs(){ return bugs; }, newBug:(id,x,z,e)=>new Bug(id,x,z,e||{}), updateBugs:dt=>{ bugT=0; updateBugs(dt||3); }, spawnFish:()=>spawnFish(), get fishes(){ return fishes; },
   openDonate:()=>openDonate(), museumExpand:()=>museumExpand(), buildMuseumAll:()=>buildMuseumAll(), enterRoom:id=>enterRoom(id), tanks:()=>ents.filter(e=>e instanceof MuseumTank), openTankView:e=>openTankView(e), closeTankView:()=>closeTankView(), get tankView(){ return tankView; } };

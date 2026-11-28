@@ -184,6 +184,10 @@ ${tip('Holding an axe or shovel, swing at an islander and they go flying like a 
 <tr><td>Otis and the dark beacon</td><td>3 iron nuggets, 10 wood</td><td>Lights the Portal Station beacon: Fennick's cart starts visiting</td></tr>
 <tr><td>Juniper's paint cousin</td><td>Any fossil, a Garden Lantern</td><td>Swatch books (house styles)</td></tr></table>
 ${note('If the islander a story favor was written for doesn\'t live on your island, another islander takes it over.')}
+<h3>Handing things over</h3>
+<p>A favor that names one thing (5 apples, a Sea Bass) takes exactly that. A favor or story favor that asks for a kind of thing (2 beach finds, a fish, any fossil, some fruit), or for wood when you carry more than one kind, opens a list of everything in your bag that fits so you pick which ones to give. The cheapest are picked to start with, and anything the museum doesn't have yet is marked and picked last. Tap a single item to switch it between Giving and Keep, or use + and - on a stack. Tapping one when you've already picked enough swaps it for your earliest pick. Hand them over once you've picked exactly the right number, or choose Not yet to keep everything. If everything that fits is the same thing, or you have only just enough, it's handed over without the list.</p>
+<h3>The Stories tab</h3>
+<p>The Collection Book has a Stories tab. It lists your open favors and every island story that has started, each with a title, one line on what it's about and your next step, with how many you have where that counts (for example: Revive the Reef. Bring fish back to Cay Bay by growing coral with Sprig. Next: Bring Sprig 3 coral fragments from the beach). Favors you can hand over now have a green border. Steps follow what the islanders tell you, and a story only shows up once someone has brought it up. Finished stories are under Show finished stories.</p>
 <p>The Island Board also shows achievements (160 of them, hidden until earned) and an "Island stories" page with one line per open dream.</p>
 `},
 
@@ -318,7 +322,7 @@ ${note('Guests can learn from Pippa and enchant, but don\'t find scrolls. On a f
 <p>The search box at the top of the Craft panel finds a plan by its name or by a material it uses: type <i>stone</i> to see every plan that needs stone, or two words (<i>wood chair</i>) to see only plans that match both. It only shows plans you already know. The search box is on the Woodworking, Cooking, Design and Tools tabs (Make a tool and Enchantments); what you type stays when you make something or switch tabs, and clears when you close the panel. The x clears it, and Enter puts the phone keyboard away.</p>
 <p>Digging up a stump gives a Tree Stump for stump furniture.</p>
 <h3>Kinds of wood</h3>
-<p>Each kind of tree gives its own wood when you chop it or cut it down. A plan, favor, order or isle that asks for wood takes any kind, so it never matters which you carry. When it takes wood from your bag it uses the cheapest kind first.</p>
+<p>Each kind of tree gives its own wood when you chop it or cut it down. A plan, favor, order or isle that asks for wood takes any kind, so it never matters which you carry. When it takes wood from your bag it uses the cheapest kind first, except a favor or story favor, which lets you pick the wood when you carry more than one kind.</p>
 <table><tr><th>Wood</th><th>From</th><th>Sells for</th></tr>
 <tr><td>Birch Wood</td><td>Birch</td><td>14</td></tr>
 <tr><td>Pine Wood</td><td>Pine and cedar</td><td>17</td></tr>
@@ -931,7 +935,7 @@ export const SUMS = {
   town: "Clementine, loans and growing the Town Hall",
   farshore: "The wild land round the edge of your island",
   islanders: "Who can move in, gifts and friendship",
-  favors: "Errands islanders ask for and the Island Board",
+  favors: "Errands islanders ask for, picking what to give, the Stories tab and the Island Board",
   museum: "Donating to Professor Thistle and how the museum grows",
   shops: "Every shop, what it sells and backing shopkeepers",
   tools: "Tool tiers, how long they last, bags and the bike",

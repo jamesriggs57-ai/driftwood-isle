@@ -565,7 +565,7 @@ body.partyOn #hud.magic #swingBtn{display:none}`;
     if (P && P.ph === 'lobby') { C.dialog('Party games', 560, [`${P.hostName} has a game of ${GAMES[P.game].name} waiting.`], null, [{ label: 'Join', fn: () => { dismissed = null; join(); } }, { label: 'Not now', alt: true, fn: () => {} }]); return; }
     const solo = !online() || !peersHere();
     C.dialog('Party games', 560, [solo ? 'Pick a game. Nobody else is here right now, so Practice puts islanders in to play against you.' : 'Pick a game. Everyone on the island gets asked to join.'], null, [
-      { label: 'Bonk Ball', fn: () => hostOpen('ball') }, { label: 'Crown Keeper', fn: () => hostOpen('crown') }, { label: 'Practice with islanders', fn: practiceMenu }, { label: 'Not now', alt: true, fn: () => {} }]); }
+      { label: 'Bonk Ball', fn: () => hostOpen('ball') }, { label: 'Crown Keeper', fn: () => hostOpen('crown') }, { label: 'Practice with islanders', fn: practiceMenu }, { label: 'Races', fn: () => C.openRaces && setTimeout(C.openRaces, 30) }, { label: 'Not now', alt: true, fn: () => {} }]); }
   function practiceMenu() { setTimeout(() => C.dialog('Practice', 560, ['Islanders will play against you. No prizes, just for trying it out.'], null, [
       { label: 'Bonk Ball (1 on 1)', fn: () => hostOpen('ball', { ball: 1 }) }, { label: 'Bonk Ball (3 way)', fn: () => hostOpen('ball', { ball: 2 }) },
       { label: 'Crown Keeper', fn: () => hostOpen('crown', { crown: 2 }) }, { label: 'Back', alt: true, fn: () => setTimeout(open, 30) }]), 30); }

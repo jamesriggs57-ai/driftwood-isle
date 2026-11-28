@@ -225,6 +225,11 @@ Object.assign(FURN_BUILDERS, {
     for (let i=0;i<6;i++) mk(new THREE.SphereGeometry(0.11,8,10,i/6*TAU,TAU/6), shellMat(cols[i],{ roughness:0.3, clearcoat:0.8 }), 0,0,0,t); }); },
   crowncup(g){ cup(g, (t,gold)=>{ mk(CYL(0.11,0.1,0.07,16,1,true), gold, 0,0,0,t).material.side=THREE.DoubleSide;
     for (let i=0;i<5;i++){ const a=i/5*TAU; mk(new THREE.ConeGeometry(0.03,0.08,5), gold, Math.cos(a)*0.1,0.07,Math.sin(a)*0.1,t); mk(G.sph(0.018,6,5), shellMat([0xe8503a,0x3a8ad8,0x4fb05a][i%3],{ roughness:0.1, clearcoat:1 }), Math.cos(a+0.6)*0.105,0,Math.sin(a+0.6)*0.105,t); } }); },
+  // race cups: a little gold oar pair, a bike wheel, a leaky bucket
+  rowcup(g){ cup(g, (t,gold)=>{ for (const s of [-1,1]){ const o=new THREE.Group(); o.rotation.z=s*0.55; t.add(o); mk(CYL(0.012,0.012,0.26,6), gold, 0,0.05,0,o); mk(G.box(0.05,0.1,0.012), gold, 0,0.2,0,o); } }); },
+  bikecup(g){ cup(g, (t,gold)=>{ mk(G.tor(0.1,0.016,8,22), gold, 0,0.04,0,t); for (let k=0;k<3;k++){ const sp=mk(G.box(0.19,0.01,0.01), gold, 0,0.04,0,t); sp.rotation.z=k/3*Math.PI; } mk(G.sph(0.022,8,6), shellMat(0x3a8ad8,{ roughness:0.2, clearcoat:1 }), 0,0.04,0.01,t); }); },
+  leakycup(g){ cup(g, (t,gold)=>{ mk(CYL(0.07,0.055,0.11,14,1,true), gold, 0,0.03,0,t).material.side=THREE.DoubleSide; mk(G.tor(0.065,0.008,5,14,Math.PI), gold, 0,0.09,0,t);
+    for (let i=0;i<3;i++) mk(G.sph(0.016,6,5), shellMat(0x5ec8e8,{ roughness:0.1, clearcoat:1 }), 0.04-i*0.02,-0.05-i*0.05,0.06,t); }); },
 });
 
 // Painted globe texture

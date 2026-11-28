@@ -3,4 +3,5 @@
    make(api) returns { build, start, host(dt), bot(b, dt, t), update(dt, t), pack(), unpack(x), net(from, d, asHost),
    swing(tg), act(), sub(), result(), teardown }. Messages a game sends use a `k` starting with 'x'. */
 import harvest from './party-harvest.js';
-export const EXT_GAMES = [harvest];
+import roundup from './party-roundup.js';
+export const EXT_GAMES = [harvest, roundup];

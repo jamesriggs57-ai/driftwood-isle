@@ -4994,6 +4994,10 @@ const MAGIC_CSS = `
 .favor{border:3px solid var(--line);border-radius:14px;padding:8px 10px;margin:6px 0;background:#fffdf6}
 .favor b{display:block}
 .favor .fg{display:flex;align-items:center;gap:6px;margin-top:4px}.favor .fg img{width:30px;height:30px}
+.slog{border:3px solid var(--line);border-radius:14px;padding:8px 10px;margin:6px 0;background:#fffdf6}
+.slog .st{font-weight:700;color:var(--brown)}.slog .ss{font-size:13px;line-height:1.25;color:var(--brown2)}.slog .sn{font-size:13px;line-height:1.25;margin-top:4px}
+.slog.ready{border-color:#7cb85a;background:#f4fbec}.slog.done{background:#f3ede2}
+.pkN{min-width:24px;text-align:center;display:inline-block}
 .achHead{display:flex;align-items:center;gap:10px}.achHead .bar{flex:1}
 .achGrp{margin:14px 0 4px;font-weight:700;color:var(--brown)}.achGrp span{font-weight:500;color:var(--brown2);font-size:13px}
 .achGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
@@ -5460,6 +5464,47 @@ function haveFor(f){ if (f.story){ return STORY[f.story].need.every(([id,n])=> I
   if (f.kind==='do') return (f.prog||0)>=f.n;
   if (f.kind==='kind') return S.inv.filter(s=>ITEMS[s.id].kind===f.item).reduce((a,s)=>a+s.n,0)>=f.n; return countItem(f.item)>=f.n; }
 function takeFor(needs){ for (const [id,n] of needs){ if (ITEMS[id]) { removeItem(id,n); continue; } let left=n; for (let i=S.inv.length-1;i>=0&&left>0;i--){ const s=S.inv[i]; if(ITEMS[s.id].kind!==id) continue; const k=Math.min(left,s.n); removeAt(i,k); left-=k; } } }
+/* v1.83 a favor or wish that asks for a kind of thing (2 beach finds, any fossil, some wood) lets you pick exactly which ones.
+   A need for one exact item keeps its units first. If every unit that fits is the same, or you have only just enough, nothing is asked. */
+const needIsKind = id => id==='wood' || !ITEMS[id];
+const needMatch = (id, s) => !!(s && ITEMS[s.id]) && (id==='wood' ? WOOD_KINDS.includes(s.id) : ITEMS[id] ? s.id===id : ITEMS[s.id].kind===id);
+const pickKey = s => s.m ? 'm'+Math.random() : s.id;   // a fish or bug with a size is one of a kind
+const notShown = s => { const k=ITEMS[s.id].kind; return !!(MUSEUM_IDS[k] && MUSEUM_IDS[k].includes(s.id) && !S.museum.items[s.id]); };
+function pickFor(needs, who, done, cancel){
+  const free=S.inv.map(s=>s?s.n:0);
+  for (const [id,n] of needs){ if (needIsKind(id)) continue; let left=n; for (let i=S.inv.length-1;i>=0&&left>0;i--){ if (!needMatch(id,S.inv[i])) continue; const k=Math.min(left,free[i]); free[i]-=k; left-=k; } }
+  // each kind need: the slots that fit, cheapest first (things the museum still wants go last), and a first pick from them
+  const G=needs.filter(([id])=>needIsKind(id)).map(([id,n])=>{ const cand=S.inv.map((s,i)=>i).filter(i=>free[i]>0 && needMatch(id,S.inv[i]))
+    .sort((a,b)=>(notShown(S.inv[a])-notShown(S.inv[b])) || (entryPrice(S.inv[a])-entryPrice(S.inv[b])) || (b-a));
+    return { id, n, cand, pk:{}, order:[] }; });
+  const used = i => G.reduce((a,g)=>a+(g.pk[i]||0),0), got = g => Object.values(g.pk).reduce((a,k)=>a+k,0);
+  const add = (g,i) => { g.pk[i]=(g.pk[i]||0)+1; g.order.push(i); }, drop = (g,i) => { if (!g.pk[i]) return; g.pk[i]--; if (!g.pk[i]) delete g.pk[i]; const o=g.order.lastIndexOf(i); if (o>=0) g.order.splice(o,1); };
+  for (const g of G){ for (const i of g.cand){ while (got(g)<g.n && used(i)<free[i]) add(g,i); } if (got(g)<g.n){ cancel&&cancel(); return; } }
+  const take=()=>{ const by={}; for (const g of G) for (const [i,k] of Object.entries(g.pk)) by[i]=(by[i]||0)+k;
+    for (const i of Object.keys(by).map(Number).sort((a,b)=>b-a)) removeAt(i, by[i]);
+    for (const [id,n] of needs) if (!needIsKind(id)) removeItem(id,n); save(); };
+  const ask=G.filter(g=>{ const tot=g.cand.reduce((a,i)=>a+free[i],0), kinds=new Set(g.cand.map(i=>pickKey(S.inv[i]))); return tot>g.n && kinds.size>1; });
+  if (!ask.length){ take(); done(); return; }
+  const render=()=>{
+    let h=`<div class="muted" style="margin-bottom:6px">Pick what to give ${esc(who)}. The cheapest are picked to start with.</div>`;
+    for (const g of ask){ const gi=G.indexOf(g), word=g.id==='wood' ? 'wood' : isleNeedName(g.id, g.n);
+      h+=`<div class="achGrp">${g.n} ${esc(word)} <span>· ${got(g)} of ${g.n} picked</span></div>`;
+      for (const i of g.cand){ const s=S.inv[i], it=ITEMS[s.id], k=g.pk[i]||0, room=free[i]-used(i);
+        const sub=[s.m?statText(s.id,s.m):'', `Worth ${fmt(entryPrice(s))}`, notShown(s)?'<b>Not in the museum yet</b>':''].filter(Boolean).join(' · ');
+        const ctl = free[i]===1 ? `<button class="btn ${k?'':'alt'}" data-pk="${gi}:${i}">${k?'Giving':'Keep'}</button>`
+          : `<button class="btn alt" data-pd="${gi}:${i}" ${k?'':'disabled'}>-</button><b class="pkN">${k}</b><button class="btn alt" data-pu="${gi}:${i}" ${room>0?'':'disabled'}>+</button>`;
+        h+=`<div class="row"><img ${hasThumb(s.id)?`src="${thumb(s.id)}"`:`data-th="${s.id}"`}><div class="grow"><div class="nm">${it.name}${free[i]>1?` x${free[i]}`:''}</div><div class="sub">${sub}</div></div>${ctl}</div>`; } }
+    pBody.innerHTML=h; fillThumbs(pBody);
+    const ok=G.every(g=>got(g)===g.n), many=needs.reduce((a,[,n])=>a+n,0)>1;
+    setFoot(`<button class="btn alt" id="pfNo">Not yet</button><button class="btn" id="pfGo" ${ok?'':'disabled'}>Hand ${many?'them':'it'} over</button>`);
+    // a full pick swaps: the earliest pick goes back so the one you tapped can go instead
+    const up=(gi,i)=>{ const g=G[gi]; if (free[i]-used(i)<1) return; if (got(g)>=g.n){ const o=g.order.find(x=>x!==i); if (o===undefined) return; drop(g,o); } add(g,i); Snd.click(); render(); };
+    pBody.querySelectorAll('[data-pk]').forEach(b=>b.onclick=()=>{ const [gi,i]=b.dataset.pk.split(':').map(Number); if (G[gi].pk[i]){ drop(G[gi],i); Snd.click(); render(); } else up(gi,i); });
+    pBody.querySelectorAll('[data-pu]').forEach(b=>b.onclick=()=>{ const [gi,i]=b.dataset.pu.split(':').map(Number); up(gi,i); });
+    pBody.querySelectorAll('[data-pd]').forEach(b=>b.onclick=()=>{ const [gi,i]=b.dataset.pd.split(':').map(Number); drop(G[gi],i); Snd.click(); render(); });
+    $('#pfNo').onclick=()=>closePanel();
+    $('#pfGo').onclick=()=>{ if (!G.every(g=>got(g)===g.n)) return; panelClose=null; closePanel(); take(); done(); }; };
+  openPanel(`Give to ${who}`, ()=>{ cancel&&cancel(); }); render(); }
 // Old favors (from before v1.19) still pay out with a random bonus
 function favorBonus(){
   const x=Math.random();
@@ -5485,8 +5530,8 @@ function giveReward(npc, f, then){
   save(); Snd.coin(); sparkle(npc.pos.clone().add(new THREE.Vector3(0,2,0)));
   dialog(npc.name, npc.voice, lines, ()=>{ toast(`Favor done! +${fmt(f.reward)} clams`, null, 'new'); if (gift) receive(gift); if (tk) receive(tk); if (b && b.item){ for(let i=0;i<(b.n||1);i++) receive(b.item); } checkAch(); then&&then(); });
 }
-function finishStory(res, key, then){
-  const st=STORY[key], c={ c:res.spec.catch }; takeFor(st.need); Q.story[key]='done'; delete Q.offers[res.spec.id]; S.friend[res.spec.id]=(S.friend[res.spec.id]||0)+4; save();
+function finishStory(res, key, then, taken){
+  const st=STORY[key], c={ c:res.spec.catch }; if (!taken) takeFor(st.need); Q.story[key]='done'; delete Q.offers[res.spec.id]; S.friend[res.spec.id]=(S.friend[res.spec.id]||0)+4; save();
   dialog(res.spec.name, res.spec.voice, storyLines(key,'done').map(l=>fill(l,c)), ()=>{
     if (key==='wizard'){ if (raiseTower()){ const [tx,tz]=PLACES.tower, dir=Math.abs(tx)>Math.abs(tz) ? (tx>0?'east':'west') : (tz>0?'south':'north');
       setTimeout(()=>{ toast(`A wizard tower appeared ${dir} of the plaza!`, null, 'new'); }, 400); } }
@@ -5513,11 +5558,12 @@ function favorChoices(npc, menu){
       if (!haveFor(mine)){ dialog(nm,v,[fill(`How's it going? ${favorTask(mine)}: you're at ${mine.prog||0} of ${mine.n}. No rush, {c}!`,c)], null, [{ label:'Still on it', fn:menu }, skip]); return; }
       Q.active.splice(Q.active.indexOf(mine),1); dialog(nm,v,[fill('You did it? All of it? Oh, {c}!',c)], ()=>giveReward(npc, mine, menu)); return; }
     if (!haveFor(mine)){ dialog(nm,v,[fill(`Still hoping for ${mine.n>1?mine.n+' ':''}${favorItemName(mine)}, {c}. No rush!`,c)], null, [{ label:'Still looking', fn:menu }, skip]); return; }
-    dialog(nm,v,[fill('Oh! Is that for me?',c)], null, [{ label:'Here you go!', fn:()=>{ if(mine.kind==='kind') takeFor([[mine.item,mine.n]]); else removeItem(mine.item,mine.n); Q.active.splice(Q.active.indexOf(mine),1); giveReward(npc, mine, menu); } }, { label:'Not yet', alt:true, fn:menu }]); } });
+    const give=()=>{ if (!Q.active.includes(mine)) return menu(); Q.active.splice(Q.active.indexOf(mine),1); giveReward(npc, mine, menu); };   // v1.83 a kind of thing (or wood): you pick which
+    dialog(nm,v,[fill('Oh! Is that for me?',c)], null, [{ label:'Here you go!', fn:()=>{ if (!haveFor(mine)) return menu(); if (mine.kind==='kind' || mine.item==='wood') pickFor([[mine.item,mine.n]], nm, give, menu); else { removeItem(mine.item,mine.n); give(); } } }, { label:'Not yet', alt:true, fn:menu }]); } });
   const off=Q.offers[id];
   if (off && off.story && npc.res){ const st=STORY[off.story], res=npc.res;
     out.unshift({ label: Q.story[off.story]==='asked' ? 'About that wish...' : 'You look thoughtful', fn:()=>{
-      if (Q.story[off.story]==='asked' && haveFor(off)) { dialog(nm,v,[fill('Did you bring them, {c}?',c)], null, [{ label:'I did!', fn:()=>finishStory(res, off.story, menu) }, { label:'Not yet', alt:true, fn:menu }]); return; }
+      if (Q.story[off.story]==='asked' && haveFor(off)) { dialog(nm,v,[fill('Did you bring them, {c}?',c)], null, [{ label:'I did!', fn:()=>{ if (!haveFor(off)) return menu(); pickFor(STORY[off.story].need, nm, ()=>finishStory(res, off.story, menu, true), menu); } }, { label:'Not yet', alt:true, fn:menu }]); return; }
       Q.story[off.story]='asked'; save(); dialog(nm,v,storyLines(off.story,'ask').map(l=>fill(l,c)), menu); } }); }
   else if (off && !off.story){
     out.unshift({ label:'Need a hand?', fn:()=>{
@@ -7163,9 +7209,166 @@ const WHERE = { bay:'Cay Bay', sea:'Sea', river:'River', pond:'Pond', air:'Flyin
 function fillThumbs(root){ const step=()=>{ const imgs=[...root.querySelectorAll('img[data-th]')].filter(i=>i.isConnected); if (!imgs.length) return; const t0=performance.now();
     for (const im of imgs){ im.src=thumb(im.dataset.th); im.removeAttribute('data-th'); if (performance.now()-t0>12) break; }
     requestAnimationFrame(step); }; requestAnimationFrame(step); }
+/* ---------- v1.83 the Stories tab in the Collection Book: every favor and storyline you've started, each with a title,
+   one line on what it's about and your next step. Steps only say what the islanders have already told you. ---------- */
+const plural = (n, w) => `${n} ${w}${n===1?'':'s'}`;
+// a building that Clementine raises money for at the town hall
+function projNext(D, P){ const fund=D.fund||0, left=Math.max(0,P.clams-fund);
+  if (left && !D.mats) return `Chip in at the town hall (${fmt(fund)} of ${fmt(P.clams)} clams so far) and hand over ${needText(P.need)}.`;
+  if (left) return `Chip in the last ${fmt(left)} clams at the town hall.`;
+  if (!D.mats) return `Hand over ${needText(P.need)} at the town hall.`;
+  return 'Start the building at the town hall.'; }
+// something made to order at the workshop: null once it's in your bag
+function commNext(id){ if (countItem(id)) return null; const c=SY.shop && SY.shop.comm, nm=ITEMS[id].name.toLowerCase();
+  if (c && c.id===id) return c.day>sday2() ? `The workshop is making the ${nm}. It's ready tomorrow.` : `Pick up the ${nm} at the workshop.`;
+  return `Order the ${nm} at the workshop.`; }
+const needList = need => andList(need.map(([id,n])=>{ const one=ITEMS[id] && id!=='wood', w = id==='wood' ? 'wood' : one ? isleNeedName(id,n).toLowerCase() : isleNeedName(id,n);
+  return n===1 ? (one ? `${article(w)} ${w}` : `any ${w}`) : `${n} ${w}`; }));
+const WEN_STEP = { hall:'Grow the town hall. Wendell says it is too small for land this big.', shops:'Help the island\'s shops grow. Wendell wants trade doing well first.',
+  museum:'Fill more of the museum. Wendell says it is still half empty.', dream:'Help a neighbor with their dream. Wendell says someone is still waiting on you.',
+  timber:'Get a workshop going. Wendell needs sawn timber for the next isle.', price:'Bring Wendell the clams.' };
+const WISH_LOG = { wizard:['A wish on starfish', nm=>`${nm} wants to wish for someone magic to move in.`, 'A wizard moved in.'],
+  beacon:['The portal beacon', nm=>`${nm} wants the beacon lit so traveling merchants can find the island.`, 'The beacon is lit and merchants visit.'],
+  swatches:['Paint samples', nm=>`${nm} knows someone who can send you new house styles.`, 'New house styles for your home.'] };
+function storyLog(){
+  const A=[], D=[], add=(done, t, s, n)=>(done?D:A).push({ t, s, n });
+  const tryAdd=(f)=>{ try { f(); } catch(e){ console.warn('story log', e); } };
+  // the reef
+  tryAdd(()=>{ const R=SY.reef; if (!R) return; const st=reefStage(), t='Revive the Reef', s='Bring fish back to Cay Bay by growing coral with Sprig.';
+    if (R.st==='bay' && st>=6) return add(true, t, 'Cay Bay is alive again.');
+    add(false, t, s, R.st==='open' ? 'Ask Sprig about growing coral for Gill\'s reef.'
+      : R.st==='frags' ? (fragCount()>=3 ? 'Take the coral fragments to Sprig.' : `Bring Sprig 3 coral fragments from the beach (you have ${fragCount()}).`)
+      : R.st==='tank' ? 'Ask Marlo to build Sprig a coral tank.'
+      : R.st==='building' ? 'Marlo is putting the tank in tonight. Check back tomorrow.'
+      : R.st==='nursery' ? 'Talk to Gill by the old rowboat.'
+      : `Grow starters in Sprig's nursery and plant them on the rubble in Cay Bay. The reef is at ${REEF_STAGES[st]}.`+(st===5 && R.thistle ? ' Thistle says every kind of coral needs to do well.' : '')); });
+  // the workshop
+  tryAdd(()=>{ const W=SY.shop; if (!W || W.st==='pending') return; const nm=holderName('shop'), t=`${nm}'s Workshop`, s=`A woodworking shop for ${nm} on Old Pinewood.`;
+    if (W.st==='open') return add(true, t, 'Makes planks and takes orders on Old Pinewood.');
+    add(false, t, s, W.st==='dream1' ? `Check in with ${nm} tomorrow.` : W.st==='wizard' ? (S.magic.tower ? 'Ask Wendell about old land under the sea.' : `${nm} wonders if a wizard could help. ${npcName(storyWho('wizard')||'lumi')} keeps talking about one.`)
+      : W.st==='project' ? projNext(W, SHOP_PROJECT) : 'The builders are at it tonight. It opens tomorrow.'); });
+  // Wendell's next isle, once he's told you about it
+  tryAdd(()=>{ if (GUEST || !S.magic.tower) return; const q=isleQuest(); if (!q || !q.asked || ((q.n===0 || q.kind==='starfall') && q.block)) return;
+    const miss=relicMissing(q), need=q.Qd.need.filter(x=>!haveNeed(x)), bk=q.block ? Object.keys(WEN).find(k=>WEN[k]===q.block) : null;
+    add(false, 'Wendell\'s new land', 'Wendell can raise another isle from the sea.', q.wait>0 ? `Wendell says to give the sea ${plural(q.wait,'more day')}.`
+      : miss.length ? `Find ${andList(miss.map(id=>'a '+ITEMS[id].name))} on the far isles for Wendell.`
+      : bk ? WEN_STEP[bk] : need.length ? `Bring Wendell ${needList(need)}.` : S.clams<q.Qd.clams ? `Bring Wendell ${fmt(q.Qd.clams)} clams.` : 'Ask Wendell to raise it.'); });
+  // the three wishes
+  for (const key of Object.keys(WISH_LOG)) tryAdd(()=>{ const st=Q.story[key]; if (!st) return; const [t,sf,dn]=WISH_LOG[key], who=storyWho(key), nm=who ? npcName(who) : 'They';
+    if (st==='done') return add(true, t, dn); if (st!=='asked') return;
+    add(false, t, sf(nm), haveFor({ story:key }) ? `You have everything. Take it to ${nm}.` : `Bring ${nm} ${needList(STORY[key].need)}.`); });
+  // Hollis's bees
+  tryAdd(()=>{ const B=SY.apiary; if (!B) return; const nm=INCOME.bees.who, t=`${nm}'s bees`;
+    if (B.st==='done') return add(true, t, 'Every color of flower makes its own honey, and the hives make twice as much.');
+    const n=hiveColors(); add(false, t, 'The bees want more kinds of flowers to choose from.', `Plant a real mix of flower colors near the hives, then ask ${nm} how the bees are. ${n ? plural(n,'color')+' in bloom there now.' : 'Nothing is in bloom there yet.'}`); });
+  // the tea room
+  tryAdd(()=>{ const T=SY.tea; if (!T || T.st==='pending') return; const nm=holderName('tea'), t=`${nm}'s Tea Room`;
+    if (T.st==='open') return add(true, t, 'Tea, cakes and gossip on the terrace by the plaza.');
+    add(false, t, `A tea room near the plaza for ${nm}.`, T.st==='project' ? projNext(T, TEA_PROJECT) : 'The builders are at it tonight. It opens tomorrow.'); });
+  // the lighthouse
+  tryAdd(()=>{ const L=SY.light; if (!L) return; const t='Light the lighthouse';
+    if (L.st==='lit') return add(true, t, 'The light on Lantern Bluff turns again, and Skipper Wick runs night voyages.');
+    let n; if (!L.lens) n = countItem('oldlens') ? `Take the old lens to Marlo, with ${LENS_GLASS} bits of sea glass (you have ${countItem('seaglass')}).` : 'Climb to the lamp room on Lantern Bluff and gather up the pieces of the old lens.';
+    else if (L.lens===1) n='Marlo is grinding the new lens. It goes up tomorrow.';
+    else { const f=commNext('lampframe'), p=countItem('moonpearl'); n = f ? f+(p<3?` You also need ${3-p} moonpearl${3-p>1?'s':''}.`:'') : p<3 ? `Find ${3-p} more moonpearl${3-p>1?'s':''} to burn in the lamp.` : 'Climb to the lamp room and fit the lamp.'; }
+    add(false, t, 'Skipper Wick wants the old lighthouse on Lantern Bluff lit again.', n); });
+  // Pemberton's forge
+  tryAdd(()=>{ const F=SY.forge; if (!F) return; const t='Pemberton\'s Forge';
+    if (F.st==='open') return add(true, t, 'Turns iron into fittings on Hollow Crags.');
+    const ok=S.town.res.some(id=>(S.friend[id]||0)>=10), app=F.app && livesHere(F.app);
+    add(false, t, 'A forge on Hollow Crags, so iron goods don\'t have to come over on the boat.', F.st==='building' ? 'The builders are at it tonight. It\'s lit by morning.'
+      : !app ? (ok ? 'Tell Pemberton who should be the apprentice.' : 'Pemberton needs an apprentice who is a good friend of yours. Get to know someone well.')
+      : `Bring Pemberton ${fmt(FORGE_PROJECT.clams)} clams and ${needText(FORGE_PROJECT.need)}.`); });
+  // Thistle's Reef Hall
+  tryAdd(()=>{ const H=SY.reefhall; if (!H) return; const t='The Reef Hall';
+    if (H.st==='open') return add(true, t, 'A living reef you can walk through, beside the museum.');
+    let n; if (H.st==='dream') n='Ask Marlo to build Thistle\'s giant tank.'; else if (H.st==='tank') n='Marlo is putting the tank in tonight.'; else if (H.st==='building') n='The builders are in tonight. It opens tomorrow.';
+    else { const c=countItem('cutting'), miss=bayCore().filter(id=>!S.museum.items[id]);
+      n = c<CUTTINGS ? `Take ${CUTTINGS} cuttings from grown coral in Cay Bay (you have ${c}).` : miss.length ? `Donate every Cay Bay fish to the aquarium first (${miss.length} to go).` : 'Tell Thistle the Reef Hall is ready to open.'; }
+    add(false, t, 'Thistle wants a living reef growing inside the museum.', n); });
+  // the mill
+  tryAdd(()=>{ const M0=SY.mill; if (!M0 || M0.st==='pending') return; const nm=holderName('mill'), t=`${nm}'s Mill`;
+    if (M0.st==='grain') return add(true, t, M0.wheel ? 'Sails and water wheel turn the old mill on Clover Meadow. It grinds wheat into flour.' : 'The old mill on Clover Meadow grinds wheat into flour overnight.');
+    add(false, t, 'Get the old windmill on Clover Meadow grinding again.', M0.st==='sails' ? (commNext('millsails') || 'Fit the new sails at the windmill.')
+      : M0.stone===1 ? 'The millstone is on its way. It arrives overnight.' : `Ask Thistle at the museum about a spare millstone.`); });
+  // the post office
+  tryAdd(()=>{ const P=SY.post; if (!P || P.st==='pending') return; const nm=holderName('post'), t=`${nm}'s Post Office`;
+    if (P.st==='open'){ const r=Object.keys(P.routes||{}).length; return add(true, t, `Sends a crate a week to ${r ? plural(r,'town') : 'any town where you have a good pen pal'}.`); }
+    add(false, t, `A post office near the plaza, so ${nm} can write to the island towns.`, P.st==='project' ? projNext(P, POST_PROJECT) : 'The builders are at it tonight. It opens tomorrow.'); });
+  // the bathhouse
+  tryAdd(()=>{ const B=SY.bath; if (!B || B.st==='pending') return; const nm=holderName('bath'), t=`${nm}'s Bathhouse`;
+    if (B.st==='open') return add(true, t, 'Hot spring baths, open in the evenings.');
+    add(false, t, `${nm} is sure there's a hot spring under the island.`, B.st==='dream' ? 'Ask Wendell about warm water under the island.'
+      : B.st==='vents' ? 'Steam is rising in five places. Dig them to find the real spring.' : B.st==='found' ? 'Ask Marlo to pipe the hot spring into a pool.'
+      : B.st==='pipes' ? 'Marlo\'s pool fills overnight.' : B.st==='pool' ? projNext(B, BATH_PROJECT) : 'The builders are at it tonight. It opens tomorrow.'); });
+  // the firefly glade
+  tryAdd(()=>{ const G0=SY.glade; if (!G0 || G0.st!=='open' || !G0.at) return; const nm=holderName('glade'), t='The firefly glade', st=gladeStage();
+    if (st>=3) return add(true, t, 'The glade glows every night, with bugs nobody had seen before.');
+    const c=gladeConds(), n = c.dark<2 ? 'Keep the glade dark at night. Lamps nearby make it too bright.' : c.water<2 ? 'Add more still water near the glade.'
+      : c.flowers<2 ? 'Plant more flowers that bloom at night near the glade. Sprig has seeds.' : c.logs<2 ? 'Put more old stumps by the glade. Mossby is particular about which ones.' : 'Everything is ready. Look in after dark tomorrow.';
+    add(false, t, `${nm} wants the fireflies back in the ring of stones past the plaza.`, n); });
+  // the wreck
+  tryAdd(()=>{ const W0=SY.wreck; if (!W0 || W0.st==='pending') return; const nm=holderName('wreck'), t='The Saltwren wreck';
+    if (wreckOpen('vault') && (W0.pages||0)>=PAGES_AT.vault) return add(true, t, `All twelve logbook pages are found, and ${nm} has read every one.`);
+    let n=null; for (const k of ['deck','hold','cabin','vault']) if (wreckOpen(k) && (W0.pages||0)<PAGES_AT[k]){ n = k==='vault' ? 'Open the strongbox in the vault.' : `Dive and pick up the logbook pages in the ${k==='deck'?'wreck':k}.`; break; }
+    if (!n){ if (!W0.bell){ const ph=countItem('porthole');
+        if (W0.glass===2){ const f=commNext('bellframe'), ft=countItem('fitting'); n = f ? f+(ft<6?` You also need ${6-ft} more iron fittings.`:'') : ft<6 ? `Bring ${6-ft} more iron fittings to the wreck.` : 'Put the diving bell together at the wreck.'; }
+        else if (W0.glass===1) n='Marlo is casting the bell glass. It\'s on the sand by the wreck tomorrow.';
+        else if (!W0.portAsk) n='Ask Marlo about glass for a diving bell.';
+        else n = ph<PORTHOLES ? `Find ${PORTHOLES} portholes on the beaches for Marlo (you have ${ph}).` : 'Take the portholes to Marlo.'; }
+      else if (!wreckOpen('hold')) n = countItem('crowbar') ? 'Dive and open the hold with the crowbar.' : SY.forge && SY.forge.st==='open' ? 'Ask Pemberton to forge a crowbar for the hold.' : 'The hold is stuck shut. It needs a forged crowbar.';
+      else if (!wreckOpen('cabin')) n = countItem('wrecklens') ? 'Dive and light up the cabin with the lens.' : W0.lens===2 ? 'Pick up the lens from Marlo.' : W0.lens===1 ? 'Marlo is grinding the lens. It\'s ready tomorrow.'
+        : countItem('shiplantern') ? 'Take the ship\'s lantern to Marlo, with a moonpearl.' : 'The cabin is too dark. Look around the hold for the ship\'s lantern.';
+      else { const c=countItem('chartpiece'); n=`Find ${CHARTS} chart pieces on trip islands to open the vault (you have ${c}).`; } }
+    add(false, t, `Find the captain's logbook pages in the old wreck on Sandpiper Dunes. ${nm} has ${W0.pages||0} of 12.`, n); });
+  // the reading room
+  tryAdd(()=>{ const N=SY.nook; if (!N || N.st==='pending') return; const nm=holderName('nook'), t=`${nm}'s Reading Room`;
+    if (N.st==='open') return add(true, t, 'A quiet reading room beside the museum, with every letter you kept.');
+    add(false, t, `A reading nook beside the museum for ${nm}.`, N.st==='plans' ? `Learn ${NOOK_PLANS} rare plans (you know ${(S.rare.plans||[]).length}).`
+      : N.st==='shelves' ? (commNext('nookshelves') || `Give ${nm} the shelves.`) : 'The builders are at it tonight. It opens tomorrow.'); });
+  // the bike race
+  tryAdd(()=>{ const R=SY.race; if (!R || R.st==='pending') return; const nm=holderName('race'), t=`${nm}'s bike race`;
+    if (R.won) return add(true, t, `You hold the island record${R.best?` (${fmtT(R.best)})`:''}.`);
+    add(false, t, 'A bike race right round the island.', R.st==='sign' ? (commNext('racesign') || `Give ${nm} the start sign to put up the course.`) : 'Ride the course and beat everyone\'s time.'); });
+  // the flower show
+  tryAdd(()=>{ const F=SY.show; if (!F || F.st==='pending') return; const nm=holderName('show'), t='The flower show';
+    if (F.st==='won') return add(true, t, `${nm} won first prize. There's a show every spring now.`);
+    const d=Math.max(0,(F.showDay||0)-sday2());
+    add(false, t, `${nm} wants to win a flower show with a ${showName()}.`, F.st==='want' ? `Grow a ${showName()} on the island and show ${nm}.` : d ? `It's entered. The show is in ${plural(d,'day')}.` : 'It\'s entered. The show is today.'); });
+  // the newcomer
+  tryAdd(()=>{ const N=SY.newb; if (!N || N.st==='pending') return; const nm=npcName(N.id), t='Meet the neighbors';
+    if (N.st==='done') return add(true, t, `${nm} knows people now.`);
+    const met=Object.keys(N.met||{}).length; add(false, t, `${nm} is new and doesn't know anyone yet.`, `Ask ${nm} to come along and introduce them to ${NEWB_MEET-met} more islander${NEWB_MEET-met>1?'s':''} (${met} of ${NEWB_MEET}).`); });
+  // the charter
+  tryAdd(()=>{ const C=SY.charter; if (!C) return; const t='The Island Charter';
+    if (C.st==='done') return add(true, t, 'The island is officially a town, with a festival every season.');
+    add(false, t, 'Make the island an official town.', C.st==='project' ? projNext(C, CHARTER) : 'The whole town signs it tonight.'); });
+  return { active:A, done:D }; }
+// a favor in the log
+function favorLog(f){ const nm=npcName(f.who), g=f.gift && ITEMS[f.gift], pay=`Pays ${fmt(f.reward)} clams${g?` and ${article(g.name)} ${g.name}`:''}.`;
+  let n, ready=false;
+  if (f.to){ n = countItem('parcel') ? `Take the parcel to ${npcName(f.to)}.` : `You've lost the parcel. Ask ${nm} for another.`; }
+  else if (f.kind==='do'){ ready=haveFor(f); n = ready ? `All done. Tell ${nm}.` : `${Math.min(f.prog||0,f.n)} of ${f.n} done so far.`; }
+  else { const have = f.kind==='kind' ? S.inv.filter(s=>ITEMS[s.id].kind===f.item).reduce((a,s)=>a+s.n,0) : countItem(f.item); ready=have>=f.n;
+    n = ready ? `You have ${f.n>1?'them':'it'}. Take ${f.n>1?'them':'it'} to ${nm}.` : f.catch ? 'Catch one and take it over.' : f.cook ? 'Cook one and take it over.' : `Find ${f.n-have} more (you have ${have}).`; }
+  return { t:`Favor for ${nm}`, s:`${favorTask(f)}. ${pay}`, n, ready }; }
+let logDoneOpen=false;
+const logRow = (e, done) => `<div class="slog${done?' done':''}${e.ready?' ready':''}"><div class="st">${esc(e.t)}</div><div class="ss">${esc(e.s)}</div>${e.n?`<div class="sn"><b>Next:</b> ${esc(e.n)}</div>`:''}</div>`;
+function storyLogHTML(){
+  if (VISIT) return '<div class="muted">Favors and stories show in the book on your own island.</div>';
+  const L=storyLog(); let h='';
+  h+=`<div class="achGrp">Favors <span>· ${Q.active.length} of ${MAX_FAVORS}</span></div>`;
+  h+=Q.active.length ? Q.active.map(f=>logRow(favorLog(f))).join('') : '<div class="muted">No favors right now. Islanders and shopkeepers sometimes need a hand, so stop and talk.</div>';
+  h+=`<div class="achGrp">Stories <span>· ${L.active.length} going</span></div>`;
+  h+=L.active.length ? L.active.map(e=>logRow(e)).join('') : '<div class="muted">Nothing going yet. Talk to people around the island to hear what they hope for.</div>';
+  if (L.done.length){ h+=`<div class="achGrp">Done <span>· ${L.done.length}</span></div><button class="btn alt" id="slDone">${logDoneOpen?'Hide':'Show'} finished stories</button>`; if (logDoneOpen) h+=L.done.map(e=>logRow(e, true)).join(''); }
+  return h; }
 function openBook(tab='fish'){
-  const tabs=[['fish','Fish'],['bug','Bugs'],['fossil','Fossils'],['shell','Beach'],['flower','Flowers'],['furniture','Furniture']];
+  const tabs=[['fish','Fish'],['bug','Bugs'],['fossil','Fossils'],['shell','Beach'],['flower','Flowers'],['furniture','Furniture'],['story','Stories']];
   const render=()=>{
+    if (tab==='story'){ pBody.innerHTML='<div class="tabs">'+tabs.map(([k,n])=>`<button class="tab${k===tab?' on':''}" data-t="${k}">${n}</button>`).join('')+'</div>'+storyLogHTML();   // v1.83
+      pBody.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{ tab=b.dataset.t; Snd.click(); render(); pBody.scrollTop=0; });
+      const dn=pBody.querySelector('#slDone'); if (dn) dn.onclick=()=>{ logDoneOpen=!logDoneOpen; Snd.click(); render(); }; return; }
     const list=Object.values(ITEMS).filter(i=>i.kind===tab && !i.custom), got=list.filter(i=>S.seen[i.id]).length;   // v1.63 custom pieces aren't in the catalog
     let h='<div class="tabs">'+tabs.map(([k,n])=>`<button class="tab${k===tab?' on':''}" data-t="${k}">${n}</button>`).join('')+'</div>';
     h+=`<div class="muted" style="margin-bottom:8px">${got} of ${list.length} discovered</div><div class="bar" style="margin-bottom:12px"><div style="width:${got/list.length*100}%"></div></div>`;
@@ -10253,6 +10456,7 @@ function runWorldSync(){
 }
 window.__game = { v140:EN.dev, v140b:BN.dev, v123:{ toolPitch, pitchTool, buyTool, talkShop, get storeVisit(){ return storeVisit; } }, v120:{ track, checkAch, achValue, grantWear, ownsWear, openAchievements, makeFavor, rollFavors, favorChoices, npcOf, clothesStock, wardrobeOwned, get Q(){ return Q; } }, party:PARTY, v119:{ tierPick, openChest, townCap:()=>townCap() }, v13:{ shopStock:w=>shopStock(w), learnPlan, rareRoll, knowsPlan, unfoundPlans, stockWeight, RARE_WORK, GroundItem, ShopItem, Furniture }, v1:{ scene, camera, OUT, updateSky, updateHUD, snowPass, SNOW_U, townNewDay, applyTown, talkHall, openHallPanel, buildPlaza, refreshStoreItems, buildStoreAll, buildShop, buildMuseumAll, spawnExhibits, mentorMoment, teachWoodworking, openCraft, doCook, nearStation, toggleSled, setSled, get sledding(){ return sledding; }, sledV, eatFood, Plant, fullBagCatch, KB, landSeaTap, terraLand, LAMPS:()=>LAMPS, hasUpstairs, ShopItem, Stairs, get exhibits(){ return exhibits; }, onDisplay, museumNeeds, museumExpand, museumFitState, museumTanks, renderer, nearestEnt:()=>nearestEnt(), doAction:()=>doAction(), openTankView, closeTankView, get tankView(){ return tankView; }, KEEPOUT, dayKeyOf, World, startPlacing, checkPlace, get placing(){ return placing; }, FX, homeStock, buyHome, draftUnowned, get homeRack(){ return homeRack; }, openShop, openBuild:(o)=>openBuild(o), closeBuild, get buildMode(){ return buildMode; }, ents, Tree, Stump, Weed, Bug, bugs, player, interact, layoutBar, pickNote, itemToast, reel, Fishing, fishes, spawnFish, WU, relayout, enterRoom:(id)=>enterRoom(id), trees }, get S(){ return S; }, dbg:{ setCine:(c)=>{ cine=c; }, showChoices:(t,c)=>showChoices(t,c), dialog:(...a)=>dialog(...a), setRiding:(v)=>setRiding(v), enterRoom:(id)=>enterRoom(id), openBuild:()=>openBuild(), rooms:()=>Object.keys(ROOMS), get yaw(){ return camYaw; }, set yaw(v){ camYaw=v; }, get riding(){ return riding; }, get snow(){ return SNOW_U.value; }, setWeather:(w)=>{ weatherOverride=w; World.weather=w; snowT=0; }, get dlg(){ return !!dlgState; } }, walkable, blocked, groundY, launchRag, ragdolls, swing, meBody, refreshPortals, portalArches, get portalEnt(){ return portalEnt; }, enterRoom, PLACES, net:{ party:(id,d)=>PARTY.onNet(id,d), trip:(id,name,d)=>onTripNet(id,name,d), bonked, visibleRemotes:()=>[...remotes.values()].filter(r=>r.obj.visible).map(r=>[r.name,+r.pos.x.toFixed(1),+r.pos.z.toFixed(1)]), remoteUpsert, remotePos, remoteLeave, remoteEmote, playerState, setInventory, toast:(m)=>toast(m), updateHUD:()=>updateHUD(), get started(){ return started; } }, ITEMS, itemThumb:(id)=>thumb(id), layoutInfo:()=>({ id:LAYOUT_ID, PLACES, PATHS, LOT, rects:RECTS.map(r=>r.slice(0,4)), lot:lotRect() }), terrainH:(x,z)=>rawHeight(x,z), terrainSlope:(x,z)=>hillSlope(x,z), interact, spawnBug:(id,x,z)=>new Bug(id,x,z), tapOdds:()=>Object.fromEntries(Object.keys(TAP_BASE).map(k=>[k, +tapChance({rarity:k}).toFixed(2)])), placingObj:()=>placing&&placing.m, toScreen:v=>{ const p=v.clone().project(camera); return [(p.x*0.5+0.5)*innerWidth, (-p.y*0.5+0.5)*innerHeight]; }, rebuildHome:()=>{ buildPlayerHouse(); rebuildHomeRoom(); }, openBuild, closeBuild, get buildMode(){ return buildMode; }, talkShop, openDonate, talkCurator, spawnMossby, onFelled, findPath, startPlacing, LOT, RECTS, shopEnts, museumEnt, houseEnt:()=>houseEnt, Time, player, ents, ITEMS, residents, World, ROOMS, goTo, handleTap, doAction, updateSky, rollDay, spawnDaily, castAt, Fishing, fishes, bugs, openBag, openBook, openShop, openBoard, openMenu, openCraft, doCraft, WOODWORK, enterRoom, exitRoom, equip, startLayout, endLayout, trees, applyControls, magic:{ startMagic, endMagic, landTap, magicPlace, castMagic, get mode(){ return magicMode; }, raiseTower, talkWizard, drinkPotion, potionOn, luckW, rollFavors, Q, favorChoices, findTowerSpot, get tower(){ return towerEnt; }, PLACES, TERRA, FALLS } };
 window.__game.net.applyWorld = applyWorld;
+window.__game.v183 = { pickFor, storyLog, storyLogHTML, favorLog, finishStory, get SY(){ return SY; } };   // v1.83 test hooks
 window.__game.v144 = Object.assign({ SR, shopStock:w=>shopStock(w), talkGill:()=>talkGill(), spawnFish:()=>spawnFish(), baySpawnShadow:()=>baySpawnShadow(), bayPool:()=>bayPool(), fishPool, incOf, fishZones:()=>fishZones(), bayZones:()=>bayZones(), waterSpot:z=>waterSpot(z), get fishes(){ return fishes; } }, SR.dev);   // v1.44 tests   // v1.34 live island sync (online.js)
 // v1.52 test hooks: where the new fish and bugs turn up
 window.__game.v145 = { fishPool, bugPool, isleNear, isleAt, bayMore, bayTipIds, bayPool:()=>bayPool(), waterType, isleSpot, get trees(){ return trees; }, get bugs(){ return bugs; }, newBug:(id,x,z,e)=>new Bug(id,x,z,e||{}), updateBugs:dt=>{ bugT=0; updateBugs(dt||3); }, spawnFish:()=>spawnFish(), get fishes(){ return fishes; },

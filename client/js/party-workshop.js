@@ -77,7 +77,7 @@ export function createWorkshop(C, H) {
 
   /* ---------- the game ---------- */
   const def = {
-    key: 'wk', name: 'Workshop Rush', ringR: WK.R, time: WK.TIME, buddies: 2, go: 'Doors open!', clockWord: 'left',
+    key: 'wk', name: 'Workshop Rush', blurb: 'Gather, build and deliver furniture orders before they run out.', ringR: WK.R, time: WK.TIME, buddies: 2, go: 'Doors open!', clockWord: 'left',
     winText: 'Workshop goal reached!', loseText: 'Not quite enough orders...',
     how: ['Islanders post furniture orders. Each order lists what it needs.', `Swing at the logs, rocks or reeds to get wood, stone or reeds (${WK.GATHER} swings). Walk it to a workbench to drop it on.`,
       `When a bench has everything, Swing at it to hammer the piece together (${WK.HAMMER} swings). Walk up to pick it up, then walk it to the crate.`, 'Swing with nothing nearby to drop what you carry. Reach the team goal before time runs out.'],

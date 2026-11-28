@@ -106,7 +106,7 @@ export function createFirefly(C, H) {
 
   /* ---------- the game ---------- */
   const def = {
-    key: 'ff', name: 'Firefly Lantern Night', room: ROOM, time: FF.TIME, buddies: 2, go: 'Night falls!', clockWord: 'to dawn',
+    key: 'ff', name: 'Firefly Lantern Night', blurb: 'Catch fireflies to keep the lanterns lit until dawn.', room: ROOM, time: FF.TIME, buddies: 2, go: 'Night falls!', clockWord: 'to dawn',
     winText: 'Dawn! The lanterns made it!', loseText: 'Dawn... too many went dark',
     how: ['A short night on a tiny island. The lanterns fade on their own.', 'Swing near a firefly to catch it (any tool, or none). You can carry 3.', `Walk up to a lantern to pour them in. Keep at least ${FF.NEED} of the ${FF.LANTERNS} lanterns lit until dawn.`],
     setup() { build(); jar = 0; feedCD = isl.lanterns.map(() => 0); },

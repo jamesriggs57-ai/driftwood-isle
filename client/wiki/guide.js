@@ -671,15 +671,48 @@ ${note('Relics can\'t be sold, gifted, mailed or traded. A storage chest holds t
 `},
 
 { id:'party', group:'away', title:'Party games', html:`
-<p>Start one from Menu &gt; Party games or Friends &gt; Here now. A ring pops up on the flattest spot nearby, and up to 4 players can join.</p>
+<p>Start one from Menu &gt; Party games or Friends &gt; Here now. Each game has a card: <b>Play</b> asks everyone on the island to join (up to 4 players), <b>Practice</b> puts islanders in with you instead (no prizes). A ring pops up on the flattest spot nearby. Bonk Ball's ring is the biggest; if there isn't room for it, it uses a smaller one.</p>
 <table class="t"><tr><th>Game</th><th>How to win</th></tr>
 <tr><td>Bonk Ball (3 min, first to 5)</td><td>Whack a beach ball into someone else's goal. The axe hits hardest, the shovel scoops it high. A fast ball knocks people over.</td></tr>
-<tr><td>Crown Keeper (2:30, first to 30)</td><td>Stand alone in the glowing ring for a point a second. Two or more in it: nobody scores. Bonk rivals out. The ring moves every 16 seconds.</td></tr></table>
-<p>Prizes need 2+ players: the winner gets a <b>Bonk Ball Cup</b> or <b>Crown Keeper Cup</b> (never in shops) and 500 clams, everyone else 200.</p>
+<tr><td>Crown Keeper (2:30, first to 30)</td><td>Stand alone in the glowing ring for a point a second. Two or more in it: nobody scores. Bonk rivals out. The ring moves every 16 seconds.</td></tr>
+<tr><td>Bonk-sket-ball (3 min, first to 10)</td><td>Everyone has a raised hoop in their color. Get the little ball down through your own hoop: 1 point, or 2 from behind the painted line. Walk into the ball to dribble it.</td></tr>
+<tr><td>Bonk-a-mole (75 sec, most points)</td><td>Critters pop out of 15 holes for a moment. Face one and Swing to bonk it. Moles are 1 point, golden moles 3 (they duck fast), spiky urchins take 2 off and bounce you back. The last 15 seconds are a frenzy.</td></tr>
+<tr><td>Bonk-a-mole, team (75 sec)</td><td>Everyone fills one team meter before time runs out. The meter is 12 plus 24 for each player, islanders included. Big helmet moles need two players to bonk them within 0.8 seconds of each other, and give each of them 3.</td></tr></table>
+<h3>Bonk-sket-ball shots</h3>
+<p>Swinging at the ball depends on your stance, and <b>Act</b> swaps between the two, so you don't need to own either tool. You start in whichever one you're holding (the shovel if neither).</p>
+<ul><li><b>Shovel (scoop):</b> from within 9.5 m of your hoop it's a shot that aims itself. Further out it's a high lob.</li>
+<li><b>Axe (drive):</b> a low, hard hit for passing, clearing or stealing. A fast drive knocks people over.</li></ul>
+<p>Closer is surer. Standing still, shots from 2.5 m or less nearly always go in, about 9 in 10 from 3.5 m, about 2 in 3 from 4.5 m, and a third to a half from the line at 5.5 m. From across the ring it's more like 1 in 5. Shooting while running spreads the shot a little more.</p>
+<h3>Prizes</h3>
+<p>Prizes need 2+ players. In the scoring games the winner gets that game's cup (never in shops: <b>Bonk Ball Cup</b>, <b>Crown Keeper Cup</b>, <b>Bonk-sket-ball Cup</b>, <b>Bonk-a-mole Cup</b>) and 500 clams, everyone else 200. Team games have no cup: everyone gets 400 clams for a win and 150 for trying.</p>
+<p>The same menu has a <b>Catch contests</b> card: fishing and bug tournaments and co-op catch goals. See Catch contests.</p>
+`},
+
+{ id:'catchcontests', group:'away', title:'Catch contests', html:`
+<p>Start one from Menu &gt; Party games &gt; Catch contests. There's no ring: everyone fishes or catches bugs anywhere on the island, the usual way. Up to 4 players can join before the host presses Start. You need a fishing rod or a bug net.</p>
+<p>Spawns and odds are the island's normal ones. Nothing extra turns up for a contest. Everything you catch goes in your bag as usual, and only catches made while the clock runs count.</p>
+<table class="t"><tr><th>Contest</th><th>Time</th><th>How it works</th></tr>
+<tr><td>Fishing tournament</td><td>4:00</td><td>Everyone for themselves, scored one of three ways (below).</td></tr>
+<tr><td>Bug catching tournament</td><td>4:00</td><td>The same, with the net.</td></tr>
+<tr><td>Co-op fishing</td><td>5:00</td><td>The whole team works toward one goal (below). It ends as soon as you reach it.</td></tr>
+<tr><td>Co-op bug hunt</td><td>5:00</td><td>The same, with the net.</td></tr></table>
+<p>Tournament scoring, picked by the host (or Surprise me, which won't pick the same one twice running):</p>
+<ul><li><b>Total size</b>: the lengths of everything you catch added up. Ties go to whoever caught more.</li>
+<li><b>Biggest catch</b>: only your single longest one counts. Ties go to the bigger total.</li>
+<li><b>Most kinds</b>: how many different species you catch. Ties go to the bigger total.</li></ul>
+<p>Fish are measured in cm and bugs in mm, so a big species helps in Total size and Biggest catch.</p>
+<p>Co-op goals, for a team of 1 / 2 / 3 / 4 (islanders who join in count as teammates):</p>
+<table class="t"><tr><th>Goal</th><th>Fish</th><th>Bugs</th></tr>
+<tr><td>Catch a lot</td><td>6 / 13 / 18 / 23</td><td>5 / 11 / 15 / 19</td></tr>
+<tr><td>Big ones (the top half of their kind's size range)</td><td>2 / 4 / 6 / 8</td><td>2 / 4 / 5 / 7</td></tr>
+<tr><td>Different kinds</td><td>4 / 6 / 8 / 9</td><td>4 / 6 / 7 / 8</td></tr></table>
+<p>When few species are about at that hour and season, the kinds goal drops to 6 in 10 of them (never below 2). In a Big ones goal, the note after each catch says whether it counted, and how long that kind has to be if not.</p>
+<p>Prizes need 2+ real players. Tournament: the winner gets a <b>Fishing Tournament Cup</b> or <b>Bug Tournament Cup</b> (never in shops) and 500 clams, everyone else 200. Co-op: 400 clams each if the team makes it, 100 each if not.</p>
+<p>Nobody else on the island? It starts as practice: two islanders join a tournament as rivals, or one joins a co-op team. They aren't really out with a rod. Their catches come from the same pools and odds at a steady pace, a little slower than a keen player (about one every 24 to 44 seconds as rivals, 38 to 60 as teammates). No prizes in practice.</p>
 `},
 
 { id:'teamgames', group:'away', title:'Team party games', html:`
-<p>Pick <b>Team games</b> in the Party games menu (or one of them under Practice). Everyone plays on the same side against the clock, up to 4 players. Alone, two islanders join your team. In Harvest Rush, Critter Roundup and Fossil Dig Crew, Act and Swing both work for everything.</p>
+<p>Each of these has a card marked <b>team</b> in the Party games menu. Everyone plays on the same side against the clock, up to 4 players. Practice puts two islanders on your team. In Harvest Rush, Critter Roundup and Fossil Dig Crew, Act and Swing both work for everything. Bonk-a-mole has a team version too (see Party games).</p>
 <table class="t"><tr><th>Game</th><th>How to win</th></tr>
 <tr><td>Harvest Rush (1:40)</td><td>Crops sprout in waves on a 5 by 5 patch. Act next to a sprout to water it (a blue drop shows it's thirsty), then again once it's ripe (a gold star) to pick it. A sprout dries out after 8 seconds without water, and a ripe crop wilts after 6 seconds. The badge blinks faster when time is nearly up. Pick 18 crops for each player on the team.</td></tr>
 <tr><td>Critter Roundup (1:30)</td><td>4 chickens and ducks per game plus 3 for each player get loose. They shy away from anyone close, get bumped along when you walk into them, and Swing near one shoos it a few meters straight away from you. Get every one through the gate of the pen (the posts with green flags). Once in, they stay in.</td></tr>
@@ -982,7 +1015,7 @@ ${steps(['Talk to them and pick <b>Come and meet people</b>. They follow you for
 <li>Every enchantment and the Twin Charm</li>
 <li>Every passive income and stake at its top tier</li>
 <li>Best friends with everyone</li>
-<li>Both party game cups</li>
+<li>Every party game cup</li>
 <li>Every rare and legendary island (good luck)</li>
 <li>All 160 achievements</li></ul>
 `},
@@ -1026,6 +1059,7 @@ export const SUMS = {
   portal: "Visiting friends and having them over",
   party: "Games to play with friends, and how to win them",
   teamgames: "Harvest, critter, fossil, firefly and workshop games: beat the clock together",
+  catchcontests: "Fishing and bug tournaments, and co-op catch goals",
   income: "Gill, Hollis, Russet and Quill: costs and daily returns",
   stakes: "A share in each island-story business",
   stories: "How dreams open and how stories move along",

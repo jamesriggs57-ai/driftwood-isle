@@ -318,6 +318,6 @@ export function createCoop(C, def, H) {
     const t = UI.box.querySelector('[data-t]'); if (t) { const v = fmtT(G.left); if (t.textContent !== v) t.textContent = v; }
     if (def.hud && def.hudKey && G.data) { const k = def.hudKey(G); if (k !== hudKey) { hudKey = k; const gx = UI.box.querySelector('[data-gx]'); if (gx) gx.innerHTML = def.hud(G); else render(); } } }
 
-  return { key: def.key, name: def.name, open, update, trySwing, onNet, onLeave, startGame, join, leave, act, ev, botWalk, botSwing, posOf, inGame, render,
+  return { key: def.key, name: def.name, blurb: def.blurb || def.how[0], open, update, trySwing, onNet, onLeave, startGame, join, leave, act, ev, botWalk, botSwing, posOf, inGame, render,
     myId, get active() { return !!G; }, get mine() { return !!G && (G.isHost || G.joined); }, get state() { return G; } };
 }

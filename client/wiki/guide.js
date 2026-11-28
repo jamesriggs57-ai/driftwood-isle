@@ -671,12 +671,21 @@ ${note('Relics can\'t be sold, gifted, mailed or traded. A storage chest holds t
 `},
 
 { id:'party', group:'away', title:'Party games', html:`
-<p>Start one from Menu &gt; Party games or Friends &gt; Here now. A ring pops up on the flattest spot nearby, and up to 4 players can join.</p>
+<p>Start one from Menu &gt; Party games or Friends &gt; Here now. Each game has a card: <b>Play</b> asks everyone on the island to join (up to 4 players), <b>Practice</b> puts islanders in with you instead (no prizes). A ring pops up on the flattest spot nearby. Bonk Ball's ring is the biggest; if there isn't room for it, it uses a smaller one.</p>
 <table class="t"><tr><th>Game</th><th>How to win</th></tr>
 <tr><td>Bonk Ball (3 min, first to 5)</td><td>Whack a beach ball into someone else's goal. The axe hits hardest, the shovel scoops it high. A fast ball knocks people over.</td></tr>
-<tr><td>Crown Keeper (2:30, first to 30)</td><td>Stand alone in the glowing ring for a point a second. Two or more in it: nobody scores. Bonk rivals out. The ring moves every 16 seconds.</td></tr></table>
-<p>Prizes need 2+ players: the winner gets a <b>Bonk Ball Cup</b> or <b>Crown Keeper Cup</b> (never in shops) and 500 clams, everyone else 200.</p>
-<p>The same menu has <b>Catch contests</b>: fishing and bug tournaments and co-op catch goals. See Catch contests.</p>
+<tr><td>Crown Keeper (2:30, first to 30)</td><td>Stand alone in the glowing ring for a point a second. Two or more in it: nobody scores. Bonk rivals out. The ring moves every 16 seconds.</td></tr>
+<tr><td>Bonk-sket-ball (3 min, first to 10)</td><td>Everyone has a raised hoop in their color. Get the little ball down through your own hoop: 1 point, or 2 from behind the painted line. Walk into the ball to dribble it.</td></tr>
+<tr><td>Bonk-a-mole (75 sec, most points)</td><td>Critters pop out of 15 holes for a moment. Face one and Swing to bonk it. Moles are 1 point, golden moles 3 (they duck fast), spiky urchins take 2 off and bounce you back. The last 15 seconds are a frenzy.</td></tr>
+<tr><td>Bonk-a-mole, team (75 sec)</td><td>Everyone fills one team meter before time runs out. The meter is 12 plus 24 for each player, islanders included. Big helmet moles need two players to bonk them within 0.8 seconds of each other, and give each of them 3.</td></tr></table>
+<h3>Bonk-sket-ball shots</h3>
+<p>Swinging at the ball depends on your stance, and <b>Act</b> swaps between the two, so you don't need to own either tool. You start in whichever one you're holding (the shovel if neither).</p>
+<ul><li><b>Shovel (scoop):</b> from within 9.5 m of your hoop it's a shot that aims itself. Further out it's a high lob.</li>
+<li><b>Axe (drive):</b> a low, hard hit for passing, clearing or stealing. A fast drive knocks people over.</li></ul>
+<p>Closer is surer. Standing still, shots from 2.5 m or less nearly always go in, about 9 in 10 from 3.5 m, about 2 in 3 from 4.5 m, and a third to a half from the line at 5.5 m. From across the ring it's more like 1 in 5. Shooting while running spreads the shot a little more.</p>
+<h3>Prizes</h3>
+<p>Prizes need 2+ players. In the scoring games the winner gets that game's cup (never in shops: <b>Bonk Ball Cup</b>, <b>Crown Keeper Cup</b>, <b>Bonk-sket-ball Cup</b>, <b>Bonk-a-mole Cup</b>) and 500 clams, everyone else 200. Team games have no cup: everyone gets 400 clams for a win and 150 for trying.</p>
+<p>The same menu has a <b>Catch contests</b> card: fishing and bug tournaments and co-op catch goals. See Catch contests.</p>
 `},
 
 { id:'catchcontests', group:'away', title:'Catch contests', html:`
@@ -703,7 +712,7 @@ ${note('Relics can\'t be sold, gifted, mailed or traded. A storage chest holds t
 `},
 
 { id:'teamgames', group:'away', title:'Team party games', html:`
-<p>Pick <b>Team games</b> in the Party games menu (or one of them under Practice). Everyone in the ring plays on the same side against the clock. Alone, two islanders join your team. Act and Swing both work for everything.</p>
+<p>Each of these has a card marked <b>team</b> in the Party games menu. Everyone in the ring plays on the same side against the clock. Practice puts two islanders on your team. Act and Swing both work for everything. Bonk-a-mole has a team version too (see Party games).</p>
 <table class="t"><tr><th>Game</th><th>How to win</th></tr>
 <tr><td>Harvest Rush (1:40)</td><td>Crops sprout in waves on a 5 by 5 patch. Act next to a sprout to water it (a blue drop shows it's thirsty), then again once it's ripe (a gold star) to pick it. A sprout dries out after 8 seconds without water, and a ripe crop wilts after 6 seconds. The badge blinks faster when time is nearly up. Pick 18 crops for each player on the team.</td></tr>
 <tr><td>Critter Roundup (1:30)</td><td>4 chickens and ducks per game plus 3 for each player get loose. They shy away from anyone close, get bumped along when you walk into them, and Swing near one shoos it a few meters straight away from you. Get every one through the gate of the pen (the posts with green flags). Once in, they stay in.</td></tr>

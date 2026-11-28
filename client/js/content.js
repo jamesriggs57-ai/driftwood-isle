@@ -604,6 +604,8 @@ furn('bonkcup','Bonk Ball Cup',4000,0.4,{shop:'party',rarity:FR.r});
 furn('crowncup','Crown Keeper Cup',4000,0.4,{shop:'party',rarity:FR.r});
 furn('fishcup','Fishing Tournament Cup',4000,0.4,{shop:'party',rarity:FR.r});
 furn('bugcup','Bug Tournament Cup',4000,0.4,{shop:'party',rarity:FR.r});
+furn('hoopcup','Bonk-sket-ball Cup',4000,0.4,{shop:'party',rarity:FR.r});   // v1.90
+furn('molecup','Bonk-a-mole Cup',4000,0.4,{shop:'party',rarity:FR.r});
 
 /* ---------- v1.13 Rare woodworking ----------
    Showpiece furniture. You need the plan (found, never bought in a shop except from Fennick now and then)

@@ -612,3 +612,13 @@ Code: `row-core.js` (new: the rules, no THREE or DOM), hooks in main.js (search 
 - **Others.** Bike, sled, sneaking, building and swinging are off while rowing. Friends see you in a boat (`st` 3 in the player state). The pet waits on shore.
 - Test hooks: `window.__game.v184`.
 - Save: `S.reef.boatAt` ([x, z, heading]), `S.settings.rowTip` (one-time tip).
+
+## v1.85: coral draws fish a day after you drop it
+Code: main.js only (search `v1.85`: `CORAL_SETTLE`, `CORAL_GROWN`, `FIRST_FINS`, `coralSettled`, `reefInfo`, `bayZones`, `bayPopulate`, `baySpawnShadow`, the drop toast, Gill's rowboat line, the reef step in `storyLog`). Wiki: The Reef and Cay Bay.
+- **Settled coral.** A coral is settled once it is a day old (`CORAL_SETTLE` 1) and full grown at two days (`CORAL_GROWN` 2), as before. `reefInfo()` now also returns `settled`.
+- **First Fins sooner.** The reef is at least First Fins once 3 coral have settled (`FIRST_FINS`), a day after you drop them. `REEF_AT[1]` is 3 (was 6), so 3 full-grown coral also count. Every later stage still uses the score from full-grown coral only, unchanged.
+- **Where the fish go.** Fish shadows, schools and Gill's named bay spots use settled patches, not only full-grown ones. First Fins shows 6 school fish (was 3); shadows are unchanged (2).
+- **Words.** The drop toast says it settles overnight and that 3 settled coral bring fish. Gill's rowboat line says to get three down and give them a night. The Stories step at Barren says three settled starters draw the first fish.
+- A coral cutting still drops a coral back to settled, so it keeps drawing fish.
+- Test hooks: `window.__game.v185`.
+- Save: nothing new. Old plots `{ k, d }` read the same.

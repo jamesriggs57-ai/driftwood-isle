@@ -44,13 +44,13 @@ const STYLE = {
             edge:[[G.box(CELL,0.5,0.38), MF(0x4f8f3c), 0,0.27,0], [G.sph(0.22,8,6), MF(0x5a9a44), -0.22,0.5,0, 'bump'], [G.sph(0.22,8,6), MF(0x56963f), 0.22,0.52,0, 'bump']],
             gate:[[G.sph(0.32,10,8), MF(0x4a8a3a), 0,0.45,0], [G.sph(0.22,10,8), MF(0x56963f), 0,0.78,0]] },
 };
-// edges: [{x,y,z,rot}] rot = angle of the edge's line. posts / gates: [{x,y,z}]
+// edges: [{x,y,z,rot,tilt,len}] rot = angle of the edge's line; tilt lifts its +x end (slopes), len stretches it to reach both posts. posts / gates: [{x,y,z}]
 export function buildFences(style, edges, posts, gates){
   const S=STYLE[style], g=new THREE.Group(), d=new THREE.Object3D(), pm=new THREE.Matrix4(), out=new THREE.Matrix4();
   const lay=(parts, list, withRot)=>{ if (!list.length) return; for (const [geo,mat,px,py,pz,flag] of parts){
     const im=new THREE.InstancedMesh(geo, mat, list.length); im.castShadow=true; im.receiveShadow=true;
     d.position.set(px,py,pz); d.rotation.set(0,0,flag==='x'?Math.PI/2:0); if (flag==='bump') d.scale.set(1.2,0.7,0.9); else d.scale.set(1,1,1); d.updateMatrix(); pm.copy(d.matrix);
-    list.forEach((e,k)=>{ d.position.set(e.x,e.y,e.z); d.rotation.set(0,withRot?e.rot:0,0); d.scale.set(1,1,1); d.updateMatrix(); out.multiplyMatrices(d.matrix,pm); im.setMatrixAt(k,out); });
+    list.forEach((e,k)=>{ d.position.set(e.x,e.y,e.z); d.rotation.set(0,withRot?e.rot:0,withRot?(e.tilt||0):0); d.scale.set(withRot?(e.len||1):1,1,1); d.updateMatrix(); out.multiplyMatrices(d.matrix,pm); im.setMatrixAt(k,out); });
     g.add(im); } };
   lay(S.edge, edges, true); lay(S.post, posts, false); lay(S.gate, gates, false);
   return g;

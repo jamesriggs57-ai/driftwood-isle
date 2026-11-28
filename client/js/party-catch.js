@@ -1,8 +1,9 @@
 /* =====================================================================
    CATCH CONTESTS: party games played with the rod and the net, anywhere on the island.
    - Fishing tournament / Bug catching tournament (4 minutes, up to 4 players). Each round is scored one way:
-     Total size (add up the length of everything you catch), Biggest catch (your single longest one) or
-     Most kinds (different species). The host picks, or lets it pick for them.
+     Total points, Best catch or Most kinds (different species). The host picks, or lets it pick for them.
+     A catch scores 0 to 100 for where its size falls in its own kind's range, plus a bonus for rarer kinds,
+     so a big minnow is worth as much as a big shark and big species don't win by default.
    - Co-op fishing / Co-op bug hunt (5 minutes). The team works toward one shared goal: a number of catches,
      a number of big ones (the top half of their kind's size range) or a number of different kinds.
      The goal grows with the size of the team.
@@ -24,9 +25,9 @@ export const CATCH_GAMES = {
 };
 // tournament scoring, one per round
 export const SCORING = {
-  total: { name: 'Total size', how: k => `Add up the length of every ${k} you catch. Most in all wins.` },
-  big:   { name: 'Biggest catch', how: k => `Only your single longest ${k} counts. Biggest one wins.` },
-  kinds: { name: 'Most kinds', how: k => `Catch as many different kinds of ${k} as you can. Ties go to the bigger total size.` },
+  total: { name: 'Total points', how: k => `Every ${k} scores up to 100 points for how big it is for its kind, plus a bonus if it's a rarer kind. Most points in all wins.` },
+  big:   { name: 'Best catch', how: k => `Only your single best ${k} counts: up to 100 points for how big it is for its kind, plus a bonus if it's a rarer kind.` },
+  kinds: { name: 'Most kinds', how: k => `Catch as many different kinds of ${k} as you can. Ties go to more points in all.` },
 };
 // co-op goals: base targets for a team of 1, 2, 3 or 4 (islander buddies count as teammates)
 export const GOALS = {
@@ -37,6 +38,11 @@ export const GOALS = {
 // practice buddies: seconds between their catches (tournament buddies are rivals, co-op buddies are teammates and slower,
 // so the player still carries the team)
 export const BOT_GAP = { vs: { fish: [24, 40], bug: [26, 44] }, coop: { fish: [38, 56], bug: [42, 60] } };
+// points for one catch: 0-100 for where it falls in its kind's size range, plus a rarity bonus by the same bands
+// as rarityLabel in content.js: Common 0, Uncommon 5, Rare 10, Very rare 20, Legendary 30
+export const RARITY_BONUS = [[5, 0], [3, 5], [1.5, 10], [0.8, 20], [0, 30]];
+export function points(it, f) { const r = it && it.rarity !== undefined ? +it.rarity : 5;
+  return Math.round(100 * Math.min(1, Math.max(0, +f || 0))) + (RARITY_BONUS.find(([w]) => r >= w) || [0, 30])[1]; }
 export const PRIZE = { win: 500, play: 200, coopWin: 400, coopTry: 100 };
 
 const COLS = ['#ef7a5a', '#4fb8c8', '#e9b632', '#a98ad8'];
@@ -150,9 +156,9 @@ export function createCatch(C) {
       const pools = C.pools(G().kind).filter(p => p.length); if (!pools.length) continue;
       const it = C.pick(pools[Math.floor(Math.random() * pools.length)]); if (!it || !it.len) continue;
       let f = Math.pow(Math.random(), 1.7); if (Math.random() < 0.05) f = 0.88 + Math.random() * 0.12;   // the plain size roll, same as yours without Big Game
-      const l = +(it.len[0] + (it.len[1] - it.len[0]) * f).toFixed(1);
-      addCatch(b, it.id, l, f >= BIG_F); ticker(b.id, it.id, l, f >= BIG_F); } }
-  function addCatch(p, id, l, big) { const T = p.t; T.n++; T.tot += l; if (l > T.best) { T.best = l; T.bestId = id; } if (big) T.big++; if (!T.ids.includes(id)) T.ids.push(id);
+      const l = +(it.len[0] + (it.len[1] - it.len[0]) * f).toFixed(1), pts = points(it, f);
+      addCatch(b, it.id, pts, f >= BIG_F); ticker(b.id, it.id, l, f >= BIG_F, pts); } }
+  function addCatch(p, id, pts, big) { const T = p.t; T.n++; T.tot += pts; if (pts > T.best) { T.best = pts; T.bestId = id; } if (big) T.big++; if (!T.ids.includes(id)) T.ids.push(id);
   }
 
   /* ---------- catching (called from main.js for every fish or bug caught) ---------- */
@@ -160,13 +166,13 @@ export function createCatch(C) {
     if (!P || !P.joined || P.ph !== 'play' || G().kind !== kind || !meta) return;
     const it = C.ITEMS[id]; if (!it) return;
     const l = num(meta.l), f = meta.f !== undefined ? num(meta.f) : (it.len ? (l - it.len[0]) / Math.max(1e-6, it.len[1] - it.len[0]) : 0), big = f >= BIG_F;
-    const firstKind = !mine.ids.includes(id), wasBest = l > mine.best;
-    mine.n++; mine.tot += l; if (wasBest) { mine.best = l; mine.bestId = id; } if (big) mine.big++; if (firstKind) mine.ids.push(id);
+    const pts = points(it, f), firstKind = !mine.ids.includes(id), wasBest = pts > mine.best;
+    mine.n++; mine.tot += pts; if (wasBest) { mine.best = pts; mine.bestId = id; } if (big) mine.big++; if (firstKind) mine.ids.push(id);
     if (P.isHost) { const me = P.players.find(p => p.id === myId()); if (me) me.t = { ...mine, ids: mine.ids.slice() }; broadcast(); }
-    if (!P.practice) send({ k: 'c', id: P.id, i: id, l, b: big ? 1 : 0, t: tallyArr(mine) });   // the host's too, for everyone's ticker
+    if (!P.practice) send({ k: 'c', id: P.id, i: id, l, p: pts, b: big ? 1 : 0, t: tallyArr(mine) });   // the host's too, for everyone's ticker
     // what it did for you, shortly after the catch note
     let note = '';
-    if (G().mode === 'vs') note = P.scoring === 'kinds' ? (firstKind ? `New kind! That's ${mine.ids.length}.` : 'Already have that kind.') : P.scoring === 'big' ? (wasBest ? `Your biggest yet: ${fmtL(l, kind)}!` : `Your biggest is still ${fmtL(mine.best, kind)}.`) : `+${fmtL(l, kind)}, ${fmtL(mine.tot, kind)} in all.`;
+    if (G().mode === 'vs') note = P.scoring === 'kinds' ? (firstKind ? `New kind! That's ${mine.ids.length}.` : 'Already have that kind.') : P.scoring === 'big' ? (wasBest ? `Your best yet: ${pts} points!` : `Your best is still ${mine.best} points.`) : `+${pts} points, ${Math.round(mine.tot)} in all.`;
     else if (P.goal === 'big') note = big ? 'Big one! It counts for the team.' : `Not big enough to count. ${an(it.name)} ${it.name} needs ${fmtL(it.len[0] + (it.len[1] - it.len[0]) * BIG_F, kind)} or more.`;
     else if (P.goal === 'kinds') note = firstKind && !teamHas(id) ? 'A new kind for the team!' : 'The team already has that kind.';
     if (note) setTimeout(() => { if (P) { C.toast(note); if (C.floatMe) C.floatMe(note.split(/[.!]/)[0] + '!'); } }, 1400);
@@ -175,9 +181,9 @@ export function createCatch(C) {
   function teamHas(id) { return !!P && (P.isHost ? P.players.some(p => p.id !== myId() && p.t.ids.includes(id)) : (P.teamIds || []).includes(id)); }
   function teamKinds() { const s = new Set(); for (const p of P.players) for (const i of p.t.ids) s.add(i); return [...s]; }
   const prog = () => P.isHost ? teamProgress(P.players, P.goal) : (P.pg | 0);
-  function ticker(by, id, l, big) {
-    if (!P || !P.joined || by === myId()) return; const k = G().kind;
-    C.toast(`${nameOf(by)} caught ${an(itemName(id))} ${itemName(id)} (${fmtL(l, k)}${P.goal === 'big' && big ? ', a big one' : ''}).`); }
+  function ticker(by, id, l, big, pts) {
+    if (!P || !P.joined || by === myId()) return; const k = G().kind, showPts = G().mode === 'vs' && P.scoring !== 'kinds' && pts !== undefined;
+    C.toast(`${nameOf(by)} caught ${an(itemName(id))} ${itemName(id)} (${fmtL(l, k)}${showPts ? `, ${pts} points` : ''}${P.goal === 'big' && big ? ', a big one' : ''}).`); }
 
   /* ---------- phases, for everyone ---------- */
   function onPhase() {
@@ -207,7 +213,7 @@ export function createCatch(C) {
       else { const won = !!(P && P.made) || W.length > 0; C.addClams(won ? PRIZE.coopWin : PRIZE.coopTry); setTimeout(() => C.toast(won ? `+${PRIZE.coopWin} clams for reaching the goal!` : `+${PRIZE.coopTry} clams for trying!`), 900); } }, 1600); }
   const goalWord = () => { const k = G().kind; return P.goal === 'big' ? 'big ones' : P.goal === 'kinds' ? 'kinds' : k === 'fish' ? 'fish' : 'bugs'; };
   const contrib = T => P.goal === 'big' ? `${T.big}` : P.goal === 'kinds' ? `${T.ids.length} kinds` : `${T.n}`;
-  function fmtScore(T) { const k = G().kind; return P.scoring === 'kinds' ? `${T.ids.length} kind${T.ids.length === 1 ? '' : 's'}` : P.scoring === 'big' ? (T.best ? `${fmtL(T.best, k)} ${itemName(T.bestId)}` : 'nothing') : `${fmtL(T.tot, k)} (${T.n})`; }
+  function fmtScore(T) { const k = G().kind; return P.scoring === 'kinds' ? `${T.ids.length} kind${T.ids.length === 1 ? '' : 's'}` : P.scoring === 'big' ? (T.best ? `${Math.round(T.best)} points, ${an(itemName(T.bestId))} ${itemName(T.bestId)}` : 'nothing') : `${Math.round(T.tot)} points (${T.n} caught)`; }
 
   /* ---------- network ---------- */
   function onNet(from, d) {
@@ -220,7 +226,7 @@ export function createCatch(C) {
         P.players.push({ id: from, name: nm(from), slot: s, t: emptyTally() }); C.toast(`${nm(from)} joined the ${G().name}!`); C.Snd.pop(); renderUI(); broadcast(); }
       else if (d.k === 'leave') dropPlayer(from);
       else if ((d.k === 'c' || d.k === 't') && P.ph === 'play') { const p = P.players.find(q => q.id === from); if (!p) return; p.t = tallyOf(d.t);
-        if (d.k === 'c') ticker(from, String(d.i || ''), num(d.l), !!d.b);
+        if (d.k === 'c') ticker(from, String(d.i || ''), num(d.l), !!d.b, d.p === undefined ? undefined : num(d.p));
         renderUI(); broadcast(); }
       return; }
     if (d.k === 'st') {
@@ -244,7 +250,7 @@ export function createCatch(C) {
       if (prevPh !== P.ph && !fresh) onPhase();
       renderUI(); return; }
     if (!P || d.id !== P.id) return;
-    if (d.k === 'c' && from !== myId()) { const p = P.players.find(q => q.id === from); if (p) { p.t = tallyOf(d.t); ticker(from, String(d.i || ''), num(d.l), !!d.b); } }
+    if (d.k === 'c' && from !== myId()) { const p = P.players.find(q => q.id === from); if (p) { p.t = tallyOf(d.t); ticker(from, String(d.i || ''), num(d.l), !!d.b, d.p === undefined ? undefined : num(d.p)); } }
     else if (d.k === 'close' && from === P.host) { const was = P.joined && P.ph !== 'end'; P = null; renderUI(); if (was) C.toast('The contest was put away.'); }
     else if (d.k === 'full' && d.to === myId()) C.toast(d.why === 'started' ? 'That contest already started. Catch the next one!' : 'That contest is full (4 players).'); }
   function dropPlayer(id) { if (!P || !P.isHost) return; const p = P.players.find(q => q.id === id); if (!p || id === P.host) return;
@@ -300,7 +306,7 @@ export function createCatch(C) {
     ui = { box, big }; return ui; }
   function bigText(s, dur = 1.2, small) { ensureUI(); ui.big.textContent = s; ui.big.classList.toggle('small', !!small || s.length > 8); ui.big.classList.remove('show'); void ui.big.offsetWidth; ui.big.classList.add('show'); bigT = dur; }
   function chipScore(p) { if (P.ph === 'lobby') return ''; const T = p.t, k = G().kind; if (G().mode === 'coop') return contrib(T);
-    return P.scoring === 'kinds' ? `${T.ids.length}` : P.scoring === 'big' ? (T.best ? fmtL(T.best, k) : '0') : fmtL(T.tot, k); }
+    return P.scoring === 'kinds' ? `${T.ids.length}` : P.scoring === 'big' ? `${Math.round(T.best)}` : `${Math.round(T.tot)}`; }
   function renderUI() {
     ensureUI(); const b = ui.box;
     if (!P) { b.classList.remove('show'); return; }

@@ -688,10 +688,12 @@ ${note('Relics can\'t be sold, gifted, mailed or traded. A storage chest holds t
 <tr><td>Co-op fishing</td><td>5:00</td><td>The whole team works toward one goal (below). It ends as soon as you reach it.</td></tr>
 <tr><td>Co-op bug hunt</td><td>5:00</td><td>The same, with the net.</td></tr></table>
 <p>Tournament scoring, picked by the host (or Surprise me, which won't pick the same one twice running):</p>
-<ul><li><b>Total size</b>: the lengths of everything you catch added up. Ties go to whoever caught more.</li>
-<li><b>Biggest catch</b>: only your single longest one counts. Ties go to the bigger total.</li>
-<li><b>Most kinds</b>: how many different species you catch. Ties go to the bigger total.</li></ul>
-<p>Fish are measured in cm and bugs in mm, so a big species helps in Total size and Biggest catch.</p>
+<p>Each catch scores points: 0 to 100 for where its size falls in its own kind's size range (the smallest possible one scores 0, the largest 100), plus a bonus for rarer kinds (the rarity shown in the fish and bug tables). A big minnow scores as well as a big shark.</p>
+<table class="t"><tr><th>Kind</th><th>Bonus</th></tr>
+<tr><td>Common</td><td>0</td></tr><tr><td>Uncommon</td><td>5</td></tr><tr><td>Rare</td><td>10</td></tr><tr><td>Very rare</td><td>20</td></tr><tr><td>Legendary</td><td>30</td></tr></table>
+<ul><li><b>Total points</b>: the points of everything you catch added up. Ties go to whoever caught more.</li>
+<li><b>Best catch</b>: only your single highest-scoring catch counts. Ties go to more points in all.</li>
+<li><b>Most kinds</b>: how many different species you catch. Ties go to more points in all.</li></ul>
 <p>Co-op goals, for a team of 1 / 2 / 3 / 4 (islanders who join in count as teammates):</p>
 <table class="t"><tr><th>Goal</th><th>Fish</th><th>Bugs</th></tr>
 <tr><td>Catch a lot</td><td>6 / 13 / 18 / 23</td><td>5 / 11 / 15 / 19</td></tr>

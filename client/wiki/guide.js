@@ -712,12 +712,37 @@ ${note('Relics can\'t be sold, gifted, mailed or traded. A storage chest holds t
 `},
 
 { id:'teamgames', group:'away', title:'Team party games', html:`
-<p>Each of these has a card marked <b>team</b> in the Party games menu. Everyone in the ring plays on the same side against the clock. Practice puts two islanders on your team. Act and Swing both work for everything. Bonk-a-mole has a team version too (see Party games).</p>
+<p>Each of these has a card marked <b>team</b> in the Party games menu. Everyone plays on the same side against the clock, up to 4 players. Practice puts two islanders on your team. In Harvest Rush, Critter Roundup and Fossil Dig Crew, Act and Swing both work for everything. Bonk-a-mole has a team version too (see Party games).</p>
 <table class="t"><tr><th>Game</th><th>How to win</th></tr>
 <tr><td>Harvest Rush (1:40)</td><td>Crops sprout in waves on a 5 by 5 patch. Act next to a sprout to water it (a blue drop shows it's thirsty), then again once it's ripe (a gold star) to pick it. A sprout dries out after 8 seconds without water, and a ripe crop wilts after 6 seconds. The badge blinks faster when time is nearly up. Pick 18 crops for each player on the team.</td></tr>
 <tr><td>Critter Roundup (1:30)</td><td>4 chickens and ducks per game plus 3 for each player get loose. They shy away from anyone close, get bumped along when you walk into them, and Swing near one shoos it a few meters straight away from you. Get every one through the gate of the pen (the posts with green flags). Once in, they stay in.</td></tr>
 <tr><td>Fossil Dig Crew (1:15)</td><td>Six bones are buried under some of the 26 or more dig spots (2 more per player). The ring at your feet shows how close the nearest buried bone is: blue is more than about 4 m, yellow under 4 m, orange under 2.4 m and red under about 1 m. Digging plain sand takes 5 seconds off the clock. Find all six and the skeleton stands up in the middle.</td></tr></table>
-<p>The game ends the moment the team reaches its goal. Prizes need 2+ real players: a team win pays everyone 400 clams, otherwise 150 each for playing. Practice with islanders pays nothing.</p>
+<p>Harvest Rush, Critter Roundup and Fossil Dig Crew end the moment the team reaches its goal. Firefly Lantern Night always runs until dawn, and Workshop Rush keeps going after the goal so you can run the score up.</p>
+<h3>Firefly Lantern Night</h3>
+<p>The team sails to a tiny island for one short night of 3 minutes. Eight lanterns stand around the island, and they fade on their own.</p>
+<ul>
+<li>Swing near a firefly to catch it. Any tool works, or none, and the firefly can be in any direction as long as it is close.</li>
+<li>Your jar holds 3 fireflies. Walk up to a lantern to pour them in. Three fireflies fill a lantern from empty.</li>
+<li>A lantern that runs out goes dark, but pouring fireflies in lights it again.</li>
+<li>Win by having at least 5 of the 8 lanterns lit when dawn comes.</li>
+<li>Bigger teams get more fireflies, but the lanterns fade faster too. A full lantern lasts about 23 seconds alone and about 15 with a partner.</li>
+<li>When your jar has fireflies in it, a small arrow on the ground points to the lantern that needs them most.</li>
+</ul>
+<h3>Workshop Rush</h3>
+<p>A workshop pops up in a ring on the flattest spot nearby, with a log pile, a rock pile, a reed patch, two workbenches and a delivery crate. A round lasts 2 minutes 30 seconds.</p>
+<ul>
+<li>Islanders post orders for furniture. The box shows each order, what it needs and how long is left.</li>
+<li>Swing at the logs, rocks or reeds twice to get one wood, stone or reeds. You carry one thing at a time.</li>
+<li>Walk up to a workbench to put a material on it. A bench takes only what one of the orders still needs.</li>
+<li>When a bench has everything for its order, Swing at it 3 times to hammer the piece together. Then walk up to it to pick the piece up and walk it to the crate.</li>
+<li>Swing with nothing nearby to drop what you are carrying.</li>
+<li>Orders last 50 seconds, or 65 for pieces that need three materials. Those start showing up after the first 35 seconds.</li>
+</ul>
+<table class="t"><tr><th>Piece</th><th>Needs</th></tr>
+<tr><td>Stool</td><td>Wood, wood</td></tr><tr><td>Planter</td><td>Wood, stone</td></tr><tr><td>Basket</td><td>Reeds, reeds</td></tr><tr><td>Lamp</td><td>Stone, reeds</td></tr>
+<tr><td>Chair</td><td>Wood, wood, reeds</td></tr><tr><td>Birdbath</td><td>Stone, stone, wood</td></tr><tr><td>Rug</td><td>Reeds, reeds, wood</td></tr></table>
+<p>Each delivered piece scores 10 points per material, plus up to 10 more the sooner it arrives. A missed order costs nothing. The team goal grows with the team: 310 points for two players, 380 for three and 400 for four. Practice alone with two islanders aims for 330.</p>
+<p>Prizes need 2+ real players: a team win pays everyone 400 clams, otherwise 150 each for playing. Practice with islanders pays nothing.</p>
 `},
 
 /* ============================== MONEY ============================== */
@@ -1033,7 +1058,7 @@ export const SUMS = {
   penpals: "Writing letters and what pen pals send back",
   portal: "Visiting friends and having them over",
   party: "Games to play with friends, and how to win them",
-  teamgames: "Harvest Rush, Critter Roundup and Fossil Dig Crew: beat the clock together",
+  teamgames: "Harvest, critter, fossil, firefly and workshop games: beat the clock together",
   catchcontests: "Fishing and bug tournaments, and co-op catch goals",
   income: "Gill, Hollis, Russet and Quill: costs and daily returns",
   stakes: "A share in each island-story business",

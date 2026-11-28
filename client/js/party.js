@@ -10,6 +10,8 @@
    ===================================================================== */
 import * as THREE from 'three';
 import { M, mk, G, addGlow } from './models.js';
+import { createFirefly } from './party-firefly.js';   // co-op team games, each in its own file
+import { createWorkshop } from './party-workshop.js';
 import { EXT_GAMES } from './party-ext.js';
 
 const TAU = Math.PI * 2;
@@ -44,6 +46,10 @@ export function createParty(C) {
   const send = d => { if (C.BOOT.sendLive) C.BOOT.sendLive({ t: 'game', d }); };
   let P = null;          // the game this device knows about
   let ui = null, bigT = 0, snapT = 0, lastHitSend = 0, lastLocalHit = -9, now = 0, dismissed = null, ballHitMe = 0;
+  // team games (everyone on one side, islanders can help)
+  const coopBusy = () => COOP.some(g => g.mine);
+  const coopH = { busy: () => !!(P && (P.isHost || P.joined)) || coopBusy() || !!(C.catchBusy && C.catchBusy()), findArena };
+  const COOP = [createFirefly(C, coopH), createWorkshop(C, coopH)];
 
   /* ---------- finding an open, flat spot ---------- */
   function findArena(R) {
@@ -226,6 +232,7 @@ export function createParty(C) {
   function sendHit() { const b = P.ball; send({ k: 'hit', id: P.id, b: [b.p.x, b.p.y, b.p.z, b.v.x, b.v.y, b.v.z].map(v => +v.toFixed(2)) }); }
   // a swing near the ball hits the ball (called from main.js before bonking people)
   function trySwing(tg) {
+    for (const g of COOP) if (g.trySwing()) return true;
     if (P && P.ext && inGame() && !C.World.inside) { if (P.ph === 'play' && P.ext.swing && P.ext.swing(tg)) return true; if (GAMES[P.game].coop) return false; }
     if (P && P.bots && P.bots.length && inGame() && !C.World.inside) {   // practice: bonk a buddy in front of you
       let best = null, bd = 2.2; for (const b of P.bots) { if (b.rag) continue; const dx = b.pos.x - player.pos.x, dz = b.pos.z - player.pos.z, d = Math.hypot(dx, dz); if (d >= bd) continue; let a = Math.atan2(dx, dz) - player.face; a = Math.atan2(Math.sin(a), Math.cos(a)); if (Math.abs(a) > 1.15 && d > 0.9) continue; best = b; bd = d; }
@@ -328,6 +335,7 @@ export function createParty(C) {
 
   /* ---------- host: running the game ---------- */
   function hostOpen(game, practice) {
+    if (coopBusy()) { C.toast('Finish the team game that\'s on first.'); return; }
     if (C.World.inside) { C.toast('Head outside first. Party games need open ground.'); C.Snd.fail(); return; }
     if (C.knockedDown()) return;
     if (C.catchBusy && C.catchBusy()) { C.toast('Finish the catch contest first.'); return; }
@@ -445,6 +453,7 @@ export function createParty(C) {
   /* ---------- network ---------- */
   function onNet(from, d) {
     if (!d || typeof d !== 'object' || typeof d.k !== 'string') return;
+    if (d.k === 'co') { for (const g of COOP) if (g.key === d.g) g.onNet(from, d); return; }
     const nm = id => (remotes.get(id) || {}).name || 'Friend';
     if (P && P.isHost && d.id === P.id) {
       if (d.k === 'join') { if (P.ph !== 'lobby') { send({ k: 'full', id: P.id, to: from, why: 'started' }); return; } if (P.players.some(p => p.id === from)) { broadcast(); return; }
@@ -488,7 +497,7 @@ export function createParty(C) {
   function dropPlayer(id) { if (!P || !P.isHost) return; const p = P.players.find(q => q.id === id); if (!p || id === P.host) return;
     P.players = P.players.filter(q => q.id !== id); C.toast(`${p.name} left the game.`); if (P.ph === 'lobby') syncGoals(); renderUI(); broadcast(); }
   // someone left the island
-  function onLeave(id) { if (!P) return; if (P.isHost) { dropPlayer(id); return; } if (id === P.host) { const was = P.joined; teardown(true); P = null; setPartyMode(false); renderUI(); if (was) C.toast('The host left, so the game ended.'); } }
+  function onLeave(id) { for (const g of COOP) g.onLeave(id); if (!P) return; if (P.isHost) { dropPlayer(id); return; } if (id === P.host) { const was = P.joined; teardown(true); P = null; setPartyMode(false); renderUI(); if (was) C.toast('The host left, so the game ended.'); } }
   function join() { if (!P || P.joined || P.ph !== 'lobby') return; if (C.knockedDown()) return; send({ k: 'join', id: P.id }); C.Snd.click(); P.wantJoin = true; renderUI();
     // once the host lists me, hop over
     const id = P.id; const wait = setInterval(() => { if (!P || P.id !== id || P.ph !== 'lobby') { clearInterval(wait); return; } if (P.joined) { clearInterval(wait); teleportToSpot(true); C.dialog(GAMES[P.game].name, 560, GAMES[P.game].how, null); } }, 150); setTimeout(() => clearInterval(wait), 6000); }
@@ -513,6 +522,7 @@ export function createParty(C) {
     now = t;
     // the big text (countdown, goals, winner) fades on its own timer, even after the game is put away
     bigT -= dt; if (bigT <= 0 && ui && ui.big.classList.contains('show')) ui.big.classList.remove('show');
+    for (const g of COOP) g.update(dt, t);
     if (!P) return;
     if (P.isHost) hostTick(dt); else if (P) { P.left -= dt; if (P.ph === 'end' && P.left < -6) { teardown(true); P = null; setPartyMode(false); renderUI(); return; } }
     if (!P || !P.root) return;
@@ -612,6 +622,7 @@ body.partyOn #hud.magic #swingBtn{display:none}`;
 
   /* ---------- starting ---------- */
   function open() {
+    const cg = COOP.find(g => g.mine); if (cg) { C.dialog('Party games', 560, [`You're already in ${cg.name}.`], null, [{ label: 'Leave it', fn: () => cg.leave() }, { label: 'Keep playing', alt: true, fn: () => {} }]); return; }
     if (!P && C.catchBusy && C.catchBusy()) { C.catchMenu(); return; }   // in a catch contest (party-catch.js)
     if (P && (P.isHost || P.joined)) { C.dialog('Party games', 560, [`You're already in ${GAMES[P.game].name}.`], null, [{ label: 'Leave it', fn: () => leave() }, { label: 'Keep playing', alt: true, fn: () => {} }]); return; }
     if (P && P.ph === 'lobby') { C.dialog('Party games', 560, [`${P.hostName} has a game of ${GAMES[P.game].name} waiting.`], null, [{ label: 'Join', fn: () => { dismissed = null; join(); } }, { label: 'Not now', alt: true, fn: () => {} }]); return; }
@@ -621,15 +632,15 @@ body.partyOn #hud.magic #swingBtn{display:none}`;
     ensureUI(); closePicker(); const el = document.createElement('div'); el.id = 'partyPick';
     const prac = g => g.practice || [{ label: 'Practice', n: g.bots || 2 }];
     el.innerHTML = `<div class="pp"><div class="pph"><b>Party games</b><button class="x" data-x>Close</button></div><p class="muted">${solo ? 'Nobody else is here right now. Practice puts islanders in with you (no prizes).' : 'Play asks everyone on the island to join. Practice is just you and islanders.'}</p><div class="ppl">${Object.keys(GAMES).map(k => { const g = GAMES[k];
-      return `<div class="ppc"><b>${esc(g.name)}${g.coop ? ' <small>team</small>' : ''}</b><span>${esc(g.blurb || (g.how && g.how[0]) || '')}</span><div class="ppb"><button data-g="${k}">Play</button>${prac(g).map((o, i) => `<button class="alt" data-g="${k}" data-p="${i}">${esc(o.label)}</button>`).join('')}</div></div>`; }).join('')}${C.catchMenu ? `<div class="ppc"><b>Catch contests</b><span>Fishing and bug tournaments, or a team catch goal.</span><div class="ppb"><button data-c>Open</button></div></div>` : ''}</div></div>`;
+      return `<div class="ppc"><b>${esc(g.name)}${g.coop ? ' <small>team</small>' : ''}</b><span>${esc(g.blurb || (g.how && g.how[0]) || '')}</span><div class="ppb"><button data-g="${k}">Play</button>${prac(g).map((o, i) => `<button class="alt" data-g="${k}" data-p="${i}">${esc(o.label)}</button>`).join('')}</div></div>`; }).join('')}${COOP.map((g, i) => `<div class="ppc"><b>${esc(g.name)} <small>team</small></b><span>${esc(g.blurb)}</span><div class="ppb"><button data-co="${i}">Play</button><button class="alt" data-co="${i}" data-p="0">Practice</button></div></div>`).join('')}${C.catchMenu ? `<div class="ppc"><b>Catch contests</b><span>Fishing and bug tournaments, or a team catch goal.</span><div class="ppb"><button data-c>Open</button></div></div>` : ''}</div></div>`;
     document.body.appendChild(el);
     el.addEventListener('pointerdown', e => e.stopPropagation());
     el.addEventListener('click', e => { e.stopPropagation(); const b = e.target.closest('button'); if (!b) { if (e.target === el) closePicker(); return; } C.Snd.click();
-      if (b.dataset.x !== undefined) { closePicker(); return; } if (b.dataset.c !== undefined) { closePicker(); setTimeout(C.catchMenu, 30); return; } const k = b.dataset.g; if (!GAMES[k]) return; closePicker();
+      if (b.dataset.x !== undefined) { closePicker(); return; } if (b.dataset.c !== undefined) { closePicker(); setTimeout(C.catchMenu, 30); return; } if (b.dataset.co !== undefined) { const g = COOP[+b.dataset.co]; closePicker(); if (g) g.open(b.dataset.p !== undefined); return; } const k = b.dataset.g; if (!GAMES[k]) return; closePicker();
       if (b.dataset.p !== undefined) { const o = prac(GAMES[k])[+b.dataset.p] || {}; hostOpen(k, { n: o.n }); } else hostOpen(k); }); }
   function closePicker() { const el = document.getElementById('partyPick'); if (el) el.remove(); }
 
   // Act (E / green button) during an add-on game (called from main.js before the usual Act)
   function tryAct() { return !!(P && P.ext && P.ext.act && inGame() && P.ph === 'play' && !C.World.inside && !C.knockedDown() && P.ext.act()); }
-  return { practice: (g, o) => hostOpen(g, o || {}), host: g => hostOpen(g), update, trySwing, tryAct, onNet, onLeave, open, get active() { return !!P; }, get state() { return P; }, inGame, findArena, startGame, join, leave, GAMES };
+  return { practice: (g, o) => hostOpen(g, o || {}), host: g => hostOpen(g), get coop() { return COOP; }, update, trySwing, tryAct, onNet, onLeave, open, get active() { return !!P; }, get state() { return P; }, inGame, findArena, startGame, join, leave, GAMES };
 }

@@ -677,8 +677,14 @@ ${note('Relics can\'t be sold, gifted, mailed or traded. A storage chest holds t
 <tr><td>Crown Keeper (2:30, first to 30)</td><td>Stand alone in the glowing ring for a point a second. Two or more in it: nobody scores. Bonk rivals out. The ring moves every 16 seconds.</td></tr></table>
 <p>Prizes need 2+ players: the winner gets a <b>Bonk Ball Cup</b> or <b>Crown Keeper Cup</b> (never in shops) and 500 clams, everyone else 200.</p>
 `},
-{ id:'teamgames', group:'away', title:'Team games', html:`
-<p>Team games put everyone on one side. Start one from Menu &gt; Party games &gt; Team games. Up to 4 players can join before the host presses Start. Pick the practice version to play alone with two islanders helping.</p>
+
+{ id:'teamgames', group:'away', title:'Team party games', html:`
+<p>Pick <b>Team games</b> in the Party games menu (or one of them under Practice). Everyone plays on the same side against the clock, up to 4 players. Alone, two islanders join your team. In Harvest Rush, Critter Roundup and Fossil Dig Crew, Act and Swing both work for everything.</p>
+<table class="t"><tr><th>Game</th><th>How to win</th></tr>
+<tr><td>Harvest Rush (1:40)</td><td>Crops sprout in waves on a 5 by 5 patch. Act next to a sprout to water it (a blue drop shows it's thirsty), then again once it's ripe (a gold star) to pick it. A sprout dries out after 8 seconds without water, and a ripe crop wilts after 6 seconds. The badge blinks faster when time is nearly up. Pick 18 crops for each player on the team.</td></tr>
+<tr><td>Critter Roundup (1:30)</td><td>4 chickens and ducks per game plus 3 for each player get loose. They shy away from anyone close, get bumped along when you walk into them, and Swing near one shoos it a few meters straight away from you. Get every one through the gate of the pen (the posts with green flags). Once in, they stay in.</td></tr>
+<tr><td>Fossil Dig Crew (1:15)</td><td>Six bones are buried under some of the 26 or more dig spots (2 more per player). The ring at your feet shows how close the nearest buried bone is: blue is more than about 4 m, yellow under 4 m, orange under 2.4 m and red under about 1 m. Digging plain sand takes 5 seconds off the clock. Find all six and the skeleton stands up in the middle.</td></tr></table>
+<p>Harvest Rush, Critter Roundup and Fossil Dig Crew end the moment the team reaches its goal. Firefly Lantern Night always runs until dawn, and Workshop Rush keeps going after the goal so you can run the score up.</p>
 <h3>Firefly Lantern Night</h3>
 <p>The team sails to a tiny island for one short night of 3 minutes. Eight lanterns stand around the island, and they fade on their own.</p>
 <ul>
@@ -702,8 +708,8 @@ ${note('Relics can\'t be sold, gifted, mailed or traded. A storage chest holds t
 <table class="t"><tr><th>Piece</th><th>Needs</th></tr>
 <tr><td>Stool</td><td>Wood, wood</td></tr><tr><td>Planter</td><td>Wood, stone</td></tr><tr><td>Basket</td><td>Reeds, reeds</td></tr><tr><td>Lamp</td><td>Stone, reeds</td></tr>
 <tr><td>Chair</td><td>Wood, wood, reeds</td></tr><tr><td>Birdbath</td><td>Stone, stone, wood</td></tr><tr><td>Rug</td><td>Reeds, reeds, wood</td></tr></table>
-<p>Each delivered piece scores 10 points per material, plus up to 10 more the sooner it arrives. A missed order costs nothing. The team goal grows with the team: 200 points alone, 310 for two players, 380 for three and 400 for four. Islander buddies in practice count as a bit over half a player each.</p>
-<p>Prizes need 2 or more players. If the team wins, everyone gets 400 clams. If not, everyone gets 150 for playing. Practice rounds give no prizes.</p>
+<p>Each delivered piece scores 10 points per material, plus up to 10 more the sooner it arrives. A missed order costs nothing. The team goal grows with the team: 310 points for two players, 380 for three and 400 for four. Practice alone with two islanders aims for 330.</p>
+<p>Prizes need 2+ real players: a team win pays everyone 400 clams, otherwise 150 each for playing. Practice with islanders pays nothing.</p>
 `},
 
 /* ============================== MONEY ============================== */
@@ -1019,7 +1025,7 @@ export const SUMS = {
   penpals: "Writing letters and what pen pals send back",
   portal: "Visiting friends and having them over",
   party: "Games to play with friends, and how to win them",
-  teamgames: "Games where everyone plays on the same team",
+  teamgames: "Harvest, critter, fossil, firefly and workshop games: beat the clock together",
   income: "Gill, Hollis, Russet and Quill: costs and daily returns",
   stakes: "A share in each island-story business",
   stories: "How dreams open and how stories move along",

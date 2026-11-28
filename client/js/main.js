@@ -42,6 +42,7 @@ import { registerRug } from './textile-models.js';   // v1.64 sewing (rugs and t
 import { createPets, registerPetModels } from './pets.js';   // v1.67 pets
 import * as PETS_CORE from './pets-core.js';
 import { createGardenEdit } from './gardenedit.js';   // v1.71 the garden editor
+import { tidyGardens } from './gardenedit-core.js';   // v1.85 one fence per side, only on the outside edge
 import { buildBike, MODEL, M, mk, G, outline, windowMat, glowMats, glowMat, glowSprites, addGlow, textSprite, PALETTE, buildItemModel, thumb, hasThumb, toolThumb, FURN_BUILDERS, MF,
   buildTree, buildStump, buildShrub, buildFlower, buildWildFlower, buildTool, buildAnimal, buildPlayer, buildHouse, buildStall, buildBoard, buildPlankDeck, buildRoom, buildBird, buildGull, buildDuck, buildWeedClump, ITEM_BUILDERS } from './models.js';
 import './furn.js';
@@ -1411,13 +1412,15 @@ class GardenSpot extends Ent {
 // grass tufts, clover and wild flowers inside a garden are hidden so the soil shows
 function applyCover(){ for (const c of COVER){ const a=c.im.instanceMatrix.array; a.set(c.orig); for (let k=0;k<c.im.count;k++){ if (gardenAtXZ(a[k*16+12], a[k*16+14])) for (let q=0;q<16;q++) a[k*16+q]=0; } c.im.instanceMatrix.needsUpdate=true; } }
 function rebuildGardens(){
+  if (S.gardens){ const t=tidyGardens(S.gardens); if (t.changed) S.gardens.splice(0, S.gardens.length, ...t.list); }
   indexGardens(); if (GARDEN_GFX) OUT.remove(GARDEN_GFX); GARDEN_GFX=new THREE.Group(); OUT.add(GARDEN_GFX);
   for (const e of gardenEnts) if (!e.removed) e.remove(); gardenEnts.length=0; FENCE_SEGS=[];
   GARDEN_GFX.add(buildSoil([...GCELLS.keys()].map(k=>{ const [i,j]=k.split(',').map(Number); return [i*CELL,j*CELL]; }), (x,z)=>groundY(x,z)));
   const byStyle={};
   for (const g of S.gardens){ if (!g.cells.length) continue; const per=perimeter(g), gate=gateOf(g), fenced=new Set(g.fenced||[]);
     if (g.fence){ const L=(byStyle[g.fence]=byStyle[g.fence]||{ edges:[], posts:new Map(), gates:[] });
-      for (const e of per){ if (e.key===g.gate || !fenced.has(e.key)) continue; const l=edgeLine(e.key); L.edges.push({ x:l.x, y:groundY(l.x,l.z), z:l.z, rot:l.rot }); FENCE_SEGS.push(l.p);
+      for (const e of per){ if (e.key===g.gate || !fenced.has(e.key)) continue; const l=edgeLine(e.key); const ya=groundY(l.p[0],l.p[1]), yb=groundY(l.p[2],l.p[3]), up=l.rot?ya-yb:yb-ya;   // the rail follows the slope from post to post
+        L.edges.push({ x:l.x, y:(ya+yb)/2, z:l.z, rot:l.rot, tilt:Math.atan2(up, CELL), len:Math.hypot(up, CELL)/CELL }); FENCE_SEGS.push(l.p);
         for (const [px,pz] of [[l.p[0],l.p[1]],[l.p[2],l.p[3]]]) L.posts.set(px.toFixed(2)+','+pz.toFixed(2), { x:px, y:groundY(px,pz), z:pz }); }
       if (gate){ const l=edgeLine(gate.key); for (const [px,pz] of [[l.p[0],l.p[1]],[l.p[2],l.p[3]]]){ L.posts.delete(px.toFixed(2)+','+pz.toFixed(2)); L.gates.push({ x:px, y:groundY(px,pz), z:pz }); } } }
     if (!gate) continue; const [sx,sz]=edgeOut(gate, 0.55), face=Math.atan2(gate.di, gate.dj), D=g.decor||{};
@@ -1869,7 +1872,7 @@ function fishZones(){
 const BAY_AT = ['over the reef on the west side of the bay', 'over the reef at the top of the bay', 'over the reef on the northeast side of the bay', 'over the reef on the east side of the bay',
   'over the reef on the south side of the bay', 'over the reef in the southwest corner', 'out on the west end of the old outer reef', 'out on the east end of the old outer reef'];
 let BAYZ=null;
-function bayZones(){ const B=bayPlan(), grown=new Set(); for (const [i,p] of Object.entries(S.reef.plots||{})) if (plotAge(p)>=2 && B.plots[i]) grown.add(B.plots[i].patch);
+function bayZones(){ const B=bayPlan(), grown=new Set(); for (const [i,p] of Object.entries(S.reef.plots||{})) if (coralSettled(p) && B.plots[i]) grown.add(B.plots[i].patch);   // v1.85 settled coral draws fish
   const key=today()+':'+[...grown].sort().join(','); if (BAYZ && BAYZ.key===key) return BAYZ.list;
   const list=[...grown].sort((a,b)=>a-b).map(p=>{ const [cx,cz]=B.centers[p]; return { id:'bay'+p, patch:p, at:BAY_AT[p]||'out by the cays', vague:'out by the cays', waters:['bay','sea'], isles:[], has:(x,z,m=0)=>Math.hypot(x-cx,z-cz)<7.5+m }; });
   if (!list.length) list.push({ id:'bay', at:'out by the cays', vague:'out by the cays', waters:['bay','sea'], isles:[], has:()=>true });
@@ -2731,19 +2734,23 @@ const SY=S.story;
 if (!S.reef) S.reef={ plots:{}, nurse:{ q:[], day:null, used:0 }, visits:0 };
 S.reef.nurse=S.reef.nurse||{ q:[], day:null, used:0 }; S.reef.plots=S.reef.plots||{};
 const sday = () => dayNum(today());
-const REEF_STAGES = ['Barren','First Fins','Stirring','Schooling','Teeming','Thriving','Restored'], REEF_AT=[0,6,15,30,50,75,100];
+const REEF_STAGES = ['Barren','First Fins','Stirring','Schooling','Teeming','Thriving','Restored'], REEF_AT=[0,3,15,30,50,75,100];
 const REEF_ORDER = ['open','frags','tank','building','nursery','bay'];
 const reefAt = st => SY.reef ? REEF_ORDER.indexOf(SY.reef.st) >= REEF_ORDER.indexOf(st) : false;
 let BAYPLAN=null; const bayPlan = () => BAYPLAN || (BAYPLAN=RF.planBay(S.seed|0));
-// growth: planted today is a sprig, tomorrow small, two days on full grown. Only full-grown coral counts.
+// growth: planted today is a sprig, tomorrow small (settled), two days on full grown. Only full-grown coral counts toward the score,
+// v1.85 but settled coral already draws fish: three settled coral are enough for First Fins, a day after you drop them.
+const CORAL_SETTLE=1, CORAL_GROWN=2, FIRST_FINS=3;
 const plotAge = p => sday()-p.d;
+const coralSettled = p => plotAge(p)>=CORAL_SETTLE;
 function reefInfo(){
-  const by={ brain:0, staghorn:0, fan:0, table:0 }; let grown=0;
-  for (const p of Object.values(S.reef.plots)) if (plotAge(p)>=2){ by[p.k]++; grown++; }
+  const by={ brain:0, staghorn:0, fan:0, table:0 }; let grown=0, settled=0;
+  for (const p of Object.values(S.reef.plots)){ if (coralSettled(p)) settled++; if (plotAge(p)>=CORAL_GROWN){ by[p.k]++; grown++; } }
   const score=grown+5*CORAL_KINDS.filter(k=>by[k]>=5).length;
   let stage=0; for (let i=1;i<REEF_AT.length;i++) if (score>=REEF_AT[i]) stage=i;
+  if (stage===0 && settled>=FIRST_FINS) stage=1;   // v1.85 quick first fish
   if (stage===6 && CORAL_KINDS.some(k=>by[k]<15)) stage=5;   // restored means every kind is doing well
-  return { by, grown, score, stage }; }
+  return { by, grown, settled, score, stage }; }
 const reefStage = () => SY.reef ? reefInfo().stage : 0;
 const bayKinds = () => { const by=reefInfo().by; return CORAL_KINDS.filter(k=>by[k]>=5); };
 const baySpecies = () => bayKinds().flatMap(k=>CORAL_FISH[k]).filter(id=>ITEMS[id]);
@@ -2898,7 +2905,7 @@ function talkGill(){
   const R=SY.reef, st=reefStage(), ch=[];
   // the rowboat, once Sprig's nursery is running
   if (reefAt('nursery') && !R.rowboat){ R.rowboat=true; R.st='bay'; save(); spawnRowboat();
-    dialog(nm, v, ['Sprig tells me you\'re growing coral. For the reef. For my reef.','Take my old rowboat. She leaks a bit, but she\'ll get you out to the cays. She\'s tied up at the dock.','Drop your starters on the old rubble out there. Then give it time. Reefs don\'t hurry.'], back); return; }
+    dialog(nm, v, ['Sprig tells me you\'re growing coral. For the reef. For my reef.','Take my old rowboat. She leaks a bit, but she\'ll get you out to the cays. She\'s tied up at the dock.','Drop your starters on the old rubble out there. Get three down and give them a night to settle. The fish notice quicker than you\'d think.'], back); return; }
   const n=Math.floor(I.acc||0);
   if (I.tier>=0 && n>0) ch.push({ label:'Collect', fn:()=>{ const got=incCollect('boat'); refreshIncome(); dialog(nm, v, [got<n ? (got ? `Your bag's full after ${got}. I'll hold the rest.` : 'Your bag\'s full! I\'ll keep them for you.') : 'All yours!'], back); } });
   // a bay fish he's never seen: he buys the first of each kind at three times its price
@@ -3164,8 +3171,8 @@ function bayPopulate(){
     const c=RF.buildCoral(CORAL_KINDS[i%4], 1, i*13+3, true); c.position.set(x,y,z); c.rotation.y=r()*TAU; R.reef.add(c); } }
   RF.mergeReef(R.reef);   // the whole reef in a handful of draw calls
   // schools: the fish budget for this stage, shared out by how much has grown in each patch
-  const budget=[0,3,10,24,46,72,100][st], byPatch={};
-  for (const q of R.plots) if (q.rec && plotAge(q.rec)>=2) byPatch[q.p.patch]=(byPatch[q.p.patch]||0)+1;
+  const budget=[0,6,10,24,46,72,100][st], byPatch={};   // v1.85 First Fins shows 6 fish (was 3), and settled coral counts
+  for (const q of R.plots) if (q.rec && coralSettled(q.rec)) byPatch[q.p.patch]=(byPatch[q.p.patch]||0)+1;
   const tot=Object.values(byPatch).reduce((a,b)=>a+b,0);
   for (const [pi,n] of Object.entries(byPatch)){ const [cx,cz]=B.centers[pi], kinds=[...new Set(R.plots.filter(q=>q.p.patch==+pi && q.rec).map(q=>q.rec.k))];
     const cols=kinds.flatMap(k=>CORAL_FISH[k].map(id=>ITEMS[id].model.c)).concat([0x4a9ae8,0xf2dc5a]);
@@ -3186,7 +3193,7 @@ function bayPool(){ const h=Time.hour(), m=Time.month(), st=reefStage();
 // v1.44 what Gill can tip you about: the bay's own fish, or before any have come back, the sea fish that turn up in the bay (bayPool without the hour check)
 function bayTipIds(){ const own=[...baySpecies(), ...nightBay(), ...bayMore()]; if (own.length) return own; const m=Time.month(), st=reefStage();
   const sea=Object.values(ITEMS).filter(i=>i.kind==='fish' && i.where==='sea' && (i.rarity??5)>=3 && inMonths(m,i.months)); return (st>=1 ? sea.slice(0, st>=3?3:6) : sea).map(i=>i.id); }
-function baySpawnShadow(){ const R=BAYR, B=R.B, grownPlots=R.plots.filter(q=>q.rec && plotAge(q.rec)>=2); if (!grownPlots.length) return;
+function baySpawnShadow(){ const R=BAYR, B=R.B, grownPlots=R.plots.filter(q=>q.rec && coralSettled(q.rec)); if (!grownPlots.length) return;   // v1.85 settled coral draws fish
   const hot=Math.random()<TIPS.bias ? SR.hotNear('gill', R.pos.x, R.pos.z) : null, hotPlots=hot ? grownPlots.filter(q=>hot.Z.has(q.p.x, q.p.z)) : [], from=hotPlots.length ? hotPlots : grownPlots;   // v1.82 a tipped patch draws the fish while you're near it
   const q=from[Math.floor(Math.random()*from.length)], a=Math.random()*TAU, d=1+Math.random()*4, x=q.p.x+Math.cos(a)*d, z=q.p.z+Math.sin(a)*d;
   const pool=bayPool(); if (!pool.length) return; const sp=SR.tipSwap(tierPick(Math.random, pool, i=>luckW(i,'fish'), 'fish'), pool, 'gill', x, z), meta=rollStats(sp.id), sz=({S:0.6,M:0.85,L:1.15,XL:1.55}[sp.size]||0.85)*(0.8+0.45*(meta.f||0));
@@ -3208,7 +3215,7 @@ function enterBay(){
   Snd.swoosh(); }
 function exitBay(){
   const R=BAYR; if (!R || !R.on || R.leaving) return; if (R.fish.state!=='idle') bayReel(true);
-  // v1.86 the bay keeps drawing while the screen fades out, so the Home tag has to stay hidden until you're home (it used to pop back up and stay)
+  // v1.87 the bay keeps drawing while the screen fades out, so the Home tag has to stay hidden until you're home (it used to pop back up and stay)
   R.leaving=true; bayHomeHide(); fade(()=>{ R.on=false; R.leaving=false; bayHomeHide(); for (const o of [sky, stars, moon, hemi, sun, sun.target]) scene.add(o);
     R.saved.parent.add(player.obj); const u=player.obj.userData; resetLimbs(u); (u.legs||[]).forEach(l=>l.rotation.x=0);
     rowBoatHome();   // v1.84 wherever you got in, you row home to the dock
@@ -3295,7 +3302,8 @@ function bayUpdate(dt, t){
   // dropping a starter: it sinks, wobbling, and settles on the rubble
   if (R.dropping){ const D=R.dropping; D.t+=dt; const k=Math.min(1,D.t/1.6), e=1-(1-k)*(1-k); D.it.position.lerpVectors(D.from, D.to, e); D.it.rotation.y+=dt*2; D.it.rotation.z=Math.sin(D.t*6)*0.2*(1-k);
     if (k>=1){ R.scn.remove(D.it); const c=RF.buildCoral(D.k, 0, D.q.p.seed); c.position.set(D.q.p.x, D.q.y, D.q.p.z); c.rotation.y=D.q.p.rot; R.reef.add(c); D.q.coral=c; R.dropping=null;
-      const left=START_IDS.reduce((a,id)=>a+countItem(id),0); toast(`Dropped a ${CORAL_NAMES[D.k].toLowerCase()} starter.`, null, '', left ? `${left} left in your bag. It takes a couple of days to settle in.` : 'It takes a couple of days to settle in. Come back and see.'); } }
+      const left=START_IDS.reduce((a,id)=>a+countItem(id),0), placed=Object.keys(S.reef.plots).length, when=placed<FIRST_FINS ? `It settles in overnight. Once ${FIRST_FINS} have settled, fish start to come.` : 'It settles in overnight and is full grown the day after.';   // v1.85
+      toast(`Dropped a ${CORAL_NAMES[D.k].toLowerCase()} starter.`, null, '', left ? `${left} left in your bag. ${when}` : `${when} Come back tomorrow and see.`); } }
   // life
   for (const s of R.schools) s.update(t);
   for (const f of R.fauna){ const o=f.o;
@@ -7373,7 +7381,7 @@ function storyLog(){
       : R.st==='tank' ? 'Ask Marlo to build Sprig a coral tank.'
       : R.st==='building' ? 'Marlo is putting the tank in tonight. Check back tomorrow.'
       : R.st==='nursery' ? 'Talk to Gill by the old rowboat.'
-      : `Grow starters in Sprig's nursery and plant them on the rubble in Cay Bay. The reef is at ${REEF_STAGES[st]}.`+(st===5 && R.thistle ? ' Thistle says every kind of coral needs to do well.' : '')); });
+      : `Grow starters in Sprig's nursery and plant them on the rubble in Cay Bay. The reef is at ${REEF_STAGES[st]}.`+(st===0 ? ' Gill says three settled starters will draw the first fish.' : '')+(st===5 && R.thistle ? ' Thistle says every kind of coral needs to do well.' : '')); });
   // the workshop
   tryAdd(()=>{ const W=SY.shop; if (!W || W.st==='pending') return; const nm=holderName('shop'), t=`${nm}'s Workshop`, s=`A woodworking shop for ${nm} on Old Pinewood.`;
     if (W.st==='open') return add(true, t, 'Makes planks and takes orders on Old Pinewood.');
@@ -7885,10 +7893,10 @@ function buildTripBoat(){ const g=new THREE.Group(), wood=M(0x8a5e3a), hullC=M(0
   mk(G.cyl(0.06,0.07,3.4,6), wood, 0.6,2.0,0,g); const sail=mk(G.box(0.04,2.4,1.3), cloth, 0.6,2.2,0.7,g); sail.castShadow=true;
   mk(G.cyl(0.25,0.25,0.12,10), M(0xffffff), 1.2,0.5,0.82,g).rotation.x=Math.PI/2; return g; }
 let skipper=null;
-const SKIP_AT=[10, 0.8];   // v1.86 where Wick stands, from the shore end of the dock (was 5.2 out, on the rowboat's side)
+const SKIP_AT=[10, 0.8];   // v1.87 where Wick stands, from the shore end of the dock (was 5.2 out, on the rowboat's side)
 function buildSkipper(){
   if (VISIT || GUEST) return;
-  // v1.86 Wick stands out by the trip boat on the south side of the dock, well clear of Gill's rowboat on the north side,
+  // v1.87 Wick stands out by the trip boat on the south side of the dock, well clear of Gill's rowboat on the north side,
   // so walking up to the rowboat (or tapping it) never starts a chat with Wick by mistake
   const sx=DOCK.x0+SKIP_AT[0], sz=DOCK.z+SKIP_AT[1];
   const spec={ name:SKIPPER.name, voice:SKIPPER.voice, build:()=>buildAnimal({ look:CH.lookCode(CH.residentLook(TRIP && BOOT.own ? BOOT.own.seed : S.seed, 'skipper')), acc:SKIPPER.acc, accC:SKIPPER.accC }) };
@@ -10637,6 +10645,7 @@ window.__game.v172 = { nurseCap, nurseBase, nurseToday, openNursery, NURSE_STEPS
   dlgRun(){ const d=dlgState; if (!d) return null; const lines=[d.full, ...d.lines.slice(d.i)]; for (let k=0;k<40 && dlgState===d;k++){ d.chars=d.full.length; if (dlgChoices.children.length) break; advanceDialog(); }
     return { name:d.name, lines, choices:[...dlgChoices.children].map(b=>b.textContent) }; } };   // v1.75 tests
 window.__game.v184 = { ROW, RC, rowGrid, rowGround, rowMisfit, rowShoreSpot, rowAct, rowTap, rowMove, startRowing, stopRowing, rowboatAct, rowBoatHome, rowMooring, rowActLabel, rowWetAt, playerState:()=>playerState(), remotePos:(id,st)=>remotePos(id,st), remotes, get rowboatEnt(){ return rowboatEnt; }, movePlayer:(dt,t)=>movePlayer(dt,t), doAction:()=>doAction(), updateActButton:()=>updateActButton(), get actLabel(){ return actLabel; }, keys, joy, get camYaw(){ return camYaw; }, set camYaw(v){ camYaw=v; }, PETS, get pet(){ return S.pet; } };   // v1.84 rowing round the island: tests
-window.__game.v186 = { get skipper(){ return skipper; }, SKIP_AT, pickAt:(x,y)=>pickAt(x,y), nearestEnt:()=>nearestEnt(), updateCamera:dt=>updateCamera(dt), camera, get bayHomeEl(){ return bayHomeEl; }, exitBay:()=>exitBay(), camTarget };   // v1.86 dock and bay Home tests
+window.__game.v187 = { get skipper(){ return skipper; }, SKIP_AT, pickAt:(x,y)=>pickAt(x,y), nearestEnt:()=>nearestEnt(), updateCamera:dt=>updateCamera(dt), camera, get bayHomeEl(){ return bayHomeEl; }, exitBay:()=>exitBay(), camTarget };   // v1.87 dock and bay Home tests
+window.__game.v185 = { reefInfo:()=>reefInfo(), reefStage:()=>reefStage(), bayZones:()=>bayZones(), bayPool:()=>bayPool(), enterBay:()=>enterBay(), exitBay:()=>exitBay(), storyLog:()=>storyLog(), get bay(){ return BAYR; }, get reef(){ return S.reef; }, get SY(){ return SY; }, sday:()=>sday(), CORAL_SETTLE, CORAL_GROWN, FIRST_FINS };   // v1.85 coral draws fish after a day: tests
 window.__game.tether = { TQ, matCount, matTake, sortList, cookMax:r=>cookMax(r), craftMax:r=>craftMax(r) };   // v1.76 chests feeding crafting, sorting: tests
 window.__game.v181 = { moveYaw, followCam, snapNorth, camIn, camOut, get outYaw(){ return outYaw; }, get moveFrame(){ return moveFrame; }, FOLLOW_SKIP, FOLLOW_PAUSE, OUT_KEEP };   // v1.81 test hooks

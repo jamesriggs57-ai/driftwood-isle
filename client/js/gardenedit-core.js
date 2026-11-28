@@ -53,3 +53,38 @@ export function cutSquares(gardens, keys, newId){ const cut=new Set(keys), out=[
 // the one garden whose squares are exactly these, or null
 export function wholeOf(gardens, keys){ const set=new Set(keys); if (!set.size) return null;
   for (const g of gardens) if (g.cells.length===set.size && g.cells.every(k=>set.has(k))) return g; return null; }
+
+/* v1.85 tidy the garden list so fences draw once, along the real outside edge.
+   - Two copies of one garden (same id, which a sync merge can leave when two players change the same garden at once)
+     become one: squares and fenced sides joined.
+   - A square in two gardens stays in the first one only.
+   - Gardens that touch side by side become one garden (the first keeps its gate, style and decorations), the same as
+     planting next to a garden does. Two separate gardens side by side would each fence the shared side.
+   - Fenced sides that are no longer on the outside edge are dropped, so they can't come back as stray fence lines
+     when the garden later shrinks or squares move.
+   Changes the garden objects in place (the first of each group is kept) and returns { list, changed }. */
+export function outsideEdges(cells){ const set=new Set(cells); if (!set.size) return [];
+  let i0=1e9,i1=-1e9,j0=1e9,j1=-1e9; for (const k of set){ const [i,j]=parseCell(k); i0=Math.min(i0,i); i1=Math.max(i1,i); j0=Math.min(j0,j); j1=Math.max(j1,j); }
+  const seen=new Set(), q=[];
+  for (let i=i0-1;i<=i1+1;i++) for (let j=j0-1;j<=j1+1;j++) if (i===i0-1||i===i1+1||j===j0-1||j===j1+1){ seen.add(ckey(i,j)); q.push([i,j]); }
+  while (q.length){ const [i,j]=q.pop(); for (const [di,dj] of [[1,0],[-1,0],[0,1],[0,-1]]){ const a=i+di, c=j+dj, k=ckey(a,c); if (a<i0||a>i1||c<j0||c>j1||seen.has(k)||set.has(k)) continue; seen.add(k); q.push([a,c]); } }
+  const out=[]; for (const k of set){ const [i,j]=parseCell(k); for (const [di,dj] of [[1,0],[-1,0],[0,1],[0,-1]]){ const n=ckey(i+di,j+dj); if (!set.has(n) && seen.has(n)) out.push(edgeKey(i,j,di,dj)); } }
+  return out; }
+export function tidyGardens(gardens){
+  const before=JSON.stringify(gardens), join=(a,o)=>{ a.cells=[...new Set([...a.cells, ...o.cells])]; a.fenced=[...new Set([...(a.fenced||[]), ...(o.fenced||[])])];
+    if (!a.fence && o.fence) a.fence=o.fence; if (!a.gate && o.gate) a.gate=o.gate; a.decor=Object.assign({}, o.decor||{}, a.decor||{}); };
+  // same id
+  let list=[]; const byId=new Map();
+  for (const g of gardens){ if (!g || !Array.isArray(g.cells)) continue; const f=g.id!=null && byId.get(g.id); if (f){ join(f,g); continue; } if (g.id!=null) byId.set(g.id,g); list.push(g); }
+  // a square belongs to one garden
+  const owner=new Map(); for (const g of list){ g.cells=[...new Set(g.cells)].filter(k=>{ if (owner.has(k)) return false; owner.set(k,g); return true; }); }
+  list=list.filter(g=>g.cells.length);
+  // touching gardens join the first one
+  const root=new Map(list.map(g=>[g,g])), find=g=>{ while (root.get(g)!==g) g=root.get(g); return g; };
+  for (const g of list) for (const k of g.cells){ const [i,j]=parseCell(k); for (const [di,dj] of [[1,0],[0,1]]){ const o=owner.get(ckey(i+di,j+dj)); if (!o) continue;
+    const a=find(g), b=find(o); if (a===b) continue; const [keep,gone]=list.indexOf(a)<list.indexOf(b)?[a,b]:[b,a]; root.set(gone,keep); } }
+  const out=[]; for (const g of list){ const r=find(g); if (r===g) out.push(g); else join(r,g); }
+  // fenced sides only along the outside edge
+  for (const g of out){ const edge=new Set(outsideEdges(g.cells)); g.fenced=[...new Set(g.fenced||[])].filter(k=>edge.has(k)); if (g.gate && !edge.has(g.gate)) g.gate=null; }
+  return { list:out, changed: JSON.stringify(out)!==before };
+}

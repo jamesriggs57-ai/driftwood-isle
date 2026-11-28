@@ -613,9 +613,19 @@ Code: `row-core.js` (new: the rules, no THREE or DOM), hooks in main.js (search 
 - Test hooks: `window.__game.v184`.
 - Save: `S.reef.boatAt` ([x, z, heading]), `S.settings.rowTip` (one-time tip).
 
-## v1.86: a clearer dock, and the bay's Home tag goes away
-Code: main.js only (search `v1.86`): `SKIP_AT`, `buildSkipper`, `exitBay`, `bayHomeMark`, `bayTarget`. Wiki: Gill's rowboat, Boat trips.
+## v1.85: coral draws fish a day after you drop it
+Code: main.js only (search `v1.85`: `CORAL_SETTLE`, `CORAL_GROWN`, `FIRST_FINS`, `coralSettled`, `reefInfo`, `bayZones`, `bayPopulate`, `baySpawnShadow`, the drop toast, Gill's rowboat line, the reef step in `storyLog`). Wiki: The Reef and Cay Bay.
+- **Settled coral.** A coral is settled once it is a day old (`CORAL_SETTLE` 1) and full grown at two days (`CORAL_GROWN` 2), as before. `reefInfo()` now also returns `settled`.
+- **First Fins sooner.** The reef is at least First Fins once 3 coral have settled (`FIRST_FINS`), a day after you drop them. `REEF_AT[1]` is 3 (was 6), so 3 full-grown coral also count. Every later stage still uses the score from full-grown coral only, unchanged.
+- **Where the fish go.** Fish shadows, schools and Gill's named bay spots use settled patches, not only full-grown ones. First Fins shows 6 school fish (was 3); shadows are unchanged (2).
+- **Words.** The drop toast says it settles overnight and that 3 settled coral bring fish. Gill's rowboat line says to get three down and give them a night. The Stories step at Barren says three settled starters draw the first fish.
+- A coral cutting still drops a coral back to settled, so it keeps drawing fish.
+- Test hooks: `window.__game.v185`.
+- Save: nothing new. Old plots `{ k, d }` read the same.
+
+## v1.87: a clearer dock, and the bay's Home tag goes away
+Code: main.js only (search `v1.87`): `SKIP_AT`, `buildSkipper`, `exitBay`, `bayHomeMark`, `bayTarget`. Wiki: Gill's rowboat, Boat trips.
 - **The dock.** Skipper Wick used to stand 5.2 m out on the north side of the dock, a step from Gill's rowboat (moored 6.2 m out, 2.35 m north of the dock's middle), so walking up to the boat often made the action button say Talk, and Wick stood between the default camera and the boat. Wick now stands at `SKIP_AT` (10 m out, 0.8 m south of the middle), by the trip boat, looking out to sea. From every dock spot within 2.2 m of the rowboat the button says Get in, taps on the boat never land on Wick from any camera angle, there's 0.95 m to walk past Wick, and the end of the dock still offers Fish.
 - **Home tag.** Tapping Home in Cay Bay hid the tag, but the bay kept drawing through the 260 ms fade and showed it again, and nothing hid it once you were home. `exitBay` now sets `BAYR.leaving` (the tag and the action button stay off until you're home), hides the tag again when you land, and ignores a second tap mid-fade (it used to fade up to three times).
-- Test hooks: `window.__game.v186` (`skipper`, `SKIP_AT`, `pickAt`, `nearestEnt`, `updateCamera`, `camera`, `camTarget`, `bayHomeEl`, `exitBay`).
+- Test hooks: `window.__game.v187` (`skipper`, `SKIP_AT`, `pickAt`, `nearestEnt`, `updateCamera`, `camera`, `camTarget`, `bayHomeEl`, `exitBay`).
 - Save: nothing new.

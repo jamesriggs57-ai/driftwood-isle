@@ -1,5 +1,5 @@
 /* =====================================================================
-   BONK-A-MOLE (vNEXT): a party game in the party ring, two ways to play (an add-on game, see party-ext.js).
+   BONK-A-MOLE (v1.90): a party game in the party ring, two ways to play (an add-on game, see party-ext.js).
    Critters pop up out of 15 holes for a moment at a time. Face one and Swing to bonk it before it ducks back down.
    - Moles are 1 point. Golden moles are 3 but duck fast. Spiky urchins cost you 2 and bounce you off: leave them be.
    - Vs: 75 seconds, the most points wins.

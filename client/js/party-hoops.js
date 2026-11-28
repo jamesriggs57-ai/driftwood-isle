@@ -1,5 +1,5 @@
 /* =====================================================================
-   BONK-SKET-BALL (vNEXT): a party game in the party ring.
+   BONK-SKET-BALL (v1.90): a party game in the party ring.
    - Every player has their own raised hoop in their color at the edge of the ring. Get the ball down through
      YOUR hoop to score: 1 point, or 2 from behind the painted line. First to 10, or the most points after 3 minutes.
    - The ball is smaller than the Bonk Ball and bouncy. Walk into it to dribble it along.

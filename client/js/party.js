@@ -15,7 +15,7 @@ import { EXT_GAMES } from './party-ext.js';
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const GAMES = {
-  // vNEXT the Bonk Ball ring has twice the room (radius 12.7, was 9); with no flat spot that big nearby it uses the old size
+  // v1.90 the Bonk Ball ring has twice the room (radius 12.7, was 9); with no flat spot that big nearby it uses the old size
   ball:  { name: 'Bonk Ball', blurb: 'Whack the beach ball into a friend\'s goal.', R: 12.7, minR: 9, time: 180, win: 5, prize: 'bonkcup',
            how: ['Swing at the beach ball to send it flying. Get it into a friend\'s goal to score.', 'Guard your own goal. Bonking friends is allowed.'],
            practice: [{ label: '1 on 1', n: 1 }, { label: '3 way', n: 2 }] },
@@ -330,8 +330,9 @@ export function createParty(C) {
   function hostOpen(game, practice) {
     if (C.World.inside) { C.toast('Head outside first. Party games need open ground.'); C.Snd.fail(); return; }
     if (C.knockedDown()) return;
+    if (C.catchBusy && C.catchBusy()) { C.toast('Finish the catch contest first.'); return; }
     const G0 = GAMES[game]; let R = G0.R, at = findArena(R);
-    if (!at && G0.minR) { R = G0.minR; at = findArena(R); }   // vNEXT not enough room for the big ring: use the smaller one
+    if (!at && G0.minR) { R = G0.minR; at = findArena(R); }   // v1.90 not enough room for the big ring: use the smaller one
     if (!at) { C.dialog('Party games', 560, ['There\'s no open, flat spot big enough nearby.', 'Try a wide meadow or the beach, away from trees and buildings.']); return; }
     if (P) { if (P.isHost || P.joined) leave(true); if (P) { teardown(false); P = null; } }
     P = { id: Math.random().toString(36).slice(2, 9), game, host: myId(), hostName: myName(), cx: at[0], cz: at[1], R, ph: 'lobby', left: LOBBY_MAX,
@@ -426,7 +427,7 @@ export function createParty(C) {
     C.sparkBurst(gp, 22, 5, 0xfff0b0); for (const col of COLS) C.puff(gp, col, 6, 1, 3, 0.9, 1.1); C.Snd.fanfare();
     bigText(own ? `Own goal! (${name(by)})` : by ? `GOAL! ${name(by)} ${by === myId() ? 'score' : 'scores'}!` : 'GOAL!', 1.8, true); }
   function spotFor(id) {
-    if (P.ext && P.ext.spot) { const s = P.ext.spot(id); if (s) return s; }   // vNEXT add-on games can place players
+    if (P.ext && P.ext.spot) { const s = P.ext.spot(id); if (s) return s; }   // v1.90 add-on games can place players
     if (P.game === 'ball') { const gl = (P.goals || goalAngles(P)).find(g => g.owner === id); const a = gl ? gl.a : Math.PI / 2, d = gl && gl.owner ? P.R - 1.6 : 3, x = P.cx + Math.cos(a) * d, z = P.cz + Math.sin(a) * d; return [x, z, Math.atan2(P.cx - x, P.cz - z)]; }
     return ringSpot(id); }
   function ringSpot(id) { const me = P.players.find(p => p.id === id) || { slot: 0 };
@@ -611,19 +612,20 @@ body.partyOn #hud.magic #swingBtn{display:none}`;
 
   /* ---------- starting ---------- */
   function open() {
+    if (!P && C.catchBusy && C.catchBusy()) { C.catchMenu(); return; }   // in a catch contest (party-catch.js)
     if (P && (P.isHost || P.joined)) { C.dialog('Party games', 560, [`You're already in ${GAMES[P.game].name}.`], null, [{ label: 'Leave it', fn: () => leave() }, { label: 'Keep playing', alt: true, fn: () => {} }]); return; }
     if (P && P.ph === 'lobby') { C.dialog('Party games', 560, [`${P.hostName} has a game of ${GAMES[P.game].name} waiting.`], null, [{ label: 'Join', fn: () => { dismissed = null; join(); } }, { label: 'Not now', alt: true, fn: () => {} }]); return; }
     picker(!online() || !peersHere()); }
-  // vNEXT the game picker is a card per game, built from GAMES (add-on games included), each with Play and Practice
+  // v1.90 the game picker is a card per game, built from GAMES (add-on games included), each with Play and Practice
   function picker(solo) {
     ensureUI(); closePicker(); const el = document.createElement('div'); el.id = 'partyPick';
     const prac = g => g.practice || [{ label: 'Practice', n: g.bots || 2 }];
     el.innerHTML = `<div class="pp"><div class="pph"><b>Party games</b><button class="x" data-x>Close</button></div><p class="muted">${solo ? 'Nobody else is here right now. Practice puts islanders in with you (no prizes).' : 'Play asks everyone on the island to join. Practice is just you and islanders.'}</p><div class="ppl">${Object.keys(GAMES).map(k => { const g = GAMES[k];
-      return `<div class="ppc"><b>${esc(g.name)}${g.coop ? ' <small>team</small>' : ''}</b><span>${esc(g.blurb || (g.how && g.how[0]) || '')}</span><div class="ppb"><button data-g="${k}">Play</button>${prac(g).map((o, i) => `<button class="alt" data-g="${k}" data-p="${i}">${esc(o.label)}</button>`).join('')}</div></div>`; }).join('')}</div></div>`;
+      return `<div class="ppc"><b>${esc(g.name)}${g.coop ? ' <small>team</small>' : ''}</b><span>${esc(g.blurb || (g.how && g.how[0]) || '')}</span><div class="ppb"><button data-g="${k}">Play</button>${prac(g).map((o, i) => `<button class="alt" data-g="${k}" data-p="${i}">${esc(o.label)}</button>`).join('')}</div></div>`; }).join('')}${C.catchMenu ? `<div class="ppc"><b>Catch contests</b><span>Fishing and bug tournaments, or a team catch goal.</span><div class="ppb"><button data-c>Open</button></div></div>` : ''}</div></div>`;
     document.body.appendChild(el);
     el.addEventListener('pointerdown', e => e.stopPropagation());
     el.addEventListener('click', e => { e.stopPropagation(); const b = e.target.closest('button'); if (!b) { if (e.target === el) closePicker(); return; } C.Snd.click();
-      if (b.dataset.x !== undefined) { closePicker(); return; } const k = b.dataset.g; if (!GAMES[k]) return; closePicker();
+      if (b.dataset.x !== undefined) { closePicker(); return; } if (b.dataset.c !== undefined) { closePicker(); setTimeout(C.catchMenu, 30); return; } const k = b.dataset.g; if (!GAMES[k]) return; closePicker();
       if (b.dataset.p !== undefined) { const o = prac(GAMES[k])[+b.dataset.p] || {}; hostOpen(k, { n: o.n }); } else hostOpen(k); }); }
   function closePicker() { const el = document.getElementById('partyPick'); if (el) el.remove(); }
 

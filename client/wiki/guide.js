@@ -685,6 +685,30 @@ ${note('Relics can\'t be sold, gifted, mailed or traded. A storage chest holds t
 <p>Closer is surer. Standing still, shots from 2.5 m or less nearly always go in, about 9 in 10 from 3.5 m, about 2 in 3 from 4.5 m, and a third to a half from the line at 5.5 m. From across the ring it's more like 1 in 5. Shooting while running spreads the shot a little more.</p>
 <h3>Prizes</h3>
 <p>Prizes need 2+ players. In the scoring games the winner gets that game's cup (never in shops: <b>Bonk Ball Cup</b>, <b>Crown Keeper Cup</b>, <b>Bonk-sket-ball Cup</b>, <b>Bonk-a-mole Cup</b>) and 500 clams, everyone else 200. Team games have no cup: everyone gets 400 clams for a win and 150 for trying.</p>
+<p>The same menu has a <b>Catch contests</b> card: fishing and bug tournaments and co-op catch goals. See Catch contests.</p>
+`},
+
+{ id:'catchcontests', group:'away', title:'Catch contests', html:`
+<p>Start one from Menu &gt; Party games &gt; Catch contests. There's no ring: everyone fishes or catches bugs anywhere on the island, the usual way. Up to 4 players can join before the host presses Start. You need a fishing rod or a bug net.</p>
+<p>Spawns and odds are the island's normal ones. Nothing extra turns up for a contest. Everything you catch goes in your bag as usual, and only catches made while the clock runs count.</p>
+<table class="t"><tr><th>Contest</th><th>Time</th><th>How it works</th></tr>
+<tr><td>Fishing tournament</td><td>4:00</td><td>Everyone for themselves, scored one of three ways (below).</td></tr>
+<tr><td>Bug catching tournament</td><td>4:00</td><td>The same, with the net.</td></tr>
+<tr><td>Co-op fishing</td><td>5:00</td><td>The whole team works toward one goal (below). It ends as soon as you reach it.</td></tr>
+<tr><td>Co-op bug hunt</td><td>5:00</td><td>The same, with the net.</td></tr></table>
+<p>Tournament scoring, picked by the host (or Surprise me, which won't pick the same one twice running):</p>
+<ul><li><b>Total size</b>: the lengths of everything you catch added up. Ties go to whoever caught more.</li>
+<li><b>Biggest catch</b>: only your single longest one counts. Ties go to the bigger total.</li>
+<li><b>Most kinds</b>: how many different species you catch. Ties go to the bigger total.</li></ul>
+<p>Fish are measured in cm and bugs in mm, so a big species helps in Total size and Biggest catch.</p>
+<p>Co-op goals, for a team of 1 / 2 / 3 / 4 (islanders who join in count as teammates):</p>
+<table class="t"><tr><th>Goal</th><th>Fish</th><th>Bugs</th></tr>
+<tr><td>Catch a lot</td><td>6 / 13 / 18 / 23</td><td>5 / 11 / 15 / 19</td></tr>
+<tr><td>Big ones (the top half of their kind's size range)</td><td>2 / 4 / 6 / 8</td><td>2 / 4 / 5 / 7</td></tr>
+<tr><td>Different kinds</td><td>4 / 6 / 8 / 9</td><td>4 / 6 / 7 / 8</td></tr></table>
+<p>When few species are about at that hour and season, the kinds goal drops to 6 in 10 of them (never below 2). In a Big ones goal, the note after each catch says whether it counted, and how long that kind has to be if not.</p>
+<p>Prizes need 2+ real players. Tournament: the winner gets a <b>Fishing Tournament Cup</b> or <b>Bug Tournament Cup</b> (never in shops) and 500 clams, everyone else 200. Co-op: 400 clams each if the team makes it, 100 each if not.</p>
+<p>Nobody else on the island? It starts as practice: two islanders join a tournament as rivals, or one joins a co-op team. They aren't really out with a rod. Their catches come from the same pools and odds at a steady pace, a little slower than a keen player (about one every 24 to 44 seconds as rivals, 38 to 60 as teammates). No prizes in practice.</p>
 `},
 
 { id:'teamgames', group:'away', title:'Team party games', html:`
@@ -1010,6 +1034,7 @@ export const SUMS = {
   portal: "Visiting friends and having them over",
   party: "Games to play with friends, and how to win them",
   teamgames: "Harvest Rush, Critter Roundup and Fossil Dig Crew: beat the clock together",
+  catchcontests: "Fishing and bug tournaments, and co-op catch goals",
   income: "Gill, Hollis, Russet and Quill: costs and daily returns",
   stakes: "A share in each island-story business",
   stories: "How dreams open and how stories move along",

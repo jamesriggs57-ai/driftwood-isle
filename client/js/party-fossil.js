@@ -122,12 +122,19 @@ export default {
       if (on) { const me = C.player.pos, h = heat(nearest(me.x, me.z)); glow.position.set(me.x, C.groundY(me.x, me.z) + 0.06, me.z);
         glow.material.color.setHex(HEAT_COL[h]); glow.material.opacity = 0.45 + Math.abs(Math.sin(t * (2 + h * 3))) * 0.45; const s = 1 + h * 0.12; glow.scale.set(s, 1, s); S.word = HEAT_WORD[h]; } }
 
-    function pack() { const P = api.P; return { s: S.sp.map(s => [+(s.p.x - P.cx).toFixed(2), +(s.p.z - P.cz).toFixed(2), Math.max(0, s.dug)]), b: S.bones, f: S.found }; }
-    function unpack(x) { if (!x || !Array.isArray(x.s) || !Array.isArray(x.b)) return; const P = api.P;
-      const same = x.s.length === S.sp.length && x.s.every((a, i) => Math.abs(S.sp[i].p.x - P.cx - a[0]) < 0.05 && Math.abs(S.sp[i].p.z - P.cz - a[1]) < 0.05);
-      if (!same) { layout(x.s.map(a => [+a[0] || 0, +a[1] || 0])); for (const s of S.sp) s.dug = 0; }
+    // the spots' places only go out now and then (they never move); what's been dug goes out every time
+    let packN = 0;
+    function pack() { const P = api.P, o = { d: S.sp.map(s => Math.max(0, s.dug)).join(''), b: S.bones, f: S.found };
+      if (P.ph !== 'play' || packN++ % 20 === 0) o.s = S.sp.map(s => [+(s.p.x - P.cx).toFixed(2), +(s.p.z - P.cz).toFixed(2)]);
+      return o; }
+    function unpack(x) { if (!x || typeof x.d !== 'string' || !Array.isArray(x.b)) return; const P = api.P;
+      if (Array.isArray(x.s)) { const same = x.s.length === S.sp.length && x.s.every((a, i) => Math.abs(S.sp[i].p.x - P.cx - a[0]) < 0.05 && Math.abs(S.sp[i].p.z - P.cz - a[1]) < 0.05);
+        if (!same) { layout(x.s.map(a => [+a[0] || 0, +a[1] || 0])); for (const s of S.sp) s.dug = 0; } }
+      if (x.d.length !== S.sp.length) return;
       S.bones = x.b.map(v => v | 0);
-      x.s.forEach((a, i) => { const s = S.sp[i]; const dug = a[2] | 0; if (dug && s.dug !== dug) { s.dug = dug; digFx(s, dug === 2 ? boneAt(i) : -1, ''); } else if (!dug && s.dug === -1 && api.now() - (s.pend || 0) > 1.5) s.dug = 0; });   // the host turned that dig down
+      for (let i = 0; i < S.sp.length; i++) { const s = S.sp[i], dug = +x.d[i] || 0;
+        if (dug && s.dug !== dug) { s.dug = dug; digFx(s, dug === 2 ? boneAt(i) : -1, ''); }
+        else if (!dug && s.dug === -1 && api.now() - (s.pend || 0) > 1.5) s.dug = 0; }   // the host turned that dig down
       S.found = x.f | 0; }
     function sub() { return `${S.found}/${BONES} bones` + (S.word && api.P.ph === 'play' ? ` · ${S.word}` : ''); }
     function result() { return { win: S.found >= BONES, text: S.found >= BONES ? 'Your team dug up the whole skeleton.' : `Your team found ${S.found} of ${BONES} bones.` }; }

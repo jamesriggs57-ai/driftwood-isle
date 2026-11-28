@@ -629,3 +629,15 @@ Code: main.js only (search `v1.87`): `SKIP_AT`, `buildSkipper`, `exitBay`, `bayH
 - **Home tag.** Tapping Home in Cay Bay hid the tag, but the bay kept drawing through the 260 ms fade and showed it again, and nothing hid it once you were home. `exitBay` now sets `BAYR.leaving` (the tag and the action button stay off until you're home), hides the tag again when you land, and ignores a second tap mid-fade (it used to fade up to three times).
 - Test hooks: `window.__game.v187` (`skipper`, `SKIP_AT`, `pickAt`, `nearestEnt`, `updateCamera`, `camera`, `camTarget`, `bayHomeEl`, `exitBay`).
 - Save: nothing new.
+
+## v1.88: team party games (Harvest Rush, Critter Roundup, Fossil Dig Crew)
+Code: new `party-ext.js` (the add-on list), `party-kit.js` (icons, facing pick, cleanup), one file per game (`party-harvest.js`, `party-roundup.js`, `party-fossil.js`). party.js gets a small hook (search `EXT`, `P.ext`, `finishCoop`, `coopMenu`, `tryAct`); main.js only calls `PARTY.tryAct()` from Act. Wiki: Team party games.
+- **Add-on hook.** A game module exports `{ key, def, make(api) }`. party.js still runs the lobby, Join card, clock, buddies, fence and syncing; the game builds its own things, runs its host logic, packs its state into the snapshot (`d.x`), and handles its own messages (`k` starting with `x`). `def.coop` games win or lose as a team (`P.coopWin`).
+- **Team games menu.** Party games > Team games lists them; alone, each starts with 2 islander buddies. Practice lists them too.
+- **Harvest Rush.** 5 by 5 patch, waves every 6 s of 2 + players + wave/3 sprouts. Sprouts dry out after 8 s, grow 3 s once watered, ripe crops wilt after 6 s. 100 s clock, goal 18 crops per player (buddies count). Act or Swing waters or picks whatever you face.
+- **Critter Roundup.** 4 + 3 per player chickens and ducks, 90 s. They shy away within 2.2 m, get bumped along when walked into, and a Swing within 2.3 m shoos them straight away from you. Pen of radius 2.1 m with a gate about 2.3 m wide facing the middle; penned critters stay in.
+- **Fossil Dig Crew.** 26 + 2 per player dig spots, 6 bones, 75 s. Glow at your feet: red under 1.1 m, orange under 2.4 m, yellow under 4.2 m, blue beyond. Plain sand costs 5 s. Found bones build a skeleton on the stand in the middle.
+- **Buddies** walk slower and act less often than a player, so they help but usually can't finish alone (in headless runs: Harvest Rush buddies alone reach about 44 of 54, Critter Roundup buddies alone usually fall short, Fossil Dig Crew buddies alone win a bit over half the time).
+- **Prizes.** With 2+ real players, a team win pays 400 clams each, otherwise 150. No new items.
+- Test hooks: `window.__game.party.host(key)` hosts a real (non-practice) game.
+- Save: nothing new.

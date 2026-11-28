@@ -678,6 +678,15 @@ ${note('Relics can\'t be sold, gifted, mailed or traded. A storage chest holds t
 <p>Prizes need 2+ players: the winner gets a <b>Bonk Ball Cup</b> or <b>Crown Keeper Cup</b> (never in shops) and 500 clams, everyone else 200.</p>
 `},
 
+{ id:'teamgames', group:'away', title:'Team party games', html:`
+<p>Pick <b>Team games</b> in the Party games menu (or one of them under Practice). Everyone in the ring plays on the same side against the clock. Alone, two islanders join your team. Act and Swing both work for everything.</p>
+<table class="t"><tr><th>Game</th><th>How to win</th></tr>
+<tr><td>Harvest Rush (1:40)</td><td>Crops sprout in waves on a 5 by 5 patch. Act next to a sprout to water it (a blue drop shows it's thirsty), then again once it's ripe (a gold star) to pick it. A sprout dries out after 8 seconds without water, and a ripe crop wilts after 6 seconds. The badge blinks faster when time is nearly up. Pick 18 crops for each player on the team.</td></tr>
+<tr><td>Critter Roundup (1:30)</td><td>4 chickens and ducks per game plus 3 for each player get loose. They shy away from anyone close, get bumped along when you walk into them, and Swing near one shoos it a few meters straight away from you. Get every one through the gate of the pen (the posts with green flags). Once in, they stay in.</td></tr>
+<tr><td>Fossil Dig Crew (1:15)</td><td>Six bones are buried under some of the 26 or more dig spots (2 more per player). The ring at your feet shows how close the nearest buried bone is: blue is more than about 4 m, yellow under 4 m, orange under 2.4 m and red under about 1 m. Digging plain sand takes 5 seconds off the clock. Find all six and the skeleton stands up in the middle.</td></tr></table>
+<p>The game ends the moment the team reaches its goal. Prizes need 2+ real players: a team win pays everyone 400 clams, otherwise 150 each for playing. Practice with islanders pays nothing.</p>
+`},
+
 /* ============================== MONEY ============================== */
 { id:'income', group:'money', title:'Passive income', html:`
 <p>Four characters turn up once you've progressed. Fund them and they work while you're away. Each fills over <b>3 days</b> and then waits for you to collect. Upgrades are offered after a tier has run a week.</p>
@@ -991,6 +1000,7 @@ export const SUMS = {
   penpals: "Writing letters and what pen pals send back",
   portal: "Visiting friends and having them over",
   party: "Games to play with friends, and how to win them",
+  teamgames: "Harvest Rush, Critter Roundup and Fossil Dig Crew: beat the clock together",
   income: "Gill, Hollis, Russet and Quill: costs and daily returns",
   stakes: "A share in each island-story business",
   stories: "How dreams open and how stories move along",

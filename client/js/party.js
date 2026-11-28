@@ -610,5 +610,5 @@ body.partyOn #hud.magic #swingBtn{display:none}`;
 
   // Act (E / green button) during an add-on game (called from main.js before the usual Act)
   function tryAct() { return !!(P && P.ext && P.ext.act && inGame() && P.ph === 'play' && !C.World.inside && !C.knockedDown() && P.ext.act()); }
-  return { practice: (g, o) => hostOpen(g, o || {}), update, trySwing, tryAct, onNet, onLeave, open, get active() { return !!P; }, get state() { return P; }, inGame, findArena, startGame, join, leave, GAMES };
+  return { practice: (g, o) => hostOpen(g, o || {}), host: g => hostOpen(g), update, trySwing, tryAct, onNet, onLeave, open, get active() { return !!P; }, get state() { return P; }, inGame, findArena, startGame, join, leave, GAMES };
 }

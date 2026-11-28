@@ -237,7 +237,7 @@ Object.assign(OUTFIT_BUILD, {
     skirt(body, [[0.44,0.62],[0.5,0.5],[0.57,0.34],[0.6,0.24],[0.58,0.21]], C);
     hemRing(body, 0.215, 0.588, 0.02, W);
     onSkirt(body, mesh(extrude(heartShape(0.075),0.012,0.004), D), 0.38, 0.35, 0.552, 0.9); },
-  skirtset(body, arms, c){ const W=mat(0xfaf6ee), P=plaidMat(c), PD=mat(0xffffff,{ map:P.map, side:THREE.DoubleSide, roughness:0.85 });
+  skirtset(body, arms, c){ const W=mat(0xfaf6ee), P=plaidMat(c), PD=MATS.get('t:plaidD:'+c) || (()=>{ const m=P.clone(); m.side=THREE.DoubleSide; MATS.set('t:plaidD:'+c, m); return m; })();
     shell(body,0.488,0.12,0.6,W); sleeves(arms, W, 0.05); band(body,1.08,0.25,0.035,W,0,0.9);
     const b=ribbonBow(body, satin(shade(c,-0.05)), { loop:0.055, thick:0.02, tailLen:1.8 }); b.position.copy(surf(0.53,1.0,0)); b.rotation.x=-0.45;
     skirt(body, [[0.45,0.63],[0.5,0.55],[0.56,0.42],[0.6,0.3],[0.595,0.28]], PD, { pleat:0.035, n:14 });
@@ -445,7 +445,7 @@ Object.assign(ACC_BUILD, {
   bow_sky(){ hairBow(0x7ab8ec); },
   bow_white(){ hairBow(0xfaf6ee); },
   bow_dots(){ hairBow(0xd8303e, polkaMat(0xd8303e)); },
-  twinbows(){ const M=satin(0xf590b8), K=satin(0xe27aa2); for (const s of [-1,1]){ const b=ribbonBow(CUR.head, M, { knot:K, tailLen:1.4 }); b.position.set(s*0.4,0.36,0.1); b.rotation.set(-0.1,s*0.6,-s*0.35); b.scale.setScalar(0.95); } },
+  twinbows(){ const M=satin(0xf590b8), K=satin(0xe27aa2); for (const s of [-1,1]){ const b=ribbonBow(CUR.head, M, { knot:K, tailLen:1.4 }); b.position.set(s*0.45,0.38,0.12); b.rotation.set(-0.1,s*0.6,-s*0.35); b.scale.setScalar(0.95); } },
   bowband(){ const g=new THREE.Group(); g.rotation.x=-0.28; CUR.head.add(g); const M=satin(0xe2486a);
     const a=mesh(new THREE.TorusGeometry(0.585,0.026,8,48,Math.PI), M, 0,0,0, g); a.scale.set(1.06,0.95,1.4);
     const b=ribbonBow(g, M, { knot:satin(0xc83858), tailLen:1.3 }); b.position.set(0.37,0.46,0.04); b.rotation.set(0,0.3,-0.65); b.scale.setScalar(1.15); },

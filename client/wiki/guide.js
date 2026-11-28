@@ -199,7 +199,7 @@ ${note('If the islander a story favor was written for doesn\'t live on your isla
 <li>Beach finds past 4: an 8-space case.</li></ul>
 <p>A donation only waits in the back room when every space for its kind is taken. Professor Thistle tells you what the builders will put in that night. The hall gets wider and longer only as far as its tanks and cases need. With everything donated it holds 6 fish tanks, 6 terrariums, 16 pedestals and 8 glass cases. Benches go down the middle, and a fountain once there's room for one.</p>
 <h3>Milestones</h3>
-<p>The outside building grows a step at each of three milestones: more than 8 fish, more than 8 bugs and more than 3 fossils donated. The builders put up the new front the night after you pass one. The first milestone counts as "outgrowing its cottage" for the Grand Town Hall. All three are needed for Lantern Bluff.</p>
+<p>The outside building grows a step at each of three milestones: more than 8 fish, more than 8 bugs and more than 3 fossils donated. The builders put up the new front the night after you pass one. Only then does Professor Thistle offer to move the museum somewhere else, free. New tanks, pedestals and cases inside never move the building or bring the offer. The first milestone counts as "outgrowing its cottage" for the Grand Town Hall. All three are needed for Lantern Bluff.</p>
 <p>Click a tank (or walk up and press View) for a fullscreen view: tap a specimen for its card (where, when, your biggest).</p>
 <h3>Thank-you gifts</h3>
 <table class="t"><tr><th>Donations</th><th>Gift</th></tr><tr><td>10</td><td>Antique Globe</td></tr><tr><td>30</td><td>Mini Dino Skeleton</td></tr><tr><td>60</td><td>Explorer Statue</td></tr></table>
@@ -444,7 +444,7 @@ ${tip('Your saved designs are kept, so making a matching set of chairs is quick:
 <ul><li>Copies sell for their materials plus 15%.</li>
 <li>The first time you sell a rug you designed, you get an art bonus for the work: more colours, a finer grid and fancier shapes and edges pay more (from a few hundred for a simple two-colour rug to about 3,000 for a big, detailed one). Up to 2 new rugs a day get the bonus.</li></ul>
 <h3>Clothes</h3>
-<p>Choose a garment (shirt, dress, coat, overalls, robe), sleeves, length and, for dresses and robes, how full the skirt is. Then add alterations. Clothes take weeds, plus a little extra for some alterations (iron for studs, branches for a leaf mantle, clay for toadstools, glimmer moss for glowing trim, a starstone for orbiting stars, heartwood for wings).</p>
+<p>Choose a garment (shirt, dress, coat, overalls, robe, skirt and top), sleeves, length and, for dresses, robes and the skirt and top, how full the skirt is. The skirt and top is a top over a separate skirt with a waistband in your painting's second colour; Cropped is a mini skirt, Regular comes to the knee and Long nearly to the ground. Then add alterations. Clothes take weeds, plus a little extra for some alterations (iron for studs, branches for a leaf mantle, clay for toadstools, glimmer moss for glowing trim, a starstone for orbiting stars, heartwood for wings).</p>
 <p>Finished clothes go in your <b>closet</b> at the Sewing Machine. Press <b>Wear</b> to put one on, <b>Take off</b> to go back to your usual outfit. Friends see what you're wearing, painting and all. Picking a different outfit in Menu &gt; Change my look takes sewn clothes off.</p>
 `},
 { id:'cooking', group:'island', title:'Cooking', data:'recipes', html:`
@@ -454,6 +454,8 @@ ${tip('Your saved designs are kept, so making a matching set of chairs is quick:
 
 { id:'style', group:'island', title:'Clothes and your look', html:`
 <p>Change my look lets you restyle your character any time. Pemberton has a Clothes tab (4 pieces a day); some pieces only come as favor gifts. There are outfits, outfit colors and accessories in four slots: hat, glasses, neck and back. Clothes go straight to your wardrobe, never the bag. Wings and the balloon animate.</p>
+<p>Dresses and skirts on the rack include the Flowery sundress, Ballet tutu, Pinafore dress, Blouse and plaid skirt, Heart sweater and skirt, Gingham picnic dress, Ruffle party dress and the Princess gown. Each takes whatever outfit color you pick.</p>
+<p>Bows: hair bows in pink, red, lavender, mint, sky blue and white, a polka dot bow, twin bows and a bow headband all go in the hat slot, so you wear one of them instead of a hat. The ribbon choker and the floppy neck bow go in the neck slot, and the big satin back bow in the back slot, so you can wear a hair bow, a neck bow and a back bow at once. Heart shades go in the glasses slot. The full list with prices is on the <a href="#clothes">Clothes</a> page.</p>
 `},
 
 /* ============================== MAGIC ============================== */

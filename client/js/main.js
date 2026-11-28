@@ -9059,7 +9059,7 @@ if (mapBtn) mapBtn.innerHTML=`<img src="${mapThumb()}" alt="">`;
 // v1.81 the compass under the map: shows once the camera is turned more than a little off north, its red tip points north; tap it to turn back
 const northBtn=$('#northBtn'), NORTH_SHOW=0.15;
 if (northBtn){ northBtn.addEventListener('pointerdown', e=>e.stopPropagation()); northBtn.addEventListener('click', e=>{ e.stopPropagation(); Snd.click(); snapNorth(); }); }
-function northNeedle(yaw){ if (!northBtn) return; const w=wrapA(yaw), on=!World.inside && (Math.abs(w)>NORTH_SHOW || northGoal!==null);
+function northNeedle(yaw){ if (!northBtn) return; const w=wrapA(yaw), on=!World.inside && !PERCH && (Math.abs(w)>NORTH_SHOW || northGoal!==null);
   if (on!==northNeedle.on){ northNeedle.on=on; northBtn.classList.toggle('show', on); $('#hud').classList.toggle('turned', on); }
   if (on){ const deg=Math.round(w*180/Math.PI); if (deg!==northNeedle.deg){ northNeedle.deg=deg; const n=$('#northNeedle'); if (n){ n.style.transformOrigin='16px 16px'; n.style.transformBox='view-box'; n.style.transform=`rotate(${deg}deg)`; } } } }
 // v1.58 the map frames the island, its far shore and the isles (no longer always centred on the plaza)
@@ -9693,7 +9693,7 @@ function movePlayer(dt,t){
 }
 const camTarget=new THREE.Vector3(), _tzl=new THREE.Vector3();
 function updateCamera(dt){
-  if (PERCH){ const turn=(keys[KB().turnR]?1:0)-(keys[KB().turnL]?1:0); if (turn && !dlgState) camYaw+=turn*dt*1.8; if (PERCH.cam(dt)) return; }   // v1.78 in a lighthouse the turn keys still turn the camera
+  if (PERCH){ northNeedle(camYaw); const turn=(keys[KB().turnR]?1:0)-(keys[KB().turnL]?1:0); if (turn && !dlgState) camYaw+=turn*dt*1.8; if (PERCH.cam(dt)) return; }   // v1.78 in a lighthouse the turn keys still turn the camera
   if (tankZoom){ tankZoom.t=Math.min(1, tankZoom.t+dt/0.42); const k=1-(1-tankZoom.t)**3; camera.position.lerpVectors(tankZoom.from, tankZoom.to, k); camera.lookAt(_tzl.lerpVectors(tankZoom.lookFrom, tankZoom.look, k)); return; }
   if (buildMode){ _bt.copy(buildMode.camT).add(buildMode.pan); camTarget.lerp(_bt, Math.min(1,dt*5)); const dist=buildMode.dist, pitch=buildMode.pitch, yaw=buildMode.yaw;
     if (World.inside){ scene.fog.near=Math.max(60,dist*1.2); scene.fog.far=Math.max(200,dist*3.5); }

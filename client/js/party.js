@@ -11,6 +11,7 @@
 import * as THREE from 'three';
 import { M, mk, G, addGlow } from './models.js';
 import { createFirefly } from './party-firefly.js';   // co-op team games, each in its own file
+import { createWorkshop } from './party-workshop.js';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -40,7 +41,8 @@ export function createParty(C) {
   let ui = null, bigT = 0, snapT = 0, lastHitSend = 0, lastLocalHit = -9, now = 0, dismissed = null, ballHitMe = 0;
   // team games (everyone on one side, islanders can help)
   const coopBusy = () => COOP.some(g => g.mine);
-  const COOP = [createFirefly(C, { busy: () => !!(P && (P.isHost || P.joined)) || coopBusy(), findArena })];
+  const coopH = { busy: () => !!(P && (P.isHost || P.joined)) || coopBusy(), findArena };
+  const COOP = [createFirefly(C, coopH), createWorkshop(C, coopH)];
 
   /* ---------- finding an open, flat spot ---------- */
   function findArena(R) {

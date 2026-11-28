@@ -689,6 +689,20 @@ ${note('Relics can\'t be sold, gifted, mailed or traded. A storage chest holds t
 <li>Bigger teams get more fireflies, but the lanterns fade faster too. A full lantern lasts about 23 seconds alone and about 15 with a partner.</li>
 <li>When your jar has fireflies in it, a small arrow on the ground points to the lantern that needs them most.</li>
 </ul>
+<h3>Workshop Rush</h3>
+<p>A workshop pops up in a ring on the flattest spot nearby, with a log pile, a rock pile, a reed patch, two workbenches and a delivery crate. A round lasts 2 minutes 30 seconds.</p>
+<ul>
+<li>Islanders post orders for furniture. The box shows each order, what it needs and how long is left.</li>
+<li>Swing at the logs, rocks or reeds twice to get one wood, stone or reeds. You carry one thing at a time.</li>
+<li>Walk up to a workbench to put a material on it. A bench takes only what one of the orders still needs.</li>
+<li>When a bench has everything for its order, Swing at it 3 times to hammer the piece together. Then walk up to it to pick the piece up and walk it to the crate.</li>
+<li>Swing with nothing nearby to drop what you are carrying.</li>
+<li>Orders last 50 seconds, or 65 for pieces that need three materials. Those start showing up after the first 35 seconds.</li>
+</ul>
+<table class="t"><tr><th>Piece</th><th>Needs</th></tr>
+<tr><td>Stool</td><td>Wood, wood</td></tr><tr><td>Planter</td><td>Wood, stone</td></tr><tr><td>Basket</td><td>Reeds, reeds</td></tr><tr><td>Lamp</td><td>Stone, reeds</td></tr>
+<tr><td>Chair</td><td>Wood, wood, reeds</td></tr><tr><td>Birdbath</td><td>Stone, stone, wood</td></tr><tr><td>Rug</td><td>Reeds, reeds, wood</td></tr></table>
+<p>Each delivered piece scores 10 points per material, plus up to 10 more the sooner it arrives. A missed order costs nothing. The team goal grows with the team: 200 points alone, 310 for two players, 380 for three and 400 for four. Islander buddies in practice count as a bit over half a player each.</p>
 <p>Prizes need 2 or more players. If the team wins, everyone gets 400 clams. If not, everyone gets 150 for playing. Practice rounds give no prizes.</p>
 `},
 

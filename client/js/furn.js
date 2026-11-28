@@ -225,6 +225,11 @@ Object.assign(FURN_BUILDERS, {
     for (let i=0;i<6;i++) mk(new THREE.SphereGeometry(0.11,8,10,i/6*TAU,TAU/6), shellMat(cols[i],{ roughness:0.3, clearcoat:0.8 }), 0,0,0,t); }); },
   crowncup(g){ cup(g, (t,gold)=>{ mk(CYL(0.11,0.1,0.07,16,1,true), gold, 0,0,0,t).material.side=THREE.DoubleSide;
     for (let i=0;i<5;i++){ const a=i/5*TAU; mk(new THREE.ConeGeometry(0.03,0.08,5), gold, Math.cos(a)*0.1,0.07,Math.sin(a)*0.1,t); mk(G.sph(0.018,6,5), shellMat([0xe8503a,0x3a8ad8,0x4fb05a][i%3],{ roughness:0.1, clearcoat:1 }), Math.cos(a+0.6)*0.105,0,Math.sin(a+0.6)*0.105,t); } }); },
+  // catch contest cups: a little leaping fish, or a little butterfly
+  fishcup(g){ cup(g, (t,gold)=>{ const blue=shellMat(0x4a9ad8,{ roughness:0.25, clearcoat:0.9 }); const b=mk(G.sph(0.07,12,8), blue, 0,0,0,t); b.scale.set(1.7,0.85,0.6); b.rotation.z=0.5;
+    const tail=mk(new THREE.ConeGeometry(0.05,0.08,4), gold, -0.13,-0.07,0,t); tail.rotation.z=Math.PI/2+0.5; mk(G.sph(0.012,6,5), shellMat(0x222222), 0.07,0.05,0.035,t); }); },
+  bugcup(g){ cup(g, (t,gold)=>{ mk(G.cyl(0.012,0.012,0.12,6), shellMat(0x3a2a1a), 0,0,0,t).rotation.z=Math.PI/2;
+    for (const s of [-1,1]) for (const [y,r] of [[0.03,0.07],[-0.03,0.05]]){ const w=mk(G.sph(r,10,6), shellMat(0xf09a3a,{ roughness:0.3, clearcoat:0.8 }), 0,y,s*r*0.9,t); w.scale.set(1,0.12,1); w.rotation.x=s*0.5; } }); },
 });
 
 // Painted globe texture

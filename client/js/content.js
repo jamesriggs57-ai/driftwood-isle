@@ -1186,14 +1186,17 @@ import { OUTFITS_NEW, COLORS_NEW, ACCESSORIES } from './wardrobe-data.js';
    shop:'clothes' = Pemberton's clothes rack (a few each day) and favors; shop:'favor' = only as a thank-you from an islander. */
 const W_RAR = { c:8, u:4, r:1.8, v:1 };
 const wear = (id, name, t, i, buy, r, shop='clothes') => def(id, { name, kind:'wear', wear:{ t, i }, price:0, buy, rarity:W_RAR[r], shop, stack:1, model:{ t:'wear', w:t, i } });
-{ const O={ sailor:[2400,'u'], raincoat:[2800,'u'], cardigan:[2200,'c'], puffer:[3400,'u'], flannel:[1800,'c'], robe:[6000,'v','favor'], peacoat:[3800,'r'], pajamas:[1600,'c'], ruffle:[4200,'r'], varsity:[3600,'r','favor'] };
+{ const O={ sailor:[2400,'u'], raincoat:[2800,'u'], cardigan:[2200,'c'], puffer:[3400,'u'], flannel:[1800,'c'], robe:[6000,'v','favor'], peacoat:[3800,'r'], pajamas:[1600,'c'], ruffle:[4200,'r'], varsity:[3600,'r','favor'],
+    sundress:[2600,'c'], tutu:[3400,'u'], pinafore:[2800,'u'], skirtset:[2400,'c'], heartknit:[3000,'u'], gingham:[2600,'c'], princess:[7500,'r'] };
   OUTFITS_NEW.forEach((o,k)=>{ const [b,r,sh]=O[o.id]; wear('wo_'+o.id, o.name, 'outfit', 5+k, b, r, sh); });
-  const CR={ Brick:'c', Mustard:'c', Sage:'c', Forest:'u', Navy:'u', Lavender:'u', Peach:'c', Mint:'c', Plum:'r', Cocoa:'c' };
+  const CR={ Brick:'c', Mustard:'c', Sage:'c', Forest:'u', Navy:'u', Lavender:'u', Peach:'c', Mint:'c', Plum:'r', Cocoa:'c', Bubblegum:'c', Blush:'c', Cherry:'u' };
   COLORS_NEW.forEach(([c,n],k)=>{ const r=CR[n]; wear('wc_'+n.toLowerCase(), n+' dye', 'color', 10+k, r==='c'?800:r==='u'?1200:1800, r); });
   const A={ strawhat:[1400,'c'], sailorcap:[1800,'u'], pombeanie:[1200,'c'], wizardhat:[5000,'v','favor'], flowercrown:[2000,'u'], buckethat:[1500,'c'], tophat:[3200,'r'], anglercap:[2600,'u','favor'],
     ballcap:[1200,'c'], crown:[12000,'v','favor'], nightcap:[1600,'u'], roundspecs:[1600,'c'], shades:[1800,'u'], starshades:[2200,'u'], monocle:[4000,'r','favor'], goggles:[3000,'r'],
     pearls:[4800,'r'], puka:[1400,'c'], locket:[3600,'u'], bandana:[900,'c'], bowtie:[1100,'c'], longscarf:[1500,'c'], lei:[1600,'u'], moonstone:[4400,'r','favor'],
-    rucksack:[3800,'u'], bwings:[9000,'v'], shellpack:[4200,'r'], cape:[5200,'r'], teddypack:[3600,'u','favor'], balloon:[1200,'c'] };
+    rucksack:[3800,'u'], bwings:[9000,'v'], shellpack:[4200,'r'], cape:[5200,'r'], teddypack:[3600,'u','favor'], balloon:[1200,'c'],
+    bow_pink:[900,'c'], bow_red:[900,'c'], bow_lav:[900,'c'], bow_mint:[900,'c'], bow_sky:[900,'c'], bow_white:[900,'c'], bow_dots:[1200,'u'], twinbows:[1400,'u'], bowband:[1500,'u'],
+    heartshades:[1800,'u'], choker:[1200,'c'], neckbow:[1400,'u'], backbow:[2800,'r'] };
   ACCESSORIES.forEach(a=>{ const [b,r,sh]=A[a.id]; wear('wa_'+a.id, a.name, 'acc', a.id, b, r, sh); }); }
 export const WEAR_IDS = Object.keys(ITEMS).filter(id=>ITEMS[id].kind==='wear');
 

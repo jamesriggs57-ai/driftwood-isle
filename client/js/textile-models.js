@@ -3,7 +3,7 @@
    The painting becomes a canvas texture, one block per pixel, with a light weave so it reads as fabric.
    ===================================================================== */
 import * as THREE from 'three';
-import { YARN, decodeRug, decodeGarment, rugSize, altList, isRugId } from './textile-core.js';
+import { YARN, decodeRug, decodeGarment, rugSize, altList, isRugId, hasSkirt } from './textile-core.js';
 
 const TAU=Math.PI*2, TORSO_Y=0.7;
 const cache=new Map(); const once=(k,f)=>{ if (!cache.has(k)) cache.set(k,f()); return cache.get(k); };
@@ -79,6 +79,10 @@ export function buildCustomOutfit(body, arms, code, sc, ctx={}){
     const flare=[0.47,0.56,0.66,0.8][d.flare], bottom=robe ? [0.12,0.05,0.0][d.hem] : [0.36,0.2,0.06][d.hem], pts=[[0.4,0.62],[0.47,0.5],[(0.47+flare)/2+0.02,(0.5+bottom)/2],[flare,bottom+0.03],[flare-0.02,bottom]];
     const lg=new THREE.LatheGeometry(pts.map(([x,y])=>new THREE.Vector2(x,y)), 48, Math.PI, TAU); const sk=mesh(lg, M, 0,0,0,body); sk.scale.set(1,1,0.9); hemY=bottom+0.02;
     if (robe){ const sash=mesh(new THREE.TorusGeometry(0.47,0.035,8,40), trim, 0,0.6,0,body); sash.rotation.x=Math.PI/2; sash.scale.set(1,0.86,1); mesh(new THREE.SphereGeometry(0.05,10,8), trim, 0.2,0.58,0.4,body); } }
+  else if (d.base===5){ shell(0.488,0.14,0.5,M,body);   // v1.80 a top over a separate skirt, with a waistband between
+    const flare=[0.47,0.56,0.66,0.8][d.flare], bottom=[0.4,0.27,0.12][d.hem], pts=[[0.42,0.64],[0.48,0.56],[(0.48+flare)/2+0.02,(0.56+bottom)/2],[flare,bottom+0.03],[flare-0.02,bottom]];
+    const sk=mesh(new THREE.LatheGeometry(pts.map(([x,y])=>new THREE.Vector2(x,y)), 48, Math.PI, TAU), M, 0,0,0,body); sk.scale.set(1,1,0.9); hemY=bottom+0.02;
+    const wb=mesh(new THREE.TorusGeometry(0.478,0.03,8,40), trim, 0,0.6,0,body); wb.rotation.x=Math.PI/2; wb.scale.set(1,0.86,1); }
   else if (d.base===2){ const t1=[0.62,0.75,0.88][d.hem]; shell(0.497,0.12,t1,M,body); shell(0.484,t1-0.02,0.86,pants,body); hemY=yAt(t1);
     const ln=mesh(new THREE.BoxGeometry(0.012,1.1-hemY,0.01), trim, 0,(1.1+hemY)/2,0,body); ln.position.z=0.425; ln.rotation.x=-0.05; }
   else if (d.base===3){ shell(0.488,0.14,0.55,light,body); shell(0.494,0.5,0.88,M,body);
@@ -97,11 +101,11 @@ export function buildCustomOutfit(body, arms, code, sc, ctx={}){
   if (has(1)){ const c=mesh(new THREE.TorusGeometry(0.2,0.045,10,28), d.base===3?trim:light, 0,1.1,0.03,body); c.rotation.x=Math.PI/2; }
   if (has(2)) for (const a of arms){ const s=a.userData.side, len=d.sleeve>=2?-0.22:-0.1; const cf=mesh(new THREE.TorusGeometry(0.115,0.03,8,20), trim, s*0.06,len,0.012,a); cf.rotation.x=Math.PI/2; }
   if (has(3)) for (let i=0;i<4;i++){ const y=1.0-i*0.12; if (y<hemY+0.05) break; mesh(new THREE.SphereGeometry(0.024,10,8), trim, 0,y,surfZ(y)+0.01,body); }
-  if (has(4)){ for (let i=0;i<22;i++){ const a=i/22*TAU, R=d.base===1||d.base===4?[0.47,0.56,0.66,0.8][d.flare]:0.46; const f=mesh(new THREE.SphereGeometry(0.05,8,6), trim, Math.sin(a)*R, hemY-0.01, Math.cos(a)*R*(d.base===1||d.base===4?0.9:0.86), body); f.scale.set(1,0.55,1); } }
+  if (has(4)){ for (let i=0;i<22;i++){ const a=i/22*TAU, R=hasSkirt(d.base)?[0.47,0.56,0.66,0.8][d.flare]:0.46; const f=mesh(new THREE.SphereGeometry(0.05,8,6), trim, Math.sin(a)*R, hemY-0.01, Math.cos(a)*R*(hasSkirt(d.base)?0.9:0.86), body); f.scale.set(1,0.55,1); } }
   if (has(5)){ const m=plain(c2); for (const s of [-1,1]){ const w=mesh(new THREE.ConeGeometry(0.09,0.16,14), m, s*0.09,1.02,0.38,body); w.rotation.z=s*Math.PI/2; } mesh(new THREE.SphereGeometry(0.045,12,10), m, 0,1.02,0.4,body); }
   if (has(6)){ const h=mesh(new THREE.TorusGeometry(0.27,0.1,14,32,Math.PI*1.3), M, 0,1.1,-0.05,body); h.rotation.set(Math.PI/2,0,-Math.PI*0.65); h.scale.set(1,0.9,1); }
   if (has(7)){ const lace=plain(0xfffaf0); for (let i=0;i<26;i++){ const a=i/26*TAU; mesh(new THREE.SphereGeometry(0.02,6,5), lace, Math.sin(a)*0.21, 1.1, Math.cos(a)*0.19+0.02, body); }
-    if (d.base!==1 && d.base!==4) for (let i=0;i<30;i++){ const a=i/30*TAU; mesh(new THREE.SphereGeometry(0.02,6,5), lace, Math.sin(a)*0.46, hemY+0.005, Math.cos(a)*0.4, body); } }
+    if (!hasSkirt(d.base)) for (let i=0;i<30;i++){ const a=i/30*TAU; mesh(new THREE.SphereGeometry(0.02,6,5), lace, Math.sin(a)*0.46, hemY+0.005, Math.cos(a)*0.4, body); } }
   if (has(8)){ const cp=mesh(new THREE.CylinderGeometry(0.34,0.56,0.86,24,1,true,Math.PI*0.55,Math.PI*0.9), M, 0,0.66,-0.04,body); cp.scale.z=0.95; mesh(new THREE.TorusGeometry(0.24,0.03,8,24,Math.PI), trim, 0,1.08,-0.02,body).rotation.set(Math.PI/2,0,Math.PI); }
   if (has(9)) for (const s of [-1,1]) for (let k=0;k<3;k++){ const [x,y,z]=shoulder(s); const st=mesh(new THREE.ConeGeometry(0.03,0.08,8), plain(0xc8ccd2,{ metalness:0.8, roughness:0.3 }), x-s*k*0.06, y+0.03-k*0.01, z-0.06+k*0.06, body); st.rotation.z=-s*0.5; }
   if (has(10)) for (const s of [-1,1]){ const t=mesh(new THREE.BoxGeometry(0.16,0.5,0.03), M, s*0.1,0.2,-0.36,body); t.rotation.set(0.25,0,s*0.08); }
@@ -111,7 +115,7 @@ export function buildCustomOutfit(body, arms, code, sc, ctx={}){
   if (has(13)) for (const s of [-1,1]){ const [x,y,z]=shoulder(s); const cap=mesh(new THREE.SphereGeometry(0.1,16,8,0,TAU,0,Math.PI/2), plain(0xc8403a,{ roughness:0.5 }), x,y+0.02,z,body); cap.scale.y=0.7; for (let k=0;k<4;k++){ const a=k/4*TAU+0.5; mesh(new THREE.SphereGeometry(0.016,6,4), plain(0xfff6e8), x+Math.cos(a)*0.06, y+0.075, z+Math.sin(a)*0.06, body); } }
   if (has(14)) for (let i=0;i<5;i++){ const y=1.0-i*0.13, f=mesh(new THREE.ConeGeometry(0.05,0.16-i*0.015,4), plain(c2), 0,y,-surfZ(y)-0.05,body); f.rotation.x=-1.9; f.scale.x=0.35; }
   if (has(15)){ const gm=glow(shade(c1, 0.15)); const a=mesh(new THREE.TorusGeometry(0.21,0.014,6,30), gm, 0,1.09,0.03,body); a.rotation.x=Math.PI/2;
-    const R=d.base===1||d.base===4?[0.47,0.56,0.66,0.8][d.flare]:0.465; const b=mesh(new THREE.TorusGeometry(R,0.014,6,48), gm, 0,hemY+0.01,0,body); b.rotation.x=Math.PI/2; b.scale.y=0.88; }
+    const R=hasSkirt(d.base)?[0.47,0.56,0.66,0.8][d.flare]:0.465; const b=mesh(new THREE.TorusGeometry(R,0.014,6,48), gm, 0,hemY+0.01,0,body); b.rotation.x=Math.PI/2; b.scale.y=0.88; }
   if (has(16)){ const orb=new THREE.Group(); orb.position.set(0,0.8,0); body.add(orb); if (ctx.rig) ctx.rig(orb);
     for (let i=0;i<3;i++){ const st=mesh(new THREE.OctahedronGeometry(0.045), glow([0xfff0a0,0xa8d8ff,0xffb8e0][i]), Math.cos(i/3*TAU)*0.72, (i-1)*0.18, Math.sin(i/3*TAU)*0.72, orb); st.castShadow=false; }
     if (ctx.anim) ctx.anim(t=>{ orb.rotation.y=t*0.9; orb.children.forEach((c,i)=>c.rotation.set(t*2+i, t*3, 0)); }); }

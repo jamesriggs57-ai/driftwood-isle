@@ -3,13 +3,12 @@
    - Pemberton's back room (stall tier 3 and up): one piece a week from BACKROOM, found nowhere else, and sometimes a rare woodworking plan.
    - Marlo's rare shelf (aquarium tier 3+) and Sprig's rare seeds (garden tier 3+): extra stock each day, see RARE_SHELF.
    - What's biting: Marlo tips for home waters (better with his shop tier), Gill tips for Cay Bay (better with his boat).
-     A tip is true: while the told fish is biting where you were told, a spawn there has a small extra chance (TIPS.swap) to be it.
+     Tips point at named stretches of water and are true that day: a rare fish turns up more there, or the fish there bite fast.
    Saved state: S.shops.general.back (the week's roll) and S.day.tips (today's tips, and who you asked). Both live under keys that already sync.
    ===================================================================== */
-import { mulberry32, hashStr, inMonths } from './util.js';
+import { mulberry32, hashStr, inMonths, inHours } from './util.js';
 import { ITEMS, BACKROOM, RARE_SHELF, TIPS, SPRIG_RARE_IDS, rarityLabel } from './content.js';
 
-const WHERE = { sea:'off the beach', pond:'in the pond', river:'in the river', bay:'out by the cays' };
 const SHADOW = { S:'a little shadow', M:'a middling shadow', L:'a big shadow', XL:'a huge shadow' };
 const h12 = h => { h=((h%24)+24)%24; return (h%12||12)+(h<12?' AM':' PM'); };
 // a rough time of day for an hours range ([start,end), may wrap midnight)
@@ -53,38 +52,66 @@ export function createShopRare(C){
     return false; }
   const bindBack = (root, rerender) => root.querySelectorAll('[data-bk]').forEach(el=>el.onclick=()=>{ if (buyBack(el.dataset.bk)) rerender(); });
 
-  /* ---------- What's biting ---------- */
+  /* ---------- What's biting ----------
+     Each teller has two tips a day, picked once and kept, so asking twice gives the same answer:
+     - a fish tip: one uncommon to very rare fish has a much better chance (TIPS.swap) to be the next shadow in one named
+       stretch of water, while it's biting there (its months and hours still count);
+     - a fast tip: in another stretch the fish come straight for the bait, nibble less, and more of them turn up (TIPS.fast).
+     Both are true all day, asked or not. Asking tells you where to go, more exactly the better the teller's shop or boat.
+     The stretches come from main.js: C.zones(who) -> [{ id, at, vague, waters, isles, has(x,z,margin) }]
+     (at: "near the waterfall", vague: "up the river"; waters: the fish waters there; isles: isle kinds whose fish swim there). */
   // tip level 0-3: Marlo by his shop tier, Gill by his boat (none, rowboat... up to his best)
   const tipLevel = who => who==='marlo' ? C.shopTier('aquarium') : Math.max(0, Math.min(3, C.boatTier()+1));
   function tipPool(who){ const m=C.month(), ok=i=>i && i.kind==='fish' && (i.rarity??5)>=TIPS.minRarity && (i.rarity??5)<=TIPS.maxRarity && inMonths(m,i.months) && C.allowedFind(i);
     if (who==='gill') return [...new Set(C.bayIds())].map(id=>ITEMS[id]).filter(ok);
-    const W=C.homeWaters(); return Object.values(ITEMS).filter(i=>ok(i) && W.includes(i.where)); }
-  // today's two tip fish for each teller, picked once a day and kept, so asking twice gives the same answer
-  function tips(who){ const D=S().day, T=(D.tips=D.tips||{}); if (T[who] && T[who].every(id=>ITEMS[id])) return T[who];
-    const r=mulberry32(hashStr(C.today()+':tips:'+who+':'+(S().seed||0))), a=tipPool(who).sort((x,y)=>x.id<y.id?-1:1), out=[];
-    while (out.length<2 && a.length) out.push(a.splice(Math.floor(r()*a.length),1)[0].id);
-    T[who]=out; C.save(); return out; }
-  const told = who => !!((S().day.tips||{}).told||{})[who];
-  // the fish a tip covers: the first, plus the second at the top level
-  const tipped = who => told(who) ? tips(who).slice(0, tipLevel(who)>=3 ? 2 : 1) : [];
-  function tipLine(who, id, L, second){ const it=ITEMS[id], where=who==='gill' ? WHERE.bay : (WHERE[it.where]||'out there'), sh=SHADOW[it.size]||'a shadow';
-    if (L<=0) return `Something's biting ${where} today. That's all I know.`;
-    if (L===1) return `There's ${sh} ${where} today. ${rarityLabel(it.rarity)}, by the look of it.`;
-    if (L===2) return `Keep an eye out for the ${it.name} ${where} today, ${it.hours ? 'mostly '+roughTime(it.hours) : 'any time of day'}.`;
-    return `${second?'And the':'Keep an eye out for the'} ${it.name} ${where} today, ${exactTime(it.hours)}. It shows as ${sh}.`; }
-  function tell(who){ const L=tipLevel(who), list=tips(who); if (!list.length) return null;
+    const W=C.homeWaters(), K=C.isleKinds(); return Object.values(ITEMS).filter(i=>ok(i) && (W.includes(i.where) || (i.where==='isle' && K.includes(i.isle)))); }
+  const zoneList = who => C.zones(who) || [];
+  const zoneOf = (who, id) => zoneList(who).find(z=>z.id===id) || null;
+  const fits = (z, it) => z.waters.includes(it.where) || (it.where==='isle' && (z.isles||[]).includes(it.isle));
+  function rollTips(who){ const Z=zoneList(who); if (!Z.length) return [];
+    const r=mulberry32(hashStr(C.today()+':tips2:'+who+':'+(S().seed||0))), a=tipPool(who).sort((x,y)=>x.id<y.id?-1:1); let fish=null;
+    while (a.length && !fish){ const it=a.splice(Math.floor(r()*a.length),1)[0], ok=Z.filter(z=>fits(z,it)); if (ok.length) fish={ k:'fish', f:it.id, z:ok[Math.floor(r()*ok.length)].id }; }
+    const other=Z.filter(z=>!fish || z.id!==fish.z), fz=other.length ? other : Z, fast={ k:'fast', z:fz[Math.floor(r()*fz.length)].id };
+    const folk=C.folk().slice(); for (const t of [fish, fast]) if (t && folk.length && r()<TIPS.quote) t.q=folk.splice(Math.floor(r()*folk.length),1)[0];   // who saw it (said at the top level), a different islander each
+    return !fish ? [fast] : r()<0.5 ? [fish, fast] : [fast, fish]; }
+  function tips(who){ const D=S().day, T=(D.tips=D.tips||{}), cur=T[who];
+    if (Array.isArray(cur) && cur.length && cur.every(t=>t && typeof t==='object' && zoneOf(who,t.z) && (t.k!=='fish' || ITEMS[t.f]))) return cur;
+    T[who]=rollTips(who); C.save(); return T[who]; }
+  // today's tips that hold where you are (not on trips or someone else's island)
+  const live = () => !C.TRIP() && !C.VISIT() && !C.GUEST();
+  const biting = id => { const it=ITEMS[id]; return !!it && inMonths(C.month(), it.months) && inHours(C.hour(), it.hours); };
+  const todays = who => live() ? tips(who).map(t=>({ ...t, Z:zoneOf(who,t.z) })).filter(t=>t.Z) : [];
+  // is (x,z) in today's fast water?
+  const fastAt = (who, x, z) => todays(who).some(t=>t.k==='fast' && t.Z.has(x,z));
+  // a tip whose water is within m of (x,z): the fast one first, then the fish one while its fish is biting. kind limits it to one sort.
+  function hotNear(who, x, z, m=TIPS.near, kind){ const L=todays(who);
+    return L.find(t=>t.k==='fast' && (!kind || kind==='fast') && t.Z.has(x,z,m)) || L.find(t=>t.k==='fish' && (!kind || kind==='fish') && biting(t.f) && t.Z.has(x,z,m)) || null; }
+  // a new shadow at (x,z) may become the tipped fish, if it's in today's fish water and in this spawn's pool (so only where and when it's really biting)
+  function tipSwap(sp, pool, who, x, z, rnd=Math.random){ for (const t of todays(who)){ if (t.k!=='fish' || !t.Z.has(x,z)) continue; if (t.f===sp.id) return sp;
+      const f=pool.find(i=>i.id===t.f); if (f && rnd()<(TIPS.swap[rarityLabel(f.rarity)]||0)) return f; } return sp; }
+  const an = s => (/^[aeiou]/i.test(s) ? 'an ' : 'a ')+s;
+  function tipLine(who, t, L, second){ const Z=zoneOf(who, t.z); if (!Z) return null; const q=t.q && !Z.at.includes(t.q) ? t.q : null;   // no "Pippa says ... near Pippa's house"
+    if (t.k==='fast'){ const plain=`${second?'And the':'The'} fish ${Z.at} are biting fast today. More of them about than usual, and they come straight for the bait.`;
+      if (L<=0) return `I hear the fish are biting fast ${Z.vague} today.`;
+      if (L===1) return `${second?'And I':'I'} hear the fish ${Z.at} are biting fast today.`;
+      if (L===2 || !q) return plain;
+      return `${second?'And ':''}${q} says the fish ${Z.at} are practically jumping onto the hook today. There are more of them about, and they bite quick.`; }
+    const it=ITEMS[t.f], sh=SHADOW[it.size]||'a shadow';
+    if (L<=0) return `Something's biting ${Z.vague} today. That's all I know.`;
+    if (L===1) return `${second?'And there\'s':'There\'s'} something ${rarityLabel(it.rarity).toLowerCase()} biting ${Z.at} today.`;
+    if (L===2) return `${second?'And keep':'Keep'} an eye out for the ${it.name} ${Z.at} today, ${!it.hours ? 'any time of day' : /^most/.test(roughTime(it.hours)) ? roughTime(it.hours) : 'mostly '+roughTime(it.hours)}.`;
+    if (q) return `${second?'And ':''}${q} spotted ${an(it.name)} ${Z.at} today. Where there's one there's usually more. They're about ${exactTime(it.hours)}, and show as ${sh}.`;
+    return `${second?'And keep':'Keep'} an eye out for the ${it.name} ${Z.at} today, ${exactTime(it.hours)}. It shows as ${sh}.`; }
+  function tell(who){ const L=tipLevel(who), list=live() ? tips(who) : []; if (!list.length) return null;
     const D=S().day; ((D.tips=D.tips||{}).told=D.tips.told||{})[who]=true; C.save();
     const lines=[tipLine(who, list[0], L)]; if (L>=3 && list[1]) lines.push(tipLine(who, list[1], L, true));
-    return lines; }
+    return lines.filter(Boolean); }
   const OUTRO = { marlo:['That\'s what my regulars are saying, anyway.','Better gear in the shop, better gossip at the counter. Funny how that works.'],
     gill:['Take it or leave it. Fish don\'t read the paper.','A bigger boat sees more water. I\'d know more with a bigger boat. Just saying.'] };
   const NONE = { marlo:'Nothing worth telling today, mate. Just the usual tiddlers.', gill:'Quiet out there today. Just the regulars.' };
   function tipDialog(who, k, back){ const lines=tell(who), L=tipLevel(who);
-    if (!lines) { C.dialog(k.name, k.voice, [NONE[who]], back); return; }
+    if (!lines || !lines.length) { C.dialog(k.name, k.voice, [NONE[who]], back); return; }
     C.dialog(k.name, k.voice, [...lines, L<3 ? OUTRO[who][1] : OUTRO[who][0]], back); }
-  // swap a spawn for a tipped fish now and then, if that fish is in this spawn's pool (so only where and when it's really biting)
-  function tipSwap(sp, pool, who, rnd=Math.random){ if (C.TRIP()) return sp; for (const id of tipped(who)){ if (id===sp.id) return sp; const f=pool.find(i=>i.id===id); if (!f) continue;
-      if (rnd() < (TIPS.swap[rarityLabel(f.rarity)]||0)) return f; } return sp; }
 
   /* ---------- dialog choices ---------- */
   function keeperChoices(id, k, menu){ if (C.VISIT() || C.GUEST() || C.TRIP()) return [];
@@ -94,6 +121,6 @@ export function createShopRare(C){
     return []; }
   const gillChoices = (k, back) => C.gillTips() ? [{ label:'What\'s biting?', fn:()=>tipDialog('gill', k, back) }] : [];
 
-  const dev = { nextWeek(){ devWeek++; return back(); }, back, tips, tipped, tipLevel, tell, tipLine, extraStock, tipSwap, tipPool };
-  return { extraStock, onRareShelf, backOpen, backHTML, bindBack, buyBack, keeperChoices, gillChoices, tipSwap, dev };
+  const dev = { nextWeek(){ devWeek++; return back(); }, back, tips, rollTips, todays, tipLevel, tell, tipLine, extraStock, tipSwap, tipPool, fastAt, hotNear, zoneOf };
+  return { extraStock, onRareShelf, backOpen, backHTML, bindBack, buyBack, keeperChoices, gillChoices, tipSwap, fastAt, hotNear, dev };
 }

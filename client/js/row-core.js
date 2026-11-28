@@ -1,5 +1,5 @@
 /* =====================================================================
-   v1.83 ROWING ROUND THE HOME ISLAND: the rules, with no THREE and no DOM, so node tests can import them.
+   v1.84 ROWING ROUND THE HOME ISLAND: the rules, with no THREE and no DOM, so node tests can import them.
 
    Gill's old rowboat can go anywhere on the open sea round the home island and the isles you've raised, as long as
    it stays within ROW_MAX metres of dry land. When you first get in, the game makes a coarse map of the sea

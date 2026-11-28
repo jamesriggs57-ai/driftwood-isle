@@ -189,6 +189,10 @@ ${tip('Holding an axe or shovel, swing at an islander and they go flying like a 
 <tr><td>Otis and the dark beacon</td><td>3 iron nuggets, 10 wood</td><td>Lights the Portal Station beacon: Fennick's cart starts visiting</td></tr>
 <tr><td>Juniper's paint cousin</td><td>Any fossil, a Garden Lantern</td><td>Swatch books (house styles)</td></tr></table>
 ${note('If the islander a story favor was written for doesn\'t live on your island, another islander takes it over.')}
+<h3>Handing things over</h3>
+<p>A favor that names one thing (5 apples, a Sea Bass) takes exactly that. A favor or story favor that asks for a kind of thing (2 beach finds, a fish, any fossil, some fruit), or for wood when you carry more than one kind, opens a list of everything in your bag that fits so you pick which ones to give. The cheapest are picked to start with, and anything the museum doesn't have yet is marked and picked last. Tap a single item to switch it between Giving and Keep, or use + and - on a stack. Tapping one when you've already picked enough swaps it for your earliest pick. Hand them over once you've picked exactly the right number, or choose Not yet to keep everything. If everything that fits is the same thing, or you have only just enough, it's handed over without the list.</p>
+<h3>The Stories tab</h3>
+<p>The Collection Book has a Stories tab. It lists your open favors and every island story that has started, each with a title, one line on what it's about and your next step, with how many you have where that counts (for example: Revive the Reef. Bring fish back to Cay Bay by growing coral with Sprig. Next: Bring Sprig 3 coral fragments from the beach). Favors you can hand over now have a green border. Steps follow what the islanders tell you, and a story only shows up once someone has brought it up. Finished stories are under Show finished stories.</p>
 <p>The Island Board also shows achievements (160 of them, hidden until earned) and an "Island stories" page with one line per open dream.</p>
 `},
 
@@ -230,13 +234,17 @@ ${note('If the islander a story favor was written for doesn\'t live on your isla
 <p><b>Marlo's rare shelf</b>: at the Tidepool Aquarium, one rare piece a day joins his stock (Jellyfish Lamp, Seahorse Column Tank, Nautilus Shell Lamp). At the Grand Aquarium Hall it's two a day, and the Kelp Forest Tank, Porthole Aquarium and Octopus Lamp join the shelf. These pieces aren't in his everyday stock. Prices are in the table below.</p>
 <p><b>Sprig's rare seeds</b>: at the Greenhouse, two packets a day from the rare colors (Blue Rose, Black Tulip, Jade Hyacinth, Rainbow Pansy) and the Starbell hybrid. At the Botanical Conservatory it's three a day, adding the Sunburst Daisy and Peppermint Poppy hybrids and the <b>Lantern Bloom</b>, which glows after dark and counts as a night flower for Lumi's glade. Sprig breeds the hybrids; you buy them as seeds and grow them like any flower. Seed prices are on the Fruit, flowers and plants page.</p>
 <h3>What's biting</h3>
-<p>Ask Marlo <b>What's biting?</b> for a tip about your home waters (sea, pond and river). Once Gill has lent you his rowboat and the reef is at least Stirring, ask him the same about Cay Bay. Tips are picked once a day and point at an uncommon, rare or very rare fish that is in season. How much they tell you depends on Marlo's shop tier and on Gill's boat.</p>
+<p>Every day Marlo's regulars and Gill pick up two pieces of fishing news. One is a <b>fish tip</b>: an uncommon, rare or very rare fish that is in season, biting in one named spot. The other is a <b>fast spot</b>: a stretch of water where the fish are biting fast. Ask Marlo <b>What's biting?</b> for your home island, including the sea around Wendell's isles you've raised. Once Gill has lent you his rowboat and the reef is at least Stirring, ask him the same about Cay Bay. The news is the same all day, and it is true whether or not you ask.</p>
+<p>Spots have names you can find: near the waterfall, by a river bridge (named for the nearest building), at the river mouth, in a pond near someone's house, off the dock, off the north, south, east or west coast, and for each of Wendell's isles the sea off it, under the bridge out to it, its ponds, sunken pool or brook. In Cay Bay the spots are the coral patches you've grown, told by which side of the bay they're on.</p>
+<p>How much you hear depends on Marlo's shop tier and on Gill's boat. Below level 3 you hear one of the two pieces of news; at level 3 you hear both. Sometimes at level 3 the news comes from an islander who saw it.</p>
 <table class="t"><tr><th>Level</th><th>Marlo</th><th>Gill</th><th>The tip tells you</th></tr>
-<tr><td>0</td><td>Bait Shack</td><td>No boat yet</td><td>Where something is biting</td></tr>
-<tr><td>1</td><td>Aquarium Supply</td><td>Dinghy</td><td>Where, its shadow size and its rarity</td></tr>
-<tr><td>2</td><td>Tidepool Aquarium</td><td>Trawler</td><td>The fish, where, and roughly what time of day</td></tr>
-<tr><td>3</td><td>Grand Aquarium Hall</td><td>Driftwood Queen</td><td>The fish, where and its exact hours, plus a second fish</td></tr></table>
-<p>Tips are true. Once you've asked, each fish that appears in the tipped fish's water while it's biting has an extra chance to be that fish: 12% for uncommon, 8% for rare, 5% for very rare. At level 3 both fish get it. This works on your own island and in Cay Bay, not on trips.</p>
+<tr><td>0</td><td>Bait Shack</td><td>No boat yet</td><td>Roughly which part of the island</td></tr>
+<tr><td>1</td><td>Aquarium Supply</td><td>Dinghy</td><td>The exact spot, and how rare the fish is</td></tr>
+<tr><td>2</td><td>Tidepool Aquarium</td><td>Trawler</td><td>The spot, the fish, and roughly what time of day</td></tr>
+<tr><td>3</td><td>Grand Aquarium Hall</td><td>Driftwood Queen</td><td>The spot, the fish, its exact hours and its shadow, plus the other piece of news</td></tr></table>
+<p><b>The fish tip</b>: while the tipped fish is biting, each fish that appears in its spot has an extra chance to be that fish: 25% for uncommon, 18% for rare, 12% for very rare. Anywhere else it is just as rare as usual.</p>
+<p><b>The fast spot</b>: fish turn up there 3 times as often and one more can be about at once. They swim in more than twice as fast, head straight for the bait, bite more readily and nibble at most twice before they bite.</p>
+<p>While you stand within about 12 steps of either spot, most new fish appear in it rather than elsewhere. Tips work on your own island and in Cay Bay, not on trips or on a friend's island.</p>
 <h3>Better tools</h3>
 <p>Better tool tiers don't just appear. When you go to rebuy a tool you wore out, Pemberton notices and offers the next tier at 20% off the first one.</p>
 `, data:'shopfurn' },
@@ -343,7 +351,7 @@ ${note('Guests can learn from Pippa and enchant, but don\'t find scrolls. On a f
 <p>The search box at the top of the Craft panel finds a plan by its name or by a material it uses: type <i>stone</i> to see every plan that needs stone, or two words (<i>wood chair</i>) to see only plans that match both. It only shows plans you already know. The search box is on the Woodworking, Cooking, Design and Tools tabs (Make a tool and Enchantments); what you type stays when you make something or switch tabs, and clears when you close the panel. The x clears it, and Enter puts the phone keyboard away.</p>
 <p>Digging up a stump gives a Tree Stump for stump furniture.</p>
 <h3>Kinds of wood</h3>
-<p>Each kind of tree gives its own wood when you chop it or cut it down. A plan, favor, order or isle that asks for wood takes any kind, so it never matters which you carry. When it takes wood from your bag it uses the cheapest kind first.</p>
+<p>Each kind of tree gives its own wood when you chop it or cut it down. A plan, favor, order or isle that asks for wood takes any kind, so it never matters which you carry. When it takes wood from your bag it uses the cheapest kind first, except a favor or story favor, which lets you pick the wood when you carry more than one kind.</p>
 <table><tr><th>Wood</th><th>From</th><th>Sells for</th></tr>
 <tr><td>Birch Wood</td><td>Birch</td><td>14</td></tr>
 <tr><td>Pine Wood</td><td>Pine and cedar</td><td>17</td></tr>
@@ -391,6 +399,7 @@ ${tip('Making 14 <b>different</b> pieces is what starts Bramble\'s workshop stor
 <li>A few rare parts only come from <b>sketches</b>: claw feet, carved leaf backs, moss cushions, moonpearl finials, starstone inlay, root bases, hollow-trunk shelves, carved forest headboards and more.</li></ul>
 <h3>Sketches</h3>
 <p>Now and then a whole furniture sketch turns up: about 1 dig in 80, 1 felled tree in 50 and 1 catch in 250. The sketch goes straight into your designs and teaches any rare parts it uses.</p>
+<p>A design of any kind (a sketch, a Woodworking Plan, an enchanting scroll or a rare plan) comes on its own. A dig spot that gives one has no fossil in it, a tree that drops one when it falls gives no wood, and a catch that brings one up loses the fish.</p>
 <h3>What pieces are worth</h3>
 <ul><li>Every copy sells for its materials plus 15%, so you can't get rich making the same chair over and over.</li>
 <li>The <b>first time you sell a design you made yourself</b>, you get a craftsmanship bonus on top: more for detailed parts and for materials you can't farm (iron, planks, clay, stumps, rare ingredients). It's usually 700 to 3,500 clams, and much more when rare ingredients go in.</li>
@@ -906,7 +915,7 @@ ${steps(['Talk to them and pick <b>Come and meet people</b>. They follow you for
 /* ============================== CATALOG (live) ============================== */
 { id:'fish', group:'catalog', title:'Fish', data:'fish', html:`<p>Sea fish are caught from the beach, river fish in the river, pond fish in ponds, and bay fish only in Cay Bay. A fish's shadow shows its size. Hours are 24-hour. Sell to Marlo for more. Marlo and Gill can tell you what's biting today (see Shops and investing).</p>
 <h3>Isle and trip fish</h3>
-<p>Some fish live only in the sea right around one of Wendell's isles: stand on or near that isle and cast into the sea. Clover Meadow has the Red-lipped Batfish, Sandpiper Dunes the Spotted Moray and Stargazer, Old Pinewood the Ghost Ratfish, Lantern Bluff the Lumpsucker and Wolffish, and Hollow Crags the Hollow Blindfish and the Coelacanth. Others turn up only on certain boat trips: Castaway Isle (Four-eyed Fish, any water), Coral Atoll (Unicornfish and Humphead Wrasse, sea), Frost Isle (Icefish, any water), Fossil Bluffs (Dragon Bichir, any water), Moonlit Isle (Viperfish and Gulper Eel, sea) and Shipwreck Cove (Barreleye, sea). Marlo's tips only cover your home waters, so he won't tip you about these.</p>
+<p>Some fish live only in the sea right around one of Wendell's isles: stand on or near that isle and cast into the sea. Clover Meadow has the Red-lipped Batfish, Sandpiper Dunes the Spotted Moray and Stargazer, Old Pinewood the Ghost Ratfish, Lantern Bluff the Lumpsucker and Wolffish, and Hollow Crags the Hollow Blindfish and the Coelacanth. Others turn up only on certain boat trips: Castaway Isle (Four-eyed Fish, any water), Coral Atoll (Unicornfish and Humphead Wrasse, sea), Frost Isle (Icefish, any water), Fossil Bluffs (Dragon Bichir, any water), Moonlit Isle (Viperfish and Gulper Eel, sea) and Shipwreck Cove (Barreleye, sea). Marlo can tip you about the isle fish once that isle is raised, but not about the trip fish.</p>
 <p>Cay Bay also has six bigger reef fish that come back as the reef grows (see The Reef and Cay Bay).</p>` },
 { id:'bugs', group:'catalog', title:'Bugs', data:'bugs', html:`<p>At most 3 bugs are out at once. Sell to Sprig for more.</p>
 <h3>Isle, Starfall and trip bugs</h3>
@@ -958,7 +967,7 @@ export const SUMS = {
   town: "Clementine, loans and growing the Town Hall",
   farshore: "The wild land round the edge of your island",
   islanders: "Who can move in, gifts and friendship",
-  favors: "Errands islanders ask for and the Island Board",
+  favors: "Errands islanders ask for, picking what to give, the Stories tab and the Island Board",
   museum: "Donating to Professor Thistle and how the museum grows",
   shops: "Every shop, what it sells and backing shopkeepers",
   tools: "Tool tiers, how long they last, bags and the bike",

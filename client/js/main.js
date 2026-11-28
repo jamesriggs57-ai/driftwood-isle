@@ -3207,8 +3207,9 @@ function enterBay(){
     const st=reefStage(); setTimeout(()=>toast('Cay Bay', null, '', st===0 ? 'The old reef lies grey and still. Row over a patch of rubble to drop a coral starter.' : `The reef: ${REEF_STAGES[st]}.`), 500); });
   Snd.swoosh(); }
 function exitBay(){
-  const R=BAYR; if (!R || !R.on) return; if (R.fish.state!=='idle') bayReel(true);
-  bayHomeHide(); fade(()=>{ R.on=false; for (const o of [sky, stars, moon, hemi, sun, sun.target]) scene.add(o);
+  const R=BAYR; if (!R || !R.on || R.leaving) return; if (R.fish.state!=='idle') bayReel(true);
+  // v1.86 the bay keeps drawing while the screen fades out, so the Home tag has to stay hidden until you're home (it used to pop back up and stay)
+  R.leaving=true; bayHomeHide(); fade(()=>{ R.on=false; R.leaving=false; bayHomeHide(); for (const o of [sky, stars, moon, hemi, sun, sun.target]) scene.add(o);
     R.saved.parent.add(player.obj); const u=player.obj.userData; resetLimbs(u); (u.legs||[]).forEach(l=>l.rotation.x=0);
     rowBoatHome();   // v1.84 wherever you got in, you row home to the dock
     const x=DOCK.x0+5.2, z=DOCK.z-0.4; player.pos.set(x, groundY(x,z), z); player.obj.position.copy(player.pos); player.face=Math.PI; player.obj.rotation.set(0,Math.PI,0);
@@ -3230,7 +3231,7 @@ function bayHomeMark(){ const R=BAYR;
     bayHomeEl.onclick=e=>{ e.stopPropagation(); if (!bayOn() || dlgState || scrim.classList.contains('show') || (BAYR && (BAYR.dropping || BAYR.fish.state!=='idle'))) return; exitBay(); };
     document.body.appendChild(bayHomeEl); }
   const el=bayHomeEl, B=R.B, near=Math.hypot(R.pos.x-B.buoy[0], R.pos.z-B.buoy[1])<BAY_HOME_R;
-  if (!bayOn() || near || dlgState || scrim.classList.contains('show')){ el.style.display='none'; return; }
+  if (!bayOn() || R.leaving || near || dlgState || scrim.classList.contains('show')){ el.style.display='none'; return; }
   _bh.set(B.buoy[0], 4.3, B.buoy[1]).project(camera);
   const W=innerWidth, H=innerHeight, m=46, top=150, bot=isTouchDevice ? 175 : 60, behind=_bh.z>1;   // clear of the buttons at the top and the joystick and action button at the bottom
   let sx=(_bh.x+1)/2*W, sy=(1-_bh.y)/2*H; if (behind){ sx=W-sx; sy=H-sy; }
@@ -3240,7 +3241,7 @@ function bayHomeMark(){ const R=BAYR;
   el.style.left=(cx+dx*k)+'px'; el.style.top=(cy+dy*k)+'px'; arrow.style.transform=`rotate(${Math.atan2(dy,dx)*180/Math.PI+90}deg)`; }
 function bayHomeHide(){ if (bayHomeEl) bayHomeEl.style.display='none'; }
 // what the action button does right now
-function bayTarget(){ const R=BAYR; if (R.dropping) return null;
+function bayTarget(){ const R=BAYR; if (R.dropping || R.leaving) return null;
   if (R.fish.state==='bite' || R.fish.state==='wait' || R.fish.state==='cast') return { lab:'Reel', fn:()=>bayReel() };
   if (Math.hypot(R.pos.x-R.B.buoy[0], R.pos.z-R.B.buoy[1])<BAY_HOME_R) return { lab:'Row home', fn:()=>exitBay() };
   const have=START_IDS.some(id=>countItem(id));
@@ -7884,11 +7885,14 @@ function buildTripBoat(){ const g=new THREE.Group(), wood=M(0x8a5e3a), hullC=M(0
   mk(G.cyl(0.06,0.07,3.4,6), wood, 0.6,2.0,0,g); const sail=mk(G.box(0.04,2.4,1.3), cloth, 0.6,2.2,0.7,g); sail.castShadow=true;
   mk(G.cyl(0.25,0.25,0.12,10), M(0xffffff), 1.2,0.5,0.82,g).rotation.x=Math.PI/2; return g; }
 let skipper=null;
+const SKIP_AT=[10, 0.8];   // v1.86 where Wick stands, from the shore end of the dock (was 5.2 out, on the rowboat's side)
 function buildSkipper(){
   if (VISIT || GUEST) return;
-  const sx=DOCK.x0+5.2, sz=DOCK.z-0.75;
+  // v1.86 Wick stands out by the trip boat on the south side of the dock, well clear of Gill's rowboat on the north side,
+  // so walking up to the rowboat (or tapping it) never starts a chat with Wick by mistake
+  const sx=DOCK.x0+SKIP_AT[0], sz=DOCK.z+SKIP_AT[1];
   const spec={ name:SKIPPER.name, voice:SKIPPER.voice, build:()=>buildAnimal({ look:CH.lookCode(CH.residentLook(TRIP && BOOT.own ? BOOT.own.seed : S.seed, 'skipper')), acc:SKIPPER.acc, accC:SKIPPER.accC }) };
-  skipper=new Keeper(spec, sx, sz, ()=>TRIP ? talkSkipperTrip() : talkSkipperHome()); skipper.rest=Math.PI;
+  skipper=new Keeper(spec, sx, sz, ()=>TRIP ? talkSkipperTrip() : talkSkipperHome()); skipper.rest=Math.PI/2;   // looking out to sea
   const boat=buildTripBoat(); boat.position.set(DOCK.x0+8.5, -0.1, DOCK.z+DOCK.w+1.5); OUT.add(boat); }
 buildSkipper();
 const invCounts = () => { const c={}; for (const s of S.inv) c[s.id]=(c[s.id]||0)+s.n; return c; };
@@ -10633,5 +10637,6 @@ window.__game.v172 = { nurseCap, nurseBase, nurseToday, openNursery, NURSE_STEPS
   dlgRun(){ const d=dlgState; if (!d) return null; const lines=[d.full, ...d.lines.slice(d.i)]; for (let k=0;k<40 && dlgState===d;k++){ d.chars=d.full.length; if (dlgChoices.children.length) break; advanceDialog(); }
     return { name:d.name, lines, choices:[...dlgChoices.children].map(b=>b.textContent) }; } };   // v1.75 tests
 window.__game.v184 = { ROW, RC, rowGrid, rowGround, rowMisfit, rowShoreSpot, rowAct, rowTap, rowMove, startRowing, stopRowing, rowboatAct, rowBoatHome, rowMooring, rowActLabel, rowWetAt, playerState:()=>playerState(), remotePos:(id,st)=>remotePos(id,st), remotes, get rowboatEnt(){ return rowboatEnt; }, movePlayer:(dt,t)=>movePlayer(dt,t), doAction:()=>doAction(), updateActButton:()=>updateActButton(), get actLabel(){ return actLabel; }, keys, joy, get camYaw(){ return camYaw; }, set camYaw(v){ camYaw=v; }, PETS, get pet(){ return S.pet; } };   // v1.84 rowing round the island: tests
+window.__game.v186 = { get skipper(){ return skipper; }, SKIP_AT, pickAt:(x,y)=>pickAt(x,y), nearestEnt:()=>nearestEnt(), updateCamera:dt=>updateCamera(dt), camera, get bayHomeEl(){ return bayHomeEl; }, exitBay:()=>exitBay(), camTarget };   // v1.86 dock and bay Home tests
 window.__game.tether = { TQ, matCount, matTake, sortList, cookMax:r=>cookMax(r), craftMax:r=>craftMax(r) };   // v1.76 chests feeding crafting, sorting: tests
 window.__game.v181 = { moveYaw, followCam, snapNorth, camIn, camOut, get outYaw(){ return outYaw; }, get moveFrame(){ return moveFrame; }, FOLLOW_SKIP, FOLLOW_PAUSE, OUT_KEEP };   // v1.81 test hooks

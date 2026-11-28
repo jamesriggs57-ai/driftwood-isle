@@ -612,3 +612,10 @@ Code: `row-core.js` (new: the rules, no THREE or DOM), hooks in main.js (search 
 - **Others.** Bike, sled, sneaking, building and swinging are off while rowing. Friends see you in a boat (`st` 3 in the player state). The pet waits on shore.
 - Test hooks: `window.__game.v184`.
 - Save: `S.reef.boatAt` ([x, z, heading]), `S.settings.rowTip` (one-time tip).
+
+## v1.86: a clearer dock, and the bay's Home tag goes away
+Code: main.js only (search `v1.86`): `SKIP_AT`, `buildSkipper`, `exitBay`, `bayHomeMark`, `bayTarget`. Wiki: Gill's rowboat, Boat trips.
+- **The dock.** Skipper Wick used to stand 5.2 m out on the north side of the dock, a step from Gill's rowboat (moored 6.2 m out, 2.35 m north of the dock's middle), so walking up to the boat often made the action button say Talk, and Wick stood between the default camera and the boat. Wick now stands at `SKIP_AT` (10 m out, 0.8 m south of the middle), by the trip boat, looking out to sea. From every dock spot within 2.2 m of the rowboat the button says Get in, taps on the boat never land on Wick from any camera angle, there's 0.95 m to walk past Wick, and the end of the dock still offers Fish.
+- **Home tag.** Tapping Home in Cay Bay hid the tag, but the bay kept drawing through the 260 ms fade and showed it again, and nothing hid it once you were home. `exitBay` now sets `BAYR.leaving` (the tag and the action button stay off until you're home), hides the tag again when you land, and ignores a second tap mid-fade (it used to fade up to three times).
+- Test hooks: `window.__game.v186` (`skipper`, `SKIP_AT`, `pickAt`, `nearestEnt`, `updateCamera`, `camera`, `camTarget`, `bayHomeEl`, `exitBay`).
+- Save: nothing new.

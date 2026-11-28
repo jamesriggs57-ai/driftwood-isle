@@ -268,7 +268,7 @@ ${note('If the islander a story favor was written for doesn\'t live on your isla
 `},
 
 { id:'rowboat', group:'island', title:'Gill\'s rowboat', html:`
-<p>Once Gill lends you his old rowboat (see The Reef and Cay Bay), it waits by the dock. Tap it, or press the action key beside it, and pick <b>Row around the island</b> or <b>Row out to Cay Bay</b>.</p>
+<p>Once Gill lends you his old rowboat (see The Reef and Cay Bay), it waits on the north side of the dock, with Skipper Wick out by the trip boat on the other side so the two don't get in each other's way. Tap it, or press the action key beside it, and pick <b>Row around the island</b> or <b>Row out to Cay Bay</b>.</p>
 <h3>Rowing around the island</h3>
 <ul>
 <li>Steer with the joystick, WASD or the arrow keys. The boat turns toward where you point and glides. You can also tap or click where to go, if tapping or clicking walks you about in Controls.</li>
@@ -571,7 +571,7 @@ ${note('Relics can\'t be sold, gifted, mailed or traded. A storage chest holds t
 
 /* ============================== AWAY ============================== */
 { id:'trips', group:'away', title:'Boat trips (Skipper Wick)', html:`
-<p>Skipper Wick waits at the dock. <b>2,000 clams</b> buys a trip to a random small island, or hand him a ticket to go to a named one. There's no time limit: stay until your bag is full, then sail home and see what you brought back. Trip islands don't refill and don't change your home island.</p>
+<p>Skipper Wick waits out on the dock, beside the trip boat on its south side. <b>2,000 clams</b> buys a trip to a random small island, or hand him a ticket to go to a named one. There's no time limit: stay until your bag is full, then sail home and see what you brought back. Trip islands don't refill and don't change your home island.</p>
 <h3>Odds for a 2,000-clam trip</h3>
 <table class="t"><tr><th>Result</th><th>Chance</th></tr>
 <tr><td>Quiet island (nobody there, always a surprise)</td><td>38%</td></tr><tr><td>Small town</td><td>38%</td></tr>

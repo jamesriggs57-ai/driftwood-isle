@@ -172,7 +172,7 @@ if (VISIT && S.day && S.day.vpicked) S.ground = S.ground.filter(g=>!(g.beach && 
 if (LAY.homes) for (const R of RESIDENTS) if (LAY.homes[R.id]) R.home = LAY.homes[R.id];
 if (!S.nativeFruit || !ITEMS[S.nativeFruit]) S.nativeFruit = NATIVE_FRUITS[S.seed % NATIVE_FRUITS.length];
 const isTouchDevice = matchMedia('(pointer:coarse)').matches || matchMedia('(any-pointer:coarse)').matches || 'ontouchstart' in window || (navigator.maxTouchPoints||0)>0;
-const CTRL_DEFAULT = { move: isTouchDevice ? 'joystick' : 'keys', tapWalk:true, clickWalk:true, floating:false, size:130, opacity:0.45, jx:null, jy:null, ax:null, ay:null };
+const CTRL_DEFAULT = { move: isTouchDevice ? 'joystick' : 'keys', tapWalk:true, clickWalk:true, floating:false, size:130, opacity:0.45, jx:null, jy:null, ax:null, ay:null, followCam:false };   // v1.81 followCam: the camera swings round behind you as you walk outdoors
 // v1.11: control settings belong to the device, not the island save. The island save syncs between a player's phone and
 // computer, so a computer's "keys" used to follow them onto their phone and leave them with no joystick.
 const CTRL_KEY='driftwood-controls-v1';
@@ -8918,6 +8918,7 @@ function openMenu(){
       ${KEY_ROWS.map(([k,n])=>`<div class="row" style="padding:4px 0"><div class="grow">${n}</div><button class="btn alt" data-kb="${k}" style="min-width:70px">${keyName(KB()[k])}</button></div>`).join('')}
       <button class="btn alt" id="kbReset" style="margin-top:6px">Reset keys</button>
       <label class="f">Click the ground to walk there <select id="cClick"><option value="1">On</option><option value="0">Off</option></select></label>`}
+      <label class="f">Camera follows you <select id="cFollow"><option value="0">Off</option><option value="1">On</option></select></label><div class="muted" style="font-size:13px">Outdoors, the camera slowly swings round behind you as you walk. Turning it yourself always wins.</div>
       <div id="cTouch" style="${isTouchDevice?'':'display:none'}">
       <label class="f">Walking <select id="cMove"><option value="joystick">On-screen joystick</option><option value="tap">Tap and hold to walk</option></select></label>
       <div id="cJoy">
@@ -8949,6 +8950,7 @@ function openMenu(){
     pBody.querySelectorAll('[data-kb]').forEach(b=>b.onclick=()=>{ b.textContent='Press a key...'; Snd.click();
       keyCapture=k=>{ keyCapture=null; if (k!=='escape' && !['w','a','s','d',' ','shift','arrowup','arrowdown','arrowleft','arrowright','enter'].includes(k)){ const kb=KB(); const clash=Object.keys(kb).find(x=>kb[x]===k && x!==b.dataset.kb); if (clash) kb[clash]=kb[b.dataset.kb]; kb[b.dataset.kb]=k; save(); applyControls(); } else if (k!=='escape') toast('That key is already used for walking or talking.'); render(); }; });
     const kr=$('#kbReset'); if (kr) kr.onclick=()=>{ Object.assign(KB(), KEY_DEFAULT); save(); applyControls(); render(); };
+    { const cf=$('#cFollow'); cf.value=c.followCam?'1':'0'; cf.onchange=e=>{ c.followCam=e.target.value==='1'; save(); }; }   // v1.81
     $('#cMove').value=c.move; $('#cMove').onchange=e=>{ c.move=e.target.value; sync(); };
     const cc=$('#cClick'); if (cc){ cc.value=c.clickWalk!==false?'1':'0'; cc.onchange=e=>{ c.clickWalk=e.target.value==='1'; save(); applyControls(); }; }
     $('#cTap').value=c.tapWalk?'1':'0'; $('#cTap').onchange=e=>{ c.tapWalk=e.target.value==='1'; sync(); };
@@ -9583,6 +9585,17 @@ function camIn(){ if (!World.inside && !PERCH) outYaw=camYaw; camYaw=0; northGoa
 // coming out: your angle again, unless that would put the building between you and the camera. face = the way you face
 // coming out of the door; the camera stays within about 70 degrees of looking at your front, so the walls don't hide you.
 const OUT_KEEP=1.2;
+/* v1.81 follow camera (Menu > Controls, off unless you turn it on). Outdoors, while you walk, the camera eases round behind
+   the way you face. Walking toward the camera doesn't spin it round (more than FOLLOW_SKIP off). Turning it yourself wins, and it
+   waits FOLLOW_PAUSE ms after you let go. The stick and keys keep the frame they started with until you let go, so the camera
+   swinging round never bends your path into a slow circle. */
+const FOLLOW_EASE=1.5, FOLLOW_MAX=1.4, FOLLOW_SKIP=2.36, FOLLOW_PAUSE=1200;
+let moveFrame=null, handT=-1e9;
+const following = () => !!CT().followCam && !World.inside;
+function moveYaw(pushing){ if (!pushing || !following()){ moveFrame=null; return camYaw; } if (moveFrame===null || camYawHeld) moveFrame=camYaw; return moveFrame; }
+function followCam(dt){ if (camYawHeld) handT=performance.now(); if (!following() || camYawHeld || northGoal!==null || performance.now()-handT<FOLLOW_PAUSE || player.seat) return;
+  const sp=player.speedFrac||0; if (sp<0.2) return; const d=wrapA(player.face+Math.PI-camYaw); if (Math.abs(d)>FOLLOW_SKIP || Math.abs(d)<0.002) return;
+  camYaw+=Math.sign(d)*Math.min(Math.abs(d)*FOLLOW_EASE, FOLLOW_MAX)*dt*sp; }
 function camOut(face=0){ camYaw=face+clamp(wrapA(outYaw-face), -OUT_KEEP, OUT_KEEP); northGoal=null; }
 canvas.addEventListener('contextmenu', e=>e.preventDefault());
 canvas.addEventListener('pointerdown', e=>{ if(e.button===2 && !buildMode){ rotPtr={ id:e.pointerId, x:e.clientX }; e.stopImmediatePropagation(); } }, true);
@@ -9636,8 +9649,9 @@ function movePlayer(dt,t){
   const kx=(keys['d']||keys['arrowright']?1:0)-(keys['a']||keys['arrowleft']?1:0), kz=(keys['s']||keys['arrowdown']?1:0)-(keys['w']||keys['arrowup']?1:0);
   if (dlgState && player.target) stopMove();   // v1.34: you stand still while someone is talking to you
   const jm=Math.hypot(joy.x,joy.y), busy=dlgState||placing||layoutMode||buildMode||CatchMeter.bug||magicMode||cine||knockedDown();
-  if (joy.active && jm>0.15 && !busy){ stopMove(); if(Fishing.state!=='idle') reel(); mv=new THREE.Vector3(joy.x*Math.cos(camYaw)+joy.y*Math.sin(camYaw),0,-joy.x*Math.sin(camYaw)+joy.y*Math.cos(camYaw)).normalize(); spd=clamp((jm-0.15)/0.7,0.25,1); hideHint(); }
-  else if ((kx||kz) && !busy){ stopMove(); if(Fishing.state!=='idle') reel(); mv=new THREE.Vector3(kx*Math.cos(camYaw)+kz*Math.sin(camYaw),0,-kx*Math.sin(camYaw)+kz*Math.cos(camYaw)).normalize(); if(sneaking()) spd=SNEAK_SPD; hideHint(); }
+  const my=moveYaw(!busy && ((joy.active && jm>0.15) || !!(kx||kz)));   // v1.81 the camera's angle, held still while you keep pushing when the camera follows you
+  if (joy.active && jm>0.15 && !busy){ stopMove(); if(Fishing.state!=='idle') reel(); mv=new THREE.Vector3(joy.x*Math.cos(my)+joy.y*Math.sin(my),0,-joy.x*Math.sin(my)+joy.y*Math.cos(my)).normalize(); spd=clamp((jm-0.15)/0.7,0.25,1); hideHint(); }
+  else if ((kx||kz) && !busy){ stopMove(); if(Fishing.state!=='idle') reel(); mv=new THREE.Vector3(kx*Math.cos(my)+kz*Math.sin(my),0,-kx*Math.sin(my)+kz*Math.cos(my)).normalize(); if(sneaking()) spd=SNEAK_SPD; hideHint(); }
   else if (player.target){
     if (player.targetEnt){ if(player.targetEnt.removed) stopMove(); else player.target.copy(player.targetEnt.pos); }
     if (player.target){ const d=player.target.clone().sub(player.pos); d.y=0; const L=d.length(); const stopAt=player.targetEnt?player.targetEnt.reach:0.15;
@@ -9698,6 +9712,7 @@ function updateCamera(dt){
   // v1.81 no limit and no spring back: the camera stays at whatever angle you leave it
   if (camYawHeld) northGoal=null;
   if (northGoal!==null){ const d=northGoal-camYaw; if (Math.abs(d)<0.003){ camYaw=northGoal; northGoal=null; } else camYaw+=d*Math.min(1,dt*7); }
+  followCam(dt);
   if (camHandBack!==null){ yawBlend={ from:camHandBack, t:0 }; camHandBack=null; }
   let yaw=camYaw; if (yawBlend){ yawBlend.t+=dt; const u=Math.min(1,yawBlend.t/0.6), k=1-(1-u)**3; yaw=yawBlend.from+wrapA(camYaw-yawBlend.from)*k; if (u>=1) yawBlend=null; }
   northNeedle(yaw);
@@ -10204,3 +10219,4 @@ window.__game.v172 = { nurseCap, nurseBase, nurseToday, openNursery, NURSE_STEPS
   dlgRun(){ const d=dlgState; if (!d) return null; const lines=[d.full, ...d.lines.slice(d.i)]; for (let k=0;k<40 && dlgState===d;k++){ d.chars=d.full.length; if (dlgChoices.children.length) break; advanceDialog(); }
     return { name:d.name, lines, choices:[...dlgChoices.children].map(b=>b.textContent) }; } };   // v1.75 tests
 window.__game.tether = { TQ, matCount, matTake, sortList, cookMax:r=>cookMax(r), craftMax:r=>craftMax(r) };   // v1.76 chests feeding crafting, sorting: tests
+window.__game.v181 = { moveYaw, followCam, snapNorth, camIn, camOut, get outYaw(){ return outYaw; }, get moveFrame(){ return moveFrame; }, FOLLOW_SKIP, FOLLOW_PAUSE, OUT_KEEP };   // v1.81 test hooks

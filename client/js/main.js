@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { TAU, clamp, lerp, smooth, mulberry32, hashStr, hash2, vnoise, fbm, weightedPick, inHours, inMonths, fmt, polyDist, segDist, Time, seasonOf } from './util.js';
 import { WOOD_START, WOOD_TEN, WOOD_ORDER, WOOD_MILESTONES, WOOD_PLAN_PRICE, WOOD_TEN_KINDS, WOOD_TEN_MADE, WOOD_BATCH, WOOD_PER_KIND, WOOD_MS_PER_DAY } from './content.js';
 import { TICKET_THEMES } from './content.js';   // v1.39 fixes: captain's parting line
-import { TIPS } from './content.js';   // v1.80 fishing tips: spots, fast water
+import { TIPS } from './content.js';   // v1.81 fishing tips: spots, fast water
 import { ITEMS, NATIVE_FRUITS, PLANTS, TOOLS, WOODWORK, BACKPACKS, BASE_SLOTS, HOUSE_LEVELS, RESIDENTS, DIALOGUE, PEDDLER, EVENTS, rarityLabel, RARITY_COLORS, SHOPS, INVEST, KEEPERS, MUSEUM, BUILD,
   FOREIGN_FRUIT_PRICE, FRUIT_REGROW_DAYS, POTIONS, WIZARD, MAGIC, STORY, FAVOR_ASKS, CROPS, RECIPES, ARRIVE, MENTOR, islandSeedPool, ISLAND_SEED_BUY, islandFlowerPool, WILDFLOWER_SEEDS, GARDEN_FENCES, GARDEN_DECOR, FR, RARE_WORK, RARE_ODDS, PLAN_PRICE,
   WEAR_IDS, FAVOR_THEMES, DO_TASKS, ORIGINAL_RESIDENTS, LETTERS, LETTER_IDS, CORAL_KINDS, CORAL_NAMES, CORAL_FISH, NIGHT_BAY } from './content.js';
@@ -141,7 +141,7 @@ const SR = createShopRare({ S:()=>S, TRIP:()=>TRIP, VISIT:()=>VISIT, GUEST:()=>G
   unfoundPlans:()=>unfoundPlans(), knowsPlan:fid=>knowsPlan(fid), learnPlan:id=>learnPlan(id), PLAN_PRICE, allowedFind:it=>allowedFind(it),
   homeWaters:()=>['sea','pond', ...(((RIVER&&RIVER.length&&LAY.riverType!=='sea') || XW.some(w=>w.type==='river') || (TERRA_ANY && Object.values(TERRA).some(c=>c&&c.w===2))) ? ['river'] : [])],
   bayIds:()=>SY.reef&&SY.reef.rowboat ? bayTipIds() : [], boatTier:()=>incOf('boat').tier, gillTips:()=>!VISIT && !GUEST && !!(SY.reef && SY.reef.rowboat) && reefStage()>=1,
-  zones:who=>who==='gill' ? bayZones() : fishZones(), folk:()=>RESIDENTS.filter(R=>livesHere(R.id)).map(R=>R.name), isleKinds:()=>ISLES.filter(I=>!I.sky).map(I=>I.kind), hour:()=>Time.hour() });   // v1.80 tips point at named water
+  zones:who=>who==='gill' ? bayZones() : fishZones(), folk:()=>RESIDENTS.filter(R=>livesHere(R.id)).map(R=>R.name), isleKinds:()=>ISLES.filter(I=>!I.sky).map(I=>I.kind), hour:()=>Time.hour() });   // v1.81 tips point at named water
 // v1.63 custom furniture (custom.js): the Design tab, islanders' requests, sketches, the first-sale bonus
 const CU = createCustom({ S:()=>S, save:()=>save(), toast:(...a)=>toast(...a), Snd, thumb:id=>thumb(id), fmt:n=>fmt(n), countItem:id=>matCount(id), removeItem:(id,n)=>matTake(id,n), addItem:id=>addItem(id), canAdd:id=>canAdd(id),
   dialog:(...a)=>dialog(...a), openPanel:(...a)=>openPanel(...a), closePanel:()=>closePanel(), pBody:()=>pBody, pTitle:()=>pTitle, setFoot:h=>setFoot(h), addClams:n=>addClams(n), noEdit:()=>noEdit(),
@@ -1800,13 +1800,13 @@ const fishHere = (i,type,I) => i.where===type || (i.where==='isle' && type==='se
 function fishPool(type, x, z){ const h=Time.hour(), m=Time.month(), I=type==='sea' && x!==undefined ? isleNear(x,z) : null; return Object.values(ITEMS).filter(i=>i.kind==='fish' && fishHere(i,type,I) && inMonths(m,i.months) && inHours(h,i.hours)); }
 // zone: when given (a tip's water, see fishZones), only a spot inside it will do; falls back to anywhere if none turns up
 function waterSpot(zone){ for (const want of zone ? [zone, null] : [null]) for(let k=0;k<40;k++){ const a=Math.random()*TAU, d=4+Math.random()*12; const x=player.pos.x+Math.cos(a)*d, z=player.pos.z+Math.sin(a)*d; if(isFishWater(x,z) && rawHeight(x,z)<-0.45 && !onDock(x,z) && !onBridge(x,z) && (!want || want.has(x,z))) return [x,z]; } return null; }
-function spawnFish(){ const hot=Math.random()<TIPS.bias ? SR.hotNear('marlo', player.pos.x, player.pos.z) : null, p=waterSpot(hot && hot.Z); if(!p) return; const type=waterType(p[0],p[1]);   // v1.80 a tip's water draws the fish while you're near it
-  const pool=(TRIP_THEME==='shimmer' && type!=='spring' ? Object.values(ITEMS).filter(i=>i.kind==='fish' && (i.rarity??5)<1.5) : fishPool(type, p[0], p[1])).filter(allowedFind); if(!pool.length) return; const sp=SR.tipSwap(tierPick(Math.random, pool, i=>luckW(i,'fish'), 'fish'), pool, 'marlo', p[0], p[1]);   // v1.44 Marlo's tip (v1.80 only in the tipped water)
+function spawnFish(){ const hot=Math.random()<TIPS.bias ? SR.hotNear('marlo', player.pos.x, player.pos.z) : null, p=waterSpot(hot && hot.Z); if(!p) return; const type=waterType(p[0],p[1]);   // v1.81 a tip's water draws the fish while you're near it
+  const pool=(TRIP_THEME==='shimmer' && type!=='spring' ? Object.values(ITEMS).filter(i=>i.kind==='fish' && (i.rarity??5)<1.5) : fishPool(type, p[0], p[1])).filter(allowedFind); if(!pool.length) return; const sp=SR.tipSwap(tierPick(Math.random, pool, i=>luckW(i,'fish'), 'fish'), pool, 'marlo', p[0], p[1]);   // v1.44 Marlo's tip (v1.81 only in the tipped water)
   // v1.26: the fish's length is decided when it spawns, and its shadow shows it: a big shadow is a big one for its species
   const meta=rollStats(sp.id), sz=(SIZE_SCALE[sp.size]||0.85)*(0.8+0.45*(meta.f||0));
   const m=new THREE.Mesh(shadowGeo, shadowMat); m.scale.set(sz*1.6,0.05,sz*0.8); m.position.set(p[0],-0.25,p[1]); m.visible=false; OUT.add(m);   // the water shader draws the shadow (see Water)
-  fishes.push({ id:sp.id, meta, m, size:sz, age:0, home:new THREE.Vector3(p[0],0,p[1]), ph:Math.random()*10, state:'swim', t:0, nib:0, fast:SR.fastAt('marlo', p[0], p[1]) }); }   // v1.80 fast: in today's fast-biting water
-/* ---------- v1.80 FISHING SPOTS: the named stretches of water the fishing tips point at ----------
+  fishes.push({ id:sp.id, meta, m, size:sz, age:0, home:new THREE.Vector3(p[0],0,p[1]), ph:Math.random()*10, state:'swim', t:0, nib:0, fast:SR.fastAt('marlo', p[0], p[1]) }); }   // v1.81 fast: in today's fast-biting water
+/* ---------- v1.81 FISHING SPOTS: the named stretches of water the fishing tips point at ----------
    Each zone: id; at, how a tip says where ("near the waterfall", "off the south coast"); vague, the rough version for a
    low-level tip ("up the river"); waters, the fish waters found there; isles, isle kinds whose own fish swim there; and
    has(x,z,m), whether a point is in it (m widens it, to ask whether you're near). A zone is only kept if this island really
@@ -1891,7 +1891,7 @@ function reel(){
 const FISH_NEAR=2, FISH_MAX=5, FISH_RATE=0.15;
 function updateFishing(dt,t){
   feedFishShadows(dt); if (World.inside) return;
-  const near=fishes.filter(f=>f.m.position.distanceTo(player.pos)<22).length, fastHere=!!SR.hotNear('marlo', player.pos.x, player.pos.z, TIPS.near, 'fast');   // v1.80 near today's fast-biting water: more fish, sooner
+  const near=fishes.filter(f=>f.m.position.distanceTo(player.pos)<22).length, fastHere=!!SR.hotNear('marlo', player.pos.x, player.pos.z, TIPS.near, 'fast');   // v1.81 near today's fast-biting water: more fish, sooner
   if (near<FISH_NEAR+(fastHere?TIPS.fast.near:0) && fishes.length<FISH_MAX+(fastHere?TIPS.fast.near:0) && Math.random()<dt*FISH_RATE*(fastHere?TIPS.fast.rate:1)) spawnFish();
   for (let i=fishes.length-1;i>=0;i--){ const f=fishes[i]; f.ph+=dt;
     if (f.state==='swim'){ if(f.m.position.distanceTo(player.pos)>45){ f.state='flee'; f.t=0.9; continue; } const x=f.home.x+Math.sin(f.ph*0.3)*1.8, z=f.home.z+Math.cos(f.ph*0.23)*1.8; if(isFishWater(x,z)){ const a=Math.atan2(z-f.m.position.z, x-f.m.position.x); f.m.position.x=x; f.m.position.z=z; f.m.rotation.y=-a; } }
@@ -3042,7 +3042,7 @@ function bayPool(){ const h=Time.hour(), m=Time.month(), st=reefStage();
 function bayTipIds(){ const own=[...baySpecies(), ...nightBay(), ...bayMore()]; if (own.length) return own; const m=Time.month(), st=reefStage();
   const sea=Object.values(ITEMS).filter(i=>i.kind==='fish' && i.where==='sea' && (i.rarity??5)>=3 && inMonths(m,i.months)); return (st>=1 ? sea.slice(0, st>=3?3:6) : sea).map(i=>i.id); }
 function baySpawnShadow(){ const R=BAYR, B=R.B, grownPlots=R.plots.filter(q=>q.rec && plotAge(q.rec)>=2); if (!grownPlots.length) return;
-  const hot=Math.random()<TIPS.bias ? SR.hotNear('gill', R.pos.x, R.pos.z) : null, hotPlots=hot ? grownPlots.filter(q=>hot.Z.has(q.p.x, q.p.z)) : [], from=hotPlots.length ? hotPlots : grownPlots;   // v1.80 a tipped patch draws the fish while you're near it
+  const hot=Math.random()<TIPS.bias ? SR.hotNear('gill', R.pos.x, R.pos.z) : null, hotPlots=hot ? grownPlots.filter(q=>hot.Z.has(q.p.x, q.p.z)) : [], from=hotPlots.length ? hotPlots : grownPlots;   // v1.81 a tipped patch draws the fish while you're near it
   const q=from[Math.floor(Math.random()*from.length)], a=Math.random()*TAU, d=1+Math.random()*4, x=q.p.x+Math.cos(a)*d, z=q.p.z+Math.sin(a)*d;
   const pool=bayPool(); if (!pool.length) return; const sp=SR.tipSwap(tierPick(Math.random, pool, i=>luckW(i,'fish'), 'fish'), pool, 'gill', x, z), meta=rollStats(sp.id), sz=({S:0.6,M:0.85,L:1.15,XL:1.55}[sp.size]||0.85)*(0.8+0.45*(meta.f||0));
   const m=new THREE.Mesh(G.sph(0.5,14,6), new THREE.MeshBasicMaterial({ color:0x163040, transparent:true, opacity:0.0, depthWrite:false })); m.scale.set(sz*1.6,0.05,sz*0.8); m.position.set(x,-0.12,z); m.renderOrder=3; R.life.add(m);
@@ -3165,7 +3165,7 @@ function bayUpdate(dt, t){
     else if (s.state==='approach'){ const d=F.pt.clone().sub(s.m.position); d.y=0; const L=d.length(); if (L>0.55){ d.normalize(); s.m.position.addScaledVector(d, dt*0.8*(s.fast?TIPS.fast.speed:1)); s.m.rotation.y=-Math.atan2(d.z,d.x); } else { s.state='nibble'; s.t=(0.9+Math.random()*1.2)*(s.fast?0.6:1); s.nib=s.fast ? Math.floor(Math.random()*(TIPS.fast.nib+1)) : 2+Math.floor(Math.random()*4); } }
     else if (s.state==='nibble'){ s.t-=dt; if (s.t<=0){ if (s.nib>0){ s.nib--; s.t=(0.5+Math.random()*1.4)*(s.fast?0.5:1); Snd.plip(); bayRipple(R.bob.position.x,R.bob.position.z,0.5); F.dip=0.22; } else { s.state='bite'; F.state='bite'; F.t=0; F.win=biteWindow(s); Snd.splash(); bayRipple(R.bob.position.x,R.bob.position.z,1.3); } } }
     else if (s.state==='flee'){ s.t+=dt; s.m.position.x+=dt*4; if (s.t>1.2){ R.life.remove(s.m); R.shadows.splice(i,1); } } }
-  { const fastHere=!!SR.hotNear('gill', R.pos.x, R.pos.z, TIPS.near, 'fast');   // v1.80 Gill's fast-biting patch: more fish, sooner
+  { const fastHere=!!SR.hotNear('gill', R.pos.x, R.pos.z, TIPS.near, 'fast');   // v1.81 Gill's fast-biting patch: more fish, sooner
     if (R.shadows.length<[0,2,3,5,7,8,10][reefStage()]+(fastHere?TIPS.fast.near:0) && Math.random()<dt*0.15*(fastHere?TIPS.fast.rate:1)) baySpawnShadow(); }
   // fishing from the boat
   if (F.state!=='idle'){ const hand=new THREE.Vector3(R.pos.x+Math.cos(R.head)*0.4, 1.3, R.pos.z-Math.sin(R.head)*0.4); F.t+=dt;

@@ -53,7 +53,7 @@ ${tip('Everything unlocks quietly. Characters hint at what they want in their ow
 <table class="t"><tr><th>Key</th><th>Does</th></tr>
 <tr><td>W A S D</td><td>Walk</td></tr><tr><td>E or Enter</td><td>Use, talk, pick up</td></tr>
 <tr><td>Space</td><td>Swing your tool (chop, dig, cast, catch, water)</td></tr><tr><td>Q</td><td>Switch tool</td></tr>
-<tr><td>B</td><td>Bike</td></tr><tr><td>G</td><td>Sled (winter)</td></tr><tr><td>I</td><td>Bag</td></tr><tr><td>Z / C</td><td>Turn the camera</td></tr><tr><td>Hold Shift, or X</td><td>Sneak: walk slowly so bugs don't notice you. X turns it on and off.</td></tr></table>
+<tr><td>B</td><td>Bike</td></tr><tr><td>G</td><td>Sled (winter)</td></tr><tr><td>I</td><td>Bag</td></tr><tr><td>Z / C</td><td>Turn the camera</td></tr><tr><td>N</td><td>Turn the camera back to north</td></tr><tr><td>Hold Shift, or X</td><td>Sneak: walk slowly so bugs don't notice you. X turns it on and off.</td></tr></table>
 <p><b>Sneaking up on bugs.</b> A bug may fly or run off when you come close at a normal walk. Sneaking (hold Shift, or press X) slows you to 40% speed and you crouch a little; while you sneak, bugs never notice you, even when you clicked on one to walk to it. Standing still never scares them either. On a phone, push the joystick only a little to creep up the same way.</p>
 <p><b>Sitting and lying down.</b> Tap a chair, stool, bench, armchair, rocking chair, ottoman, beanbag, porch swing, hanging egg chair or picnic blanket and pick Sit to sit on it, facing away from its back (on a stool or other seat with no back, you face away from where you were standing). Beds and the hammock offer Lie down instead. Tap a table and pick Sit at the table to sit on the closest seat beside it, facing the table; the option only shows when a seat is next to it. Chairs and beds you design work the same way. Walking, tapping somewhere else, Swing or the Act button (E on a computer) gets you up again. When you visit a friend, tapping a seat sits you down straight away. Friends see you sitting too.</p>
 <p>Drag to look around. Clicking the ground walks you there (turn it off in Menu &gt; Controls). Every key can be changed in Menu &gt; Controls.</p>
@@ -61,6 +61,11 @@ ${tip('Everything unlocks quietly. Characters hint at what they want in their ow
 <h3>Phone and tablet</h3>
 <p>A joystick sits bottom left. The green <b>Act</b> button uses and talks; the orange <b>Swing</b> button shows whenever you hold a tool. You can switch to tap-to-walk and resize or move the controls in Menu &gt; Controls; the choice is remembered on that device.</p>
 <p>Tapping one thing a tree or rock dropped picks up the rest of that drop too, the same as clicking on a computer. The Act button picks up one at a time.</p>
+<p>Twist two fingers on the screen to turn the camera.</p>
+<h3>The camera</h3>
+<p>The camera turns all the way round, outdoors and indoors, and stays wherever you leave it. Walking always goes by the camera: push up and you walk away from it. Once the camera is turned off north, a small compass shows under the map button with its red tip pointing north; tap it (or press N) and the camera swings back to north.</p>
+<p>Going into a building starts you at the room's usual view. Coming back out gives you the angle you had before, unless that would put the building between you and the camera; then it turns just far enough to see you at the door. The lighthouse stairs work the same way. After a spell or a story scene, the camera eases back to the angle you had.</p>
+<p><b>Camera follows you</b> (Menu &gt; Controls, off at first). Outdoors, while you walk, the camera slowly swings round behind you. Walking toward the camera doesn't spin it round, and it never moves while you stand still. Turning it yourself always wins, and it waits a moment after you let go before following again. While you keep pushing the joystick or holding a walk key you keep going the way you first pushed, even as the camera swings; let go and push again to steer by the new view.</p>
 <p>The top bar keeps Bike, Build (near home), Bag and More. Book, Craft, Sled, Friends and Menu are under More.</p>
 ${tip('Menu &gt; Battery saver lowers resolution and turns off shadows if your phone gets warm.')}
 `},
@@ -925,7 +930,7 @@ ${steps(['Talk to them and pick <b>Come and meet people</b>. They follow you for
 /* one line per page for the cards on each tab: what the page covers */
 export const SUMS = {
   welcome: "What the game is and what to do in your first days",
-  controls: "Keys, clicks and touch controls",
+  controls: "Keys, clicks, touch controls and the camera",
   clams: "How money works and where to sell for the best price",
   time: "The clock, days, seasons and weather",
   guest: "Playing as a guest versus with an account",

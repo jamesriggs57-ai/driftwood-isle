@@ -641,3 +641,14 @@ Code: new `party-ext.js` (the add-on list), `party-kit.js` (icons, facing pick, 
 - **Prizes.** With 2+ real players, a team win pays 400 clams each, otherwise 150. No new items.
 - Test hooks: `window.__game.party.host(key)` hosts a real (non-practice) game.
 - Save: nothing new.
+
+## v1.89: catch contests (fishing and bug tournaments, co-op catch goals)
+Code: `client/js/party-catch.js` (new, `createCatch`), small hooks in main.js (search `CATCH`: created after `PARTY`, `CATCH.onCatch` in `Bug.swing` and `reel`, `CATCH.update` in the loop, `CATCH.onLeave`, `net.party` routes `cc:1` messages) and party.js (a Catch contests button in `open()` next to Team games, and the two refuse to run at once). Cups in content.js and furn.js. Wiki: Catch contests, Party games.
+- **Four contests**, from Party games > Catch contests: Fishing tournament and Bug catching tournament (4:00, `CATCH_GAMES`), Co-op fishing and Co-op bug hunt (5:00). No arena: everyone catches anywhere on the island with the normal spawns and odds; nothing extra spawns.
+- **Tournament scoring** (`SCORING`), picked by the host or Surprise me (never the same one twice running): Total size (sum of lengths, ties to more catches), Biggest catch (single longest, ties to bigger total), Most kinds (ties to bigger total). Fish in cm, bugs in mm.
+- **Co-op goals** (`GOALS`, `goalTarget`) for teams of 1/2/3/4: fish 6/13/18/23 catches, 2/4/6/8 big ones, 4/6/8/9 kinds; bugs 5/11/15/19, 2/4/5/7, 4/6/7/8. Big = top half of the species' size range (`BIG_F` 0.5, about 37% of plain catches). The kinds goal is capped at 60% of the species catchable right now (min 2). The round ends 1.2 s after the goal is met.
+- **Catches** go in the bag as normal and count the moment they're caught (a full-bag let-go still counts). Each device reports its own tally; the host keeps the scoreboard and broadcasts it once a second; a guest that sees the host behind on its count resends every 2 s. Messages stay under the room's 1,500-character limit (worst case about 880).
+- **Prizes** only with 2+ real players (`PRIZE`): tournament winner gets `fishcup` or `bugcup` and 500 clams, others 200; co-op 400 each on success, 100 if not.
+- **Practice** (nobody else here): 2 islanders as rivals in a tournament, 1 as a teammate in co-op. Their catches are rolled from the same pools (`tierPick` by rarity, no luck) with the plain size roll, every 24-40 s (fish) / 26-44 s (bugs) as rivals and 38-56 / 42-60 s as teammates (`BOT_GAP`).
+- Test hooks: `window.__game.catchGames`. Tests: /mnt/project-files/driftwood-plans/tests/catch/t-catch.mjs.
+- Save: nothing new beyond the two cup items.

@@ -327,6 +327,7 @@ export function createParty(C) {
   function hostOpen(game, practice) {
     if (C.World.inside) { C.toast('Head outside first. Party games need open ground.'); C.Snd.fail(); return; }
     if (C.knockedDown()) return;
+    if (C.catchBusy && C.catchBusy()) { C.toast('Finish the catch contest first.'); return; }
     const G0 = GAMES[game], at = findArena(G0.R);
     if (!at) { C.dialog('Party games', 560, ['There\'s no open, flat spot big enough nearby.', 'Try a wide meadow or the beach, away from trees and buildings.']); return; }
     if (P) { if (P.isHost || P.joined) leave(true); if (P) { teardown(false); P = null; } }
@@ -596,11 +597,12 @@ body.partyOn #hud.magic #swingBtn{display:none}`;
 
   /* ---------- starting ---------- */
   function open() {
+    if (!P && C.catchBusy && C.catchBusy()) { C.catchMenu(); return; }   // in a catch contest (party-catch.js)
     if (P && (P.isHost || P.joined)) { C.dialog('Party games', 560, [`You're already in ${GAMES[P.game].name}.`], null, [{ label: 'Leave it', fn: () => leave() }, { label: 'Keep playing', alt: true, fn: () => {} }]); return; }
     if (P && P.ph === 'lobby') { C.dialog('Party games', 560, [`${P.hostName} has a game of ${GAMES[P.game].name} waiting.`], null, [{ label: 'Join', fn: () => { dismissed = null; join(); } }, { label: 'Not now', alt: true, fn: () => {} }]); return; }
     const solo = !online() || !peersHere();
     C.dialog('Party games', 560, [solo ? 'Pick a game. Nobody else is here right now, so Practice puts islanders in to play against you.' : 'Pick a game. Everyone on the island gets asked to join.'], null, [
-      { label: 'Bonk Ball', fn: () => hostOpen('ball') }, { label: 'Crown Keeper', fn: () => hostOpen('crown') }, ...(EXT_GAMES.length ? [{ label: 'Team games', fn: () => coopMenu(solo) }] : []), { label: 'Practice with islanders', fn: practiceMenu }, { label: 'Not now', alt: true, fn: () => {} }]); }
+      { label: 'Bonk Ball', fn: () => hostOpen('ball') }, { label: 'Crown Keeper', fn: () => hostOpen('crown') }, ...(EXT_GAMES.length ? [{ label: 'Team games', fn: () => coopMenu(solo) }] : []), ...(C.catchMenu ? [{ label: 'Catch contests', fn: () => setTimeout(C.catchMenu, 30) }] : []), { label: 'Practice with islanders', fn: practiceMenu }, { label: 'Not now', alt: true, fn: () => {} }]); }
   // add-on team games: with friends here everyone gets asked; alone, islander buddies team up with you
   function coopMenu(solo) { setTimeout(() => C.dialog('Team games', 560, [solo ? 'Work together to beat the clock. Nobody else is here, so islanders team up with you (no prizes).' : 'Work together to beat the clock. Everyone on the island gets asked to join.'], null, [
       ...EXT_GAMES.map(g => ({ label: g.def.name, fn: () => solo ? hostOpen(g.key, {}) : hostOpen(g.key) })), { label: 'Back', alt: true, fn: () => setTimeout(open, 30) }]), 30); }

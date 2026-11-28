@@ -225,6 +225,12 @@ Object.assign(FURN_BUILDERS, {
     for (let i=0;i<6;i++) mk(new THREE.SphereGeometry(0.11,8,10,i/6*TAU,TAU/6), shellMat(cols[i],{ roughness:0.3, clearcoat:0.8 }), 0,0,0,t); }); },
   crowncup(g){ cup(g, (t,gold)=>{ mk(CYL(0.11,0.1,0.07,16,1,true), gold, 0,0,0,t).material.side=THREE.DoubleSide;
     for (let i=0;i<5;i++){ const a=i/5*TAU; mk(new THREE.ConeGeometry(0.03,0.08,5), gold, Math.cos(a)*0.1,0.07,Math.sin(a)*0.1,t); mk(G.sph(0.018,6,5), shellMat([0xe8503a,0x3a8ad8,0x4fb05a][i%3],{ roughness:0.1, clearcoat:1 }), Math.cos(a+0.6)*0.105,0,Math.sin(a+0.6)*0.105,t); } }); },
+  // vNEXT a tiny hoop with an orange ball in it, and a tiny mole in a dirt mound
+  hoopcup(g){ cup(g, (t,gold)=>{ const r=mk(G.tor(0.08,0.012,6,18), gold, 0,0.05,0,t); r.rotation.x=Math.PI/2; mk(G.box(0.14,0.1,0.01), shellMat(0xfaf3e6,{ roughness:0.6 }), 0,0.1,-0.09,t);
+    mk(G.sph(0.055,12,10), shellMat(0xe8793a,{ roughness:0.5 }), 0.01,0.09,0.01,t); }); },
+  molecup(g){ cup(g, (t,gold)=>{ mk(CYL(0.1,0.12,0.04,16), shellMat(0x6a4a32,{ roughness:1 }), 0,-0.04,0,t);
+    mk(G.sph(0.06,12,10), shellMat(0x7a5a44,{ roughness:0.9 }), 0,0.03,0,t).scale.set(1,1.3,1); mk(G.sph(0.016,6,5), shellMat(0xf2a0a8,{ roughness:0.6 }), 0,0.06,0.055,t);
+    for (const s of [-1,1]) mk(G.sph(0.01,6,5), shellMat(0x2a2018,{ roughness:0.4 }), s*0.022,0.08,0.048,t); }); },
 });
 
 // Painted globe texture

@@ -103,6 +103,10 @@ const MUSEUM_TOTAL = Object.values(MUSEUM_IDS).reduce((a,l)=>a+l.length,0);
 const donatedCount = () => Object.keys(S.museum.items).length;
 const MUSEUM_ORDER = MUSEUM.kinds.flatMap(k=>MUSEUM_IDS[k]);
 const BOOT = window.__BOOT || { mode:'guest' };
+// v1.79 one bad piece of saved data must never stop the whole island loading. loadSafe runs a step of the load; if it throws,
+// that step is skipped, the saved data stays exactly as it was, and the player is told once the island is up.
+const LOAD_SKIPPED = [];
+function loadSafe(what, fn){ try { return fn(); } catch(e){ if (!LOAD_SKIPPED.includes(what)) LOAD_SKIPPED.push(what); console.warn('Skipped while loading: '+what, e); return undefined; } }
 const GUEST = BOOT.mode==='guest', VISIT = BOOT.mode==='visit', CAN_EDIT = !VISIT || BOOT.role==='resident';
 // v1.26: on a boat trip to a little island with no town. Your own things come along; the island is gone when you sail home.
 const TRIP = BOOT.mode==='trip', TRIP_THEME = TRIP ? ((BOOT.trip && BOOT.trip.theme) || 'plain') : null;
@@ -112,6 +116,10 @@ const GUEST_CAP = { clams:10000, cells:12, minRarity:3 };   // guest mode: walle
 const allowedFind = it => !GUEST || (it.rarity ?? 5) >= GUEST_CAP.minRarity;
 let S=null; if (BOOT.save) S=BOOT.save; else try { S=JSON.parse(localStorage.getItem(SAVE_KEY)); } catch(e){}
 S = migrate((S && (S.v===1||S.v===2)) ? S : freshState());
+// v1.79 empty entries in the saved lists (a null where a thing should be) can't be shown and hold nothing, so they're left out
+for (const k of ['placed','plants','ground','stumps','gardens','inv']) if (Array.isArray(S[k])) S[k]=S[k].filter(o=>o && typeof o==='object');
+// v1.79 a garden's squares are 'i,j' keys; anything else in the list isn't a square and is left out (the garden editor reads them every frame)
+for (const g of (S.gardens||[])) g.cells = Array.isArray(g.cells) ? g.cells.filter(k=>typeof k==='string' && /^-?\d+,-?\d+$/.test(k)) : [];
 // Generated islands (made in the island maker when signing up) carry their recipe in S.gen
 const LAYOUT_ID = (S.layout==='gen' && S.gen) ? 'gen' : LAYOUTS[S.layout] ? S.layout : 'classic';
 const LAY = Object.assign({}, DEFAULT_SHAPE, LAYOUT_ID==='gen' ? (S.gen.trip ? generateTrip(S.gen) : generateLayout(S.gen)) : LAYOUTS[LAYOUT_ID]);
@@ -1341,7 +1349,7 @@ class Plant extends Ent {
 const ckey=(i,j)=>i+','+j;
 const cellOf=(x,z)=>[Math.round(x/CELL), Math.round(z/CELL)];
 const GCELLS=new Map();
-function indexGardens(){ GCELLS.clear(); for (const g of (S.gardens||[])) for (const k of g.cells) GCELLS.set(k,g); }
+function indexGardens(){ GCELLS.clear(); for (const g of (S.gardens||[])) if (g && Array.isArray(g.cells)) for (const k of g.cells) if (typeof k==='string') GCELLS.set(k,g); }
 const gardenAtCell=(i,j)=>GCELLS.get(ckey(i,j));
 const gardenAtXZ=(x,z)=>{ if (x>500) return null; const [i,j]=cellOf(x,z); return GCELLS.get(ckey(i,j)); };
 const NB=[[1,0],[-1,0],[0,1],[0,-1]];
@@ -1403,12 +1411,13 @@ function rebuildGardens(){
   for (const e of gardenEnts) if (!e.removed) e.remove(); gardenEnts.length=0; FENCE_SEGS=[];
   GARDEN_GFX.add(buildSoil([...GCELLS.keys()].map(k=>{ const [i,j]=k.split(',').map(Number); return [i*CELL,j*CELL]; }), (x,z)=>groundY(x,z)));
   const byStyle={};
-  for (const g of S.gardens){ if (!g.cells.length) continue; const per=perimeter(g), gate=gateOf(g), fenced=new Set(g.fenced||[]);
+  // v1.79 each garden is drawn on its own, so one garden with bad saved data can't hide the others
+  for (const g of S.gardens) loadSafe('a garden', ()=>{ if (!g || !Array.isArray(g.cells) || !g.cells.length) return; const per=perimeter(g), gate=gateOf(g), fenced=new Set(g.fenced||[]);
     if (g.fence){ const L=(byStyle[g.fence]=byStyle[g.fence]||{ edges:[], posts:new Map(), gates:[] });
       for (const e of per){ if (e.key===g.gate || !fenced.has(e.key)) continue; const l=edgeLine(e.key); L.edges.push({ x:l.x, y:groundY(l.x,l.z), z:l.z, rot:l.rot }); FENCE_SEGS.push(l.p);
         for (const [px,pz] of [[l.p[0],l.p[1]],[l.p[2],l.p[3]]]) L.posts.set(px.toFixed(2)+','+pz.toFixed(2), { x:px, y:groundY(px,pz), z:pz }); }
       if (gate){ const l=edgeLine(gate.key); for (const [px,pz] of [[l.p[0],l.p[1]],[l.p[2],l.p[3]]]){ L.posts.delete(px.toFixed(2)+','+pz.toFixed(2)); L.gates.push({ x:px, y:groundY(px,pz), z:pz }); } } }
-    if (!gate) continue; const [sx,sz]=edgeOut(gate, 0.55), face=Math.atan2(gate.di, gate.dj), D=g.decor||{};
+    if (!gate) return; const [sx,sz]=edgeOut(gate, 0.55), face=Math.atan2(gate.di, gate.dj), D=g.decor||{};
     // what grows here most, for the sign
     const counts={}; for (const p of gardenPlants(g)) counts[p.sp]=(counts[p.sp]||0)+1; const top=Object.entries(counts).sort((a,b)=>b[1]-a[1])[0], TP=top&&PLANTS[top[0]];
     const stake = D.sign && D.sign!=='off' ? buildGardenSign(TP?TP.name:'Garden', TP&&TP.colors&&TP.colors[0]!==undefined?TP.colors[0]:0x6aae4a) : buildStake();
@@ -1421,7 +1430,7 @@ function rebuildGardens(){
     if (D.scarecrow && D.scarecrow!=='off'){ // in a corner square away from the gate, or just outside one
       const far=corners.slice().sort((a,b)=>Math.hypot(b[0]*CELL-sx,b[1]*CELL-sz)-Math.hypot(a[0]*CELL-sx,a[1]*CELL-sz));
       for (const [ci,cj,si,sj] of far){ const x=(ci+si*1.1)*CELL, z=(cj+sj*1.1)*CELL; if (!walkable(x,z) || gardenAtXZ(x,z)) continue; const sc=buildScarecrow(); sc.position.set(x, groundY(x,z), z); sc.rotation.y=Math.atan2(sx-x, sz-z); GARDEN_GFX.add(sc); break; } }
-  }
+  });
   for (const [st,L] of Object.entries(byStyle)) GARDEN_GFX.add(buildFences(st, L.edges, [...L.posts.values()], L.gates));
   applyCover();
 }
@@ -6050,10 +6059,10 @@ if (EXT){ const r=mulberry32((S.seed|0)+4545), gen=!!LAY.gen, F=LAY.flora||{ fru
 if (REROUTED) LAMPS=LAMPS.filter(([x,z])=>!trees.some(t=>Math.hypot(t.pos.x-x,t.pos.z-z)<1.4) && !rocks.some(r=>Math.hypot(r.pos.x-x,r.pos.z-z)<1.6));
 placeLamps();
 for (const [x,z] of LAMPS) reserve(x,z,0.8);
-for (const st of S.stumps) new Stump(st);
+for (const st of S.stumps) loadSafe('a tree stump', ()=>new Stump(st));
 const plantEnts=[];
 function spawnPlants(){ for(const e of plantEnts) if(!e.removed) e.remove(); plantEnts.length=0;
-  for (const rec of S.plants){ const P=PLANTS[rec.sp]; if(!P) continue; plantEnts.push(P.ptype==='tree' ? new Tree(rec.id, rec.x, rec.z, rec.sp, rec.fruit||(rec.sp==='palm'?'coconut':null), rec) : new Plant(rec)); } }
+  for (const rec of S.plants){ const P=rec && PLANTS[rec.sp]; if(!P) continue; loadSafe('a plant', ()=>plantEnts.push(P.ptype==='tree' ? new Tree(rec.id, rec.x, rec.z, rec.sp, rec.fruit||(rec.sp==='palm'?'coconut':null), rec) : new Plant(rec))); } }
 // grass tufts, wild flowers, fallen leaves, driftwood (instanced)
 const COVER0=OUT.children.length;
 { const r=mulberry32(S.seed+7); const dummy=new THREE.Object3D(); const col=new THREE.Color();
@@ -6370,13 +6379,13 @@ function spawnDaily(){
   for(const e of ents.slice()) if(e instanceof GroundItem) e.remove();
   S.day.digs.forEach((d,i)=>{ if(!d.dug) dailyEnts.push(new DigSpot(i,d.x,d.z)); });
   S.day.weeds.forEach((d,i)=>{ if(!d.pulled) dailyEnts.push(new Weed(i,d.x,d.z)); });
-  for(const g of S.ground) new GroundItem(g);
+  for(const g of S.ground) if (g && ITEMS[g.id]) loadSafe('something on the ground', ()=>new GroundItem(g));
   peddler=null; if(S.day.peddler){ peddler=new Peddler(); dailyEnts.push(peddler); }
   spawnPlants(); trees.forEach(t=>t.refresh());
   World.weather = weatherOverride || S.day.weather;
   for (const I of ISLES) if (I.ready) isleDaily(I);   // v1.36 isles you're near get today's finds now; the rest when you get there
 }
-rollDay(); spawnDaily();
+loadSafe('the new day', rollDay); loadSafe('today\'s finds', spawnDaily);
 // v1.67 pets (pets.js): strays to win over, and your own dog or cat
 const PETS = createPets({ Ent, GroundItem, ents, player, S:()=>S, save:()=>save(), toast:(...a)=>toast(...a), dialog:(...a)=>dialog(...a), Snd, floatText:(t,p)=>floatText(t,p),
   walkable, blocked, groundY, rawHeight, SAND_H, OUT, ROOMS, roomAt, World, VISIT, TRIP, today, coastR:a=>islandR0(a), inRects, PLACES, ITEMS, scene,
@@ -6392,17 +6401,17 @@ function startGardenEdit(o={}){ if (noEdit()) return; if (World.inside || VISIT 
 setTimeout(()=>{ try { refreshNurseryTank(); spawnRowboat(); pinesRegrow(); } catch(e){ console.warn(e); } }, 0);   // v1.37 (after the rest of the island exists)
 function ensureFavors(){ if (VISIT || TRIP || Q.rolledFor===S.day.key) return; rollFavors(mulberry32(hashStr(S.day.key+':favors:'+S.seed))); Q.rolledFor=S.day.key;
   for (const [k,v] of Object.entries(S.fruitPicked||{})) if (dayNum(S.day.key)-v >= FRUIT_REGROW_DAYS) delete S.fruitPicked[k]; save(); }
-ensureFavors();
+loadSafe('the islanders\' favors', ensureFavors);
 // furniture: validate saved positions (the island changed shape in v2)
 /* v1.32: furniture in a bad spot is nudged to the nearest free spot instead of going to the bag. Before this, a chest's contents
    were thrown away when it went to the bag, and anything that didn't fit a full bag was deleted outright. */
-for (const rec of S.placed.slice()){ const inRoom=rec.x>500, r=ITEMS[rec.id]?ITEMS[rec.id].r:0.4;
+for (const rec of S.placed.slice()){ if (!rec || !ITEMS[rec.id]) continue; loadSafe('a piece of furniture', ()=>{ const inRoom=rec.x>500, r=ITEMS[rec.id]?ITEMS[rec.id].r:0.4;
   if (!inRoom && (!walkable(rec.x,rec.z) || blocked(rec.x,rec.z,r))){ const sp=freeSpotNear(rec.x,rec.z,r,null,8);
     if (sp){ rec.x=sp[0]; rec.z=sp[1]; }
-    else if (!hasStore(rec) && S.inv.length<slotsMax()){ S.placed.splice(S.placed.indexOf(rec),1); S.inv.push({id:rec.id,n:1}); continue; } }   // otherwise leave it where it was: never lose it
-  new Furniture(rec); }
-for (const res of residents) if (res.wantsHome()) res.setLoc('in');
-S.gardens=S.gardens||[]; rebuildGardens();
+    else if (!hasStore(rec) && S.inv.length<slotsMax()){ S.placed.splice(S.placed.indexOf(rec),1); S.inv.push({id:rec.id,n:1}); return; } }   // otherwise leave it where it was: never lose it
+  new Furniture(rec); }); }
+for (const res of residents) loadSafe('an islander', ()=>{ if (res.wantsHome()) res.setLoc('in'); });
+S.gardens=S.gardens||[]; loadSafe('the gardens', rebuildGardens);
 
 /* ---------- Weather ---------- */
 const RAIN_N=isMobile?600:1100; const rainGeo=new THREE.BufferGeometry(); const rainPos=new Float32Array(RAIN_N*6); rainGeo.setAttribute('position',new THREE.BufferAttribute(rainPos,3));
@@ -7458,7 +7467,7 @@ function anonDonation(r){
 }
 // The museum grows overnight once the collection outgrows it
 function museumGrowCheck(){ if ((museumNeeds().length || museumTierNow()>(S.museum.tier||0)) && !S.museum.grow){ S.museum.grow=1; save(); return true; } return false; }
-if (!TRIP){ initTownBuildings(); applyTown(); }
+if (!TRIP){ loadSafe('the town buildings', initTownBuildings); loadSafe('the town', applyTown); }
 /* =====================================================================
    v1.26: BOAT TRIPS. Skipper Wick waits at the dock with her boat. Pay a flat fee for a random little island (mostly
    ones like yours, now and then a themed one), or hand her a ticket for a named island. You stay as long as you like;
@@ -9710,7 +9719,7 @@ function frame(now){
   if (now - lastDraw < (menuCovering() ? MENU_MS : FRAME_MS)*0.9) return;
   lastDraw=now;
   const dt=Math.min(0.05, clock.getDelta()); t+=dt;
-  secT+=dt; if(secT>1){ secT=0; if(rollDay()){ spawnDaily(); ensureFavors(); refreshStoreItems(); applyTown(); toast('A new day on '+(S.island||'the island')+'!'); } refreshStands(); setSledBtn(); updateSky(); updateHUD(); updatePotionHUD(); achTick(); }
+  secT+=dt; if(secT>1){ secT=0; if(loadSafe('the new day', rollDay)){ spawnDaily(); ensureFavors(); refreshStoreItems(); applyTown(); toast('A new day on '+(S.island||'the island')+'!'); } refreshStands(); setSledBtn(); updateSky(); updateHUD(); updatePotionHUD(); achTick(); }
   saveT+=dt; if(saveT>15){ saveT=0; save(); }
   updateRemotes(dt,t); updateSnow(dt); PARTY.update(dt,t); PETS.update(); PETS.tickFar(dt,t);   // v1.67 pets
   if (TRIP){ starfallTick(dt); for (let i=FALLING.length-1;i>=0;i--) if (FALLING[i](dt)) FALLING.splice(i,1); }
@@ -9748,6 +9757,8 @@ const isNew=!S.player || (BOOT.mode==='account' && !S.island);
 if (isNew && S.player) $('#inName').value=S.player;
 if (!isNew){ $('#newForm').classList.add('hide'); $('#backMsg').classList.remove('hide'); $('#backMsg').textContent= TRIP ? `You sailed to ${S.island}. ${(PLAN&&PLAN.blurb)||(TRIP_THEMES[TRIP_THEME]||{}).blurb||''} Talk to Skipper Wick on the dock to sail home.` : 'Welcome back to '+S.island+', '+S.player+'!'; $('#bStart').textContent='Continue'; }
 $('#loading').textContent='';
+// v1.79 if any part of the island was skipped while loading, say so once you're in (nothing was thrown away)
+if (LOAD_SKIPPED.length){ const tell=setInterval(()=>{ if (!started) return; clearInterval(tell); toast('Part of your island could not be shown', null, '', `Skipped while loading: ${LOAD_SKIPPED.join(', ')}. Nothing was deleted; it stays in your save.`); }, 1500); }
 $('#bStart').onclick=async()=>{
   if (!S.look && (MAGIC_RET||PORTAL_RET) && !isNew){ S.look=CH.lookCode(CH.defaultLook()); player.obj=swapLook(player.obj, buildPlayer({ look:S.look })); }
   if ((MAGIC_RET||PORTAL_RET) && !isNew){ $('#start').remove(); started=true; Snd.init(S.settings, World); updateHUD(); if (MAGIC_RET) magicArrive(MAGIC_RET); else portalArrive();

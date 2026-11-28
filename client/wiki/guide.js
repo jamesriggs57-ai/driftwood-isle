@@ -101,6 +101,9 @@ ${note('Guest mode caps your wallet at 10,000 clams. Make an account to lift it.
 <tr><td>Friends, trips, loans, income</td><td>No</td><td>Yes</td></tr></table>
 <p>Sign in with an emailed 6-digit code, no password. Making an account can carry your guest island over, or start fresh in the island maker. Hilly, mountainous and cliff islands get a waterfall.</p>
 <p>In the island maker, <b>Reroll</b> makes a whole new island, not the same one turned round: the shape of the coast (bays and headlands), where the hills and the river's spring are, where the shops and houses go, and which way Wendell's isles will rise. The preview shows the island as it will be, with the far shore.</p>
+<h3>If your island won't load</h3>
+<p>If something in your saved island can't be shown, the game skips just that piece and loads the rest. Once you're in, a note lists what was skipped. The skipped piece isn't deleted; it stays in your save.</p>
+<p>If the game can't start at all, you see a <b>Your island didn't load</b> screen with what went wrong and a <b>Try again</b> button, instead of waiting on Building the island. The game stops saving as soon as a load goes wrong, so your saved island stays as it was. A screenshot of that screen helps get it fixed.</p>
 `},
 
 /* ============================== ISLAND LIFE ============================== */
@@ -926,7 +929,7 @@ export const SUMS = {
   controls: "Keys, clicks and touch controls",
   clams: "How money works and where to sell for the best price",
   time: "The clock, days, seasons and weather",
-  guest: "Playing as a guest versus with an account",
+  guest: "Playing as a guest versus with an account, and what to do if your island won't load",
   house: "Building, extending and decorating your home",
   town: "Clementine, loans and growing the Town Hall",
   farshore: "The wild land round the edge of your island",

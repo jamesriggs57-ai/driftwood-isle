@@ -1509,5 +1509,10 @@ export const SPRIG_RARE_IDS = Object.keys(SPRIG_RARE);
 // How many of the special things are on the shelf each day, by shop tier (index = tier 0..3)
 export const RARE_SHELF = { aquarium:[0,0,1,2], garden:[0,0,2,3] };
 // Fishing tip-offs. Marlo's get sharper with Marlo's shop tier, Gill's with his boat (none, Rowboat... up to his best).
-// A fish someone tips is really biting: each new shadow in its water has this chance to be that fish instead, by rarity.
-export const TIPS = { minRarity:0.8, maxRarity:3.5, swap:{ 'Uncommon':0.12, 'Rare':0.08, 'Very rare':0.05 } };   // tip fish: uncommon to very rare (no commons, no legendaries); swap = chance a spawn becomes the tipped fish while it's biting
+// Each day each of them has a fish tip and a fast tip, each in one named stretch of water (shoprare.js, zones in main.js).
+// swap: chance a new shadow in the fish tip's water becomes the tipped fish while it's biting, by rarity.
+// fast: in the fast tip's water fish come rate x as often (and near more at once), swim speed x faster with no dithering, are want more
+//   likely to take the bait, and nibble at most nib times first. near: how close (units) counts as being at a tip's water for those.
+// bias: share of new shadows put inside a tip's water while you're near it. quote: chance a top-level tip names an islander who saw it.
+export const TIPS = { minRarity:0.8, maxRarity:3.5, swap:{ 'Uncommon':0.25, 'Rare':0.18, 'Very rare':0.12 },
+  fast:{ rate:3, near:1, speed:2.2, want:0.25, nib:2 }, near:12, bias:0.6, quote:0.6 };   // tip fish: uncommon to very rare (no commons, no legendaries)

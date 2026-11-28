@@ -402,8 +402,8 @@ export function makeBluffLighthouse(ctx){
     st.mode='in'; st.t=0; st.from=P.pos.clone(); refreshStage();
     if (!st.seen){ st.seen=1; const n=cur(); setTimeout(()=>{ if (st.mode==='floor' || st.mode==='in') ctx.toast(['Nobody has been in here for years.','Fresh sawdust on the floor. Someone has been at the stair.','It smells of new wood and paint.','Warm, dry and freshly painted.'][n]); }, 900); } }
   function leave(){ st.mode='leaving'; st.t=0; ctx.stopMove(); ctx.Snd.door(); }
-  function outside(){ st.mode='off'; P.obj.visible=true; cutaway(false); fadeTo(U.roofM, false, 1); hud(false); ctx.setPerch(null); ctx.setCamYaw(0);
-    const p=at(0, BT.foot+1.2, 0); p.y=ctx.groundY(p.x,p.z); P.pos.copy(p); P.obj.position.copy(p); P.face=W(0); P.obj.rotation.y=P.face;
+  function outside(){ st.mode='off'; P.obj.visible=true; cutaway(false); fadeTo(U.roofM, false, 1); hud(false); ctx.setPerch(null); if (!ctx.restoreYaw) ctx.setCamYaw(0);
+    const p=at(0, BT.foot+1.2, 0); p.y=ctx.groundY(p.x,p.z); P.pos.copy(p); P.obj.position.copy(p); P.face=W(0); P.obj.rotation.y=P.face; if (ctx.restoreYaw) ctx.restoreYaw(P.face);   // v1.81 your outdoor angle again, kept on the door's side
     ctx.camTarget.copy(P.pos); ctx.updateSky(); ctx.updateCamera(1); }
   // #dev: straight onto the ground floor (or up top), from wherever you are on the isle
   function jumpIn(top){ if (st.mode!=='off' || ctx.busy()) return false; ctx.prep(); ctx.stopMove(); ctx.setPerch(perch); refreshStage(); st.seen=1; st.camSnap=true;

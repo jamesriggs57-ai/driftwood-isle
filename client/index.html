@@ -43,6 +43,14 @@ html,body{margin:0;height:100%;overflow:hidden;background:#9fd8e8;font-family:'F
 #mapBtn:active{transform:translateY(3px);box-shadow:0 1px 0 rgba(91,67,50,.22)}
 #hud.layout #mapBtn,.uihide #mapBtn,#hud.menuprev #mapBtn,#hud.building #mapBtn{visibility:hidden}
 #hud.magic #mapBtn,#hud.inbay #mapBtn{display:none}
+/* v1.81 the camera turns all the way round: a compass under the map shows where north is once you've turned; tap it to face north again */
+#northBtn{position:absolute;top:calc(env(safe-area-inset-top) + 138px);left:calc(env(safe-area-inset-left) + 16px);pointer-events:auto;width:36px;height:36px;border-radius:50%;background:var(--cream);border:3px solid var(--line);box-shadow:0 3px 0 rgba(91,67,50,.22);display:none;align-items:center;justify-content:center;padding:0;cursor:pointer}
+#northBtn.show{display:flex}
+#northBtn svg{width:28px;height:28px;pointer-events:none}
+#northBtn:active{transform:translateY(2px);box-shadow:0 1px 0 rgba(91,67,50,.22)}
+#hud.layout #northBtn,.uihide #northBtn,#hud.menuprev #northBtn,#hud.building #northBtn{visibility:hidden}
+#hud.magic #northBtn,#hud.inbay #northBtn{display:none}
+#hud.turned #picks{top:calc(env(safe-area-inset-top) + 184px)}
 /* v1.6: Swing is its own button (Space on a keyboard); Act is for using and talking */
 #swingBtn{position:absolute;display:none;pointer-events:auto;width:72px;height:72px;border-radius:50%;border:4px solid #fff;background:radial-gradient(circle at 40% 35%,#ffc27a,#e8853a);color:#fff;font-family:inherit;font-weight:700;font-size:15px;box-shadow:0 4px 0 #b8642a,0 8px 18px rgba(0,0,0,.18);cursor:pointer;touch-action:manipulation}
 #swingBtn.show{display:block}
@@ -304,6 +312,7 @@ body.compact #bMore{display:flex;position:relative}
   <div id="joyZone"><div id="joyBase"><div id="joyKnob"></div></div></div>
   <button id="toolBtn" aria-label="Tools"></button>
   <button id="mapBtn" aria-label="Map" title="Map"></button>
+  <button id="northBtn" aria-label="Turn the camera back to north" title="Back to north"><svg viewBox="0 0 32 32"><g id="northNeedle"><path d="M16 3l5 13h-10z" fill="#e2483d" stroke="#5b4336" stroke-width="1.6" stroke-linejoin="round"/><path d="M16 29l5-13h-10z" fill="#fff8ea" stroke="#5b4336" stroke-width="1.6" stroke-linejoin="round"/><circle cx="16" cy="16" r="2" fill="#5b4336"/></g></svg></button>
   <button id="act">Act</button>
   <button id="swingBtn" aria-label="Swing">Swing</button>
   <div id="layoutBar" class="pill"><b>Drag the joystick and the action button</b><br><span class="muted">Put them wherever feels right for your thumbs.</span><br><button class="btn alt" id="lReset">Reset</button><button class="btn" id="lDone">Done</button></div>

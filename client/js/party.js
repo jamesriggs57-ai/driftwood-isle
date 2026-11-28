@@ -48,11 +48,12 @@ export function createParty(C) {
     const hitSolid = (x, z, r) => { const i = Math.floor(x / cell), j = Math.floor(z / cell); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const L = H.get((i + a) + ',' + (j + b)); if (L) for (const e of L) if (Math.hypot(e.pos.x - x, e.pos.z - z) < e.r + r) return true; } return false; };
     const pts = [[0, 0]]; for (const [f, n] of [[0.35, 8], [0.7, 14], [1, 22], [1.12, 26]]) for (let k = 0; k < n; k++) { const a = k / n * TAU; pts.push([Math.cos(a) * (R * f + (f >= 1 ? 0.6 : 0)), Math.sin(a) * (R * f + (f >= 1 ? 0.6 : 0))]); }
     // a spot is usable if it's all dry land with nothing solid on it; flatter and closer is better
+    const vy = C.getCamYaw ? C.getCamYaw() : 0, vs = Math.sin(vy), vc = Math.cos(vy);   // toward the camera: (vs, vc); across: (vc, -vs)
     const cost = (cx, cz) => { if (!C.walkable(cx, cz) || solidInDisk(cx, cz, R + 0.9)) return -1; let lo = 99, hi = -99;
       for (const [ox, oz] of pts) { const x = cx + ox, z = cz + oz; if (!C.walkable(x, z)) return -1; const h = C.rawHeight(x, z); lo = Math.min(lo, h); hi = Math.max(hi, h); if (hi - lo > 1.2) return -1;
         if (C.staticBlocked(x, z, 0.45) || hitSolid(x, z, 0.45) || (C.gardenAt && C.gardenAt(x, z))) return -1; }
-      // the camera looks north, so trees just south of the ring would hide the game: count them
-      let view = 0; for (let ox = -R - 1; ox <= R + 1; ox += 2) for (let oz = R * 0.6; oz <= R + 8; oz += 2) if (hitSolid(cx + ox, cz + oz, 1.0)) view++;
+      // trees on the camera's side of the ring would hide the game: count them (v1.81 whichever way the camera faces)
+      let view = 0; for (let ox = -R - 1; ox <= R + 1; ox += 2) for (let oz = R * 0.6; oz <= R + 8; oz += 2) if (hitSolid(cx + ox * vc + oz * vs, cz - ox * vs + oz * vc, 1.0)) view++;
       let n = 0; for (const e of soft) if (Math.abs(e.pos.x - cx) < R + 1 && Math.abs(e.pos.z - cz) < R + 1 && Math.hypot(e.pos.x - cx, e.pos.z - cz) < R + 1) n++;
       return hi - lo + view * 0.3 + n * 0.12; };
     const px = player.pos.x, pz = player.pos.z; let best = null, bc = 1e9;

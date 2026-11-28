@@ -53,7 +53,7 @@ ${tip('Everything unlocks quietly. Characters hint at what they want in their ow
 <table class="t"><tr><th>Key</th><th>Does</th></tr>
 <tr><td>W A S D</td><td>Walk</td></tr><tr><td>E or Enter</td><td>Use, talk, pick up</td></tr>
 <tr><td>Space</td><td>Swing your tool (chop, dig, cast, catch, water)</td></tr><tr><td>Q</td><td>Switch tool</td></tr>
-<tr><td>B</td><td>Bike</td></tr><tr><td>G</td><td>Sled (winter)</td></tr><tr><td>I</td><td>Bag</td></tr><tr><td>Z / C</td><td>Turn the camera</td></tr><tr><td>Hold Shift, or X</td><td>Sneak: walk slowly so bugs don't notice you. X turns it on and off.</td></tr></table>
+<tr><td>B</td><td>Bike</td></tr><tr><td>G</td><td>Sled (winter)</td></tr><tr><td>I</td><td>Bag</td></tr><tr><td>Z / C</td><td>Turn the camera</td></tr><tr><td>N</td><td>Turn the camera back to north</td></tr><tr><td>Hold Shift, or X</td><td>Sneak: walk slowly so bugs don't notice you. X turns it on and off.</td></tr></table>
 <p><b>Sneaking up on bugs.</b> A bug may fly or run off when you come close at a normal walk. Sneaking (hold Shift, or press X) slows you to 40% speed and you crouch a little; while you sneak, bugs never notice you, even when you clicked on one to walk to it. Standing still never scares them either. On a phone, push the joystick only a little to creep up the same way.</p>
 <p><b>Sitting and lying down.</b> Tap a chair, stool, bench, armchair, rocking chair, ottoman, beanbag, porch swing, hanging egg chair or picnic blanket and pick Sit to sit on it, facing away from its back (on a stool or other seat with no back, you face away from where you were standing). Beds and the hammock offer Lie down instead. Tap a table and pick Sit at the table to sit on the closest seat beside it, facing the table; the option only shows when a seat is next to it. Chairs and beds you design work the same way. Walking, tapping somewhere else, Swing or the Act button (E on a computer) gets you up again. When you visit a friend, tapping a seat sits you down straight away. Friends see you sitting too.</p>
 <p>Drag to look around. Clicking the ground walks you there (turn it off in Menu &gt; Controls). Every key can be changed in Menu &gt; Controls.</p>
@@ -61,6 +61,11 @@ ${tip('Everything unlocks quietly. Characters hint at what they want in their ow
 <h3>Phone and tablet</h3>
 <p>A joystick sits bottom left. The green <b>Act</b> button uses and talks; the orange <b>Swing</b> button shows whenever you hold a tool. You can switch to tap-to-walk and resize or move the controls in Menu &gt; Controls; the choice is remembered on that device.</p>
 <p>Tapping one thing a tree or rock dropped picks up the rest of that drop too, the same as clicking on a computer. The Act button picks up one at a time.</p>
+<p>Twist two fingers on the screen to turn the camera.</p>
+<h3>The camera</h3>
+<p>The camera turns all the way round, outdoors and indoors, and stays wherever you leave it. Walking always goes by the camera: push up and you walk away from it. Once the camera is turned off north, a small compass shows under the map button with its red tip pointing north; tap it (or press N) and the camera swings back to north.</p>
+<p>Going into a building starts you at the room's usual view. Coming back out gives you the angle you had before, unless that would put the building between you and the camera; then it turns just far enough to see you at the door. The lighthouse stairs work the same way. After a spell or a story scene, the camera eases back to the angle you had.</p>
+<p><b>Camera follows you</b> (Menu &gt; Controls, off at first). Outdoors, while you walk, the camera slowly swings round behind you. Walking toward the camera doesn't spin it round, and it never moves while you stand still. Turning it yourself always wins, and it waits a moment after you let go before following again. While you keep pushing the joystick or holding a walk key you keep going the way you first pushed, even as the camera swings; let go and push again to steer by the new view.</p>
 <p>The top bar keeps Bike, Build (near home), Bag and More. Book, Craft, Sled, Friends and Menu are under More.</p>
 ${tip('Menu &gt; Battery saver lowers resolution and turns off shadows if your phone gets warm.')}
 `},
@@ -203,7 +208,7 @@ ${note('If the islander a story favor was written for doesn\'t live on your isla
 <li>Beach finds past 4: an 8-space case.</li></ul>
 <p>A donation only waits in the back room when every space for its kind is taken. Professor Thistle tells you what the builders will put in that night. The hall gets wider and longer only as far as its tanks and cases need. With everything donated it holds 6 fish tanks, 6 terrariums, 16 pedestals and 8 glass cases. Benches go down the middle, and a fountain once there's room for one.</p>
 <h3>Milestones</h3>
-<p>The outside building grows a step at each of three milestones: more than 8 fish, more than 8 bugs and more than 3 fossils donated. The builders put up the new front the night after you pass one. The first milestone counts as "outgrowing its cottage" for the Grand Town Hall. All three are needed for Lantern Bluff.</p>
+<p>The outside building grows a step at each of three milestones: more than 8 fish, more than 8 bugs and more than 3 fossils donated. The builders put up the new front the night after you pass one. Only then does Professor Thistle offer to move the museum somewhere else, free. New tanks, pedestals and cases inside never move the building or bring the offer. The first milestone counts as "outgrowing its cottage" for the Grand Town Hall. All three are needed for Lantern Bluff.</p>
 <p>Click a tank (or walk up and press View) for a fullscreen view: tap a specimen for its card (where, when, your biggest).</p>
 <h3>Thank-you gifts</h3>
 <table class="t"><tr><th>Donations</th><th>Gift</th></tr><tr><td>10</td><td>Antique Globe</td></tr><tr><td>30</td><td>Mini Dino Skeleton</td></tr><tr><td>60</td><td>Explorer Statue</td></tr></table>
@@ -448,7 +453,7 @@ ${tip('Your saved designs are kept, so making a matching set of chairs is quick:
 <ul><li>Copies sell for their materials plus 15%.</li>
 <li>The first time you sell a rug you designed, you get an art bonus for the work: more colours, a finer grid and fancier shapes and edges pay more (from a few hundred for a simple two-colour rug to about 3,000 for a big, detailed one). Up to 2 new rugs a day get the bonus.</li></ul>
 <h3>Clothes</h3>
-<p>Choose a garment (shirt, dress, coat, overalls, robe), sleeves, length and, for dresses and robes, how full the skirt is. Then add alterations. Clothes take weeds, plus a little extra for some alterations (iron for studs, branches for a leaf mantle, clay for toadstools, glimmer moss for glowing trim, a starstone for orbiting stars, heartwood for wings).</p>
+<p>Choose a garment (shirt, dress, coat, overalls, robe, skirt and top), sleeves, length and, for dresses, robes and the skirt and top, how full the skirt is. The skirt and top is a top over a separate skirt with a waistband in your painting's second colour; Cropped is a mini skirt, Regular comes to the knee and Long nearly to the ground. Then add alterations. Clothes take weeds, plus a little extra for some alterations (iron for studs, branches for a leaf mantle, clay for toadstools, glimmer moss for glowing trim, a starstone for orbiting stars, heartwood for wings).</p>
 <p>Finished clothes go in your <b>closet</b> at the Sewing Machine. Press <b>Wear</b> to put one on, <b>Take off</b> to go back to your usual outfit. Friends see what you're wearing, painting and all. Picking a different outfit in Menu &gt; Change my look takes sewn clothes off.</p>
 `},
 { id:'cooking', group:'island', title:'Cooking', data:'recipes', html:`
@@ -458,6 +463,8 @@ ${tip('Your saved designs are kept, so making a matching set of chairs is quick:
 
 { id:'style', group:'island', title:'Clothes and your look', html:`
 <p>Change my look lets you restyle your character any time. Pemberton has a Clothes tab (4 pieces a day); some pieces only come as favor gifts. There are outfits, outfit colors and accessories in four slots: hat, glasses, neck and back. Clothes go straight to your wardrobe, never the bag. Wings and the balloon animate.</p>
+<p>Dresses and skirts on the rack include the Flowery sundress, Ballet tutu, Pinafore dress, Blouse and plaid skirt, Heart sweater and skirt, Gingham picnic dress, Ruffle party dress and the Princess gown. Each takes whatever outfit color you pick.</p>
+<p>Bows: hair bows in pink, red, lavender, mint, sky blue and white, a polka dot bow, twin bows and a bow headband all go in the hat slot, so you wear one of them instead of a hat. The ribbon choker and the floppy neck bow go in the neck slot, and the big satin back bow in the back slot, so you can wear a hair bow, a neck bow and a back bow at once. Heart shades go in the glasses slot. The full list with prices is on the <a href="#clothes">Clothes</a> page.</p>
 `},
 
 /* ============================== MAGIC ============================== */
@@ -927,7 +934,7 @@ ${steps(['Talk to them and pick <b>Come and meet people</b>. They follow you for
 /* one line per page for the cards on each tab: what the page covers */
 export const SUMS = {
   welcome: "What the game is and what to do in your first days",
-  controls: "Keys, clicks and touch controls",
+  controls: "Keys, clicks, touch controls and the camera",
   clams: "How money works and where to sell for the best price",
   time: "The clock, days, seasons and weather",
   guest: "Playing as a guest versus with an account",

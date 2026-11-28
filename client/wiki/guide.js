@@ -259,6 +259,26 @@ ${note('If the islander a story favor was written for doesn\'t live on your isla
 <p>A new tool of the same kind, bought or made, takes the old one's enchantments with it. The one exception: Tough, Tougher and Ultratough come off when you move up to an Heirloom tool, because it never wears out. The shop and the Tools tab warn you first.</p>
 `},
 
+{ id:'rowboat', group:'island', title:'Gill\'s rowboat', html:`
+<p>Once Gill lends you his old rowboat (see The Reef and Cay Bay), it waits by the dock. Tap it, or press the action key beside it, and pick <b>Row around the island</b> or <b>Row out to Cay Bay</b>.</p>
+<h3>Rowing around the island</h3>
+<ul>
+<li>Steer with the joystick, WASD or the arrow keys. The boat turns toward where you point and glides. You can also tap or click where to go, if tapping or clicking walks you about in Controls.</li>
+<li>Go anywhere on the open sea, up to <b>100 m from the nearest dry land</b>. Your island and every raised isle count as land, so you can row out round the isles too. Starfall Isle up in the sky doesn't count.</li>
+<li>Past about 88 m a gentle current pushes you back toward land. At 100 m the boat goes no further and tells you so.</li>
+<li>The boat stays out of the pond, the river past a low bridge and any water shut in by land. It can't go under the dock, but it fits under a bridge that stands high enough over the water.</li>
+<li>While you row you can't use tools, the bike, the sled or building. Your pet waits on the shore. Friends visiting see you in the boat.</li>
+</ul>
+<h3>Getting out</h3>
+<ul>
+<li>Row up to any shore. When land is within about 3 m, the action button says <b>Get out</b>. The boat stays where you left it, and you get back in there next time.</li>
+<li>Near the dock spot the button says <b>Tie up</b> instead, and the boat goes back to its place by the dock.</li>
+<li>If the ground under a boat you left has changed, it goes back to the dock.</li>
+</ul>
+<h3>Cay Bay</h3>
+<p><b>Row out to Cay Bay</b> takes you to the reef as before. When you row home from the bay, the boat is back at the dock.</p>
+`},
+
 { id:'enchanting', group:'island', title:'Enchanting tools', data:'enchanting', html:`
 <p>Enchantments make a tool better at something. You learn each one once, like a plan, then put it on a tool whenever you have the ingredients. The game never shows exact strengths: only "slightly", "moderately" or "greatly increased".</p>
 <h3>Where to do it</h3>
@@ -703,7 +723,7 @@ ${steps([
  'Sprig asks for <b>3 coral fragments</b>. Fragments wash up on beaches from day 1 (brain, staghorn, sea fan, table; table is rarer). More on Sandpiper Dunes, and 15 to 20 on a Coral Atoll trip.',
  'Marlo builds a nursery tank beside Sprig\'s shop: <b>20,000 clams, 10 stone, 4 iron</b>. Ready the next day.',
  'At the nursery: <b>2 fragments of one kind + 300 clams = 1 coral starter</b>, ready tomorrow. Sprig starts with 5 a day. Any day you fill every spot she has, she gets better: 8, then 12, 16 and 20 at once. Investing in Sprig adds 1/2/3 more, and a helper adds 1.',
- 'Gill lends you his old rowboat at the dock. "Row out" takes you to <b>Cay Bay</b>.',
+ 'Gill lends you his old rowboat at the dock. Tap it and pick "Row out to Cay Bay" to go to <b>Cay Bay</b>, or "Row around the island" (see Gill\'s rowboat).',
  'Row with the joystick or WASD. Over old rubble, <b>Drop</b> a starter. Anywhere else, <b>Cast</b>. The way home is the buoy with the tall yellow flag and lamp. A <b>Home</b> tag sits over it, or points to it from the edge of the screen when it is out of sight. Tap the tag to row home from anywhere, or row up to the buoy and press <b>Row home</b>.'])}
 <h3>Reef stages</h3>
 <p>Coral grows over 2 days (sprig, small, full). Fish only arrive between visits. Score = full-grown coral + 5 for each coral kind with 5 or more grown.</p>
@@ -942,6 +962,7 @@ export const SUMS = {
   museum: "Donating to Professor Thistle and how the museum grows",
   shops: "Every shop, what it sells and backing shopkeepers",
   tools: "Tool tiers, how long they last, bags and the bike",
+  rowboat: "Rowing round the island up to 100 m from land, getting out anywhere",
   enchanting: "Every enchantment, its cost and what it does",
   garden: "Planting, the garden editor, crops and flowers",
   crafting: "Learning woodworking and every plan",

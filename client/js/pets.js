@@ -262,6 +262,7 @@ export function createPets(C){
     update(dt, t){ const p=S().pet; if (!p){ this.animate(dt,t); return; }
       const inside=C.World.inside||null, myRoom=this.pos.x>500 ? (this.room ? roomId(this.room) : null) : null;
       if (p.mode==='follow'){
+        if (C.rowing && C.rowing()){ this.moving=0; this.pausT+=dt; if (this.pausT>3) this.faceTo(player.pos.x, player.pos.z); this.animate(dt,t); return; }   // v1.83 waits on the shore while you're out in the rowboat
         if (inside!==myRoom || D(this.pos, player.pos)>14){ this.toPlayer(); this.animate(dt,t); return; }
         const pd=D(this.pos, player.pos), bx=player.pos.x-Math.sin(player.face)*FOLLOW_GAP, bz=player.pos.z-Math.cos(player.face)*FOLLOW_GAP;
         if (pd>FOLLOW_GAP+0.5){ const ps=(player.speedFrac||0)*5.6*(C.riding()?1.9:1); this.step(bx, bz, Math.max(2.0, pd>4 ? ps*1.15+1 : ps), dt, true); }

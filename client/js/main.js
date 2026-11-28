@@ -6762,7 +6762,9 @@ function updateSky(){
     if (World.inside==='museum'){ hemi.color.setHex(0xffe4c4); hemi.groundColor.setHex(0x5a3e2c); hemi.intensity=0.85; sun.color.setHex(0xffdcb0); sun.intensity=0.6; sunDir.set(0.15,1,0.35).normalize(); }
     if (World.inside==='tower'){ hemi.color.setHex(0xf0e6ff); hemi.groundColor.setHex(0x4e4060); hemi.intensity=1.25-World.night*0.15; sun.color.setHex(0xffe4c4); sun.intensity=0.85; sunDir.set(0.2,1,0.4).normalize(); }   // v1.47 Wendell's workroom
     if (World.inside==='towertop'){ const n=World.night; hemi.color.setHex(n>0.5?0xd0d4ff:0xfff4e4); hemi.groundColor.setHex(0x4e4060); hemi.intensity=1.45-n*0.35; sun.color.setHex(n>0.5?0xc8d0ff:0xfff0dc); sun.intensity=1.1-n*0.45; sunDir.set(0.3,1,0.5).normalize(); }
-    renderer.toneMappingExposure = 1.15*(S.settings.bright||1); return; }
+    renderer.toneMappingExposure = 1.15*(S.settings.bright||1);
+    { const RL=ROOMS[World.inside]; if (RL && RL.light) RL.light({ scene, hemi, sun, sunDir, stars, starMat, renderer }); }   // a room with its own sky (the team games' night island)
+    return; }
   sky.visible=stars.visible=true; scene.background=null; scene.fog.near=42; scene.fog.far=150;
   const dim = World.weather==='sunny'?0:(World.weather==='cloudy'?0.3:0.6);
   const top=colAt(h,'top',new THREE.Color()), bot=colAt(h,'bot',new THREE.Color());
@@ -10548,7 +10550,7 @@ if (VISIT) setTimeout(()=>toast(`Visiting ${BOOT.host.name}'s island${BOOT.host.
 
 addEventListener('visibilitychange', ()=>{ if(document.hidden) save(); else if(Snd.ctx) Snd.ctx.resume(); });
 /* ---------- Party games (v1.14): Bonk Ball and Crown Keeper, in party.js ---------- */
-const PARTY = createParty({ getCamYaw:()=>camYaw, scene, player, meBody, remotes, groundY, walkable, rawHeight, ents, isNpc, World, BOOT, toast, dialog, Snd, puff, sparkBurst, floatText, nameTag, launchRag, endRag, itemToast, addClams, exitRoom,
+const PARTY = createParty({ getCamYaw:()=>camYaw, ROOMS, enterRoom:(id)=>enterRoom(id), islanders:()=>residents.map(r=>r.spec.name), scene, player, meBody, remotes, groundY, walkable, rawHeight, ents, isNpc, World, BOOT, toast, dialog, Snd, puff, sparkBurst, floatText, nameTag, launchRag, endRag, itemToast, addClams, exitRoom,
   get S(){ return S; },
   addItem:(id)=>addItem(id), dropNear:(id,at)=>dropNear(id,at),
   staticBlocked:(x,z,r)=>!!inRects(x,z,r) || (FENCE_SEGS.length>0 && fenceHit(x,z,r)) || keptOut(x,z),

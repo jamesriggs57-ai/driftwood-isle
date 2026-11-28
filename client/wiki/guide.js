@@ -677,6 +677,20 @@ ${note('Relics can\'t be sold, gifted, mailed or traded. A storage chest holds t
 <tr><td>Crown Keeper (2:30, first to 30)</td><td>Stand alone in the glowing ring for a point a second. Two or more in it: nobody scores. Bonk rivals out. The ring moves every 16 seconds.</td></tr></table>
 <p>Prizes need 2+ players: the winner gets a <b>Bonk Ball Cup</b> or <b>Crown Keeper Cup</b> (never in shops) and 500 clams, everyone else 200.</p>
 `},
+{ id:'teamgames', group:'away', title:'Team games', html:`
+<p>Team games put everyone on one side. Start one from Menu &gt; Party games &gt; Team games. Up to 4 players can join before the host presses Start. Pick the practice version to play alone with two islanders helping.</p>
+<h3>Firefly Lantern Night</h3>
+<p>The team sails to a tiny island for one short night of 3 minutes. Eight lanterns stand around the island, and they fade on their own.</p>
+<ul>
+<li>Swing near a firefly to catch it. Any tool works, or none, and the firefly can be in any direction as long as it is close.</li>
+<li>Your jar holds 3 fireflies. Walk up to a lantern to pour them in. Three fireflies fill a lantern from empty.</li>
+<li>A lantern that runs out goes dark, but pouring fireflies in lights it again.</li>
+<li>Win by having at least 5 of the 8 lanterns lit when dawn comes.</li>
+<li>Bigger teams get more fireflies, but the lanterns fade faster too. A full lantern lasts about 23 seconds alone and about 15 with a partner.</li>
+<li>When your jar has fireflies in it, a small arrow on the ground points to the lantern that needs them most.</li>
+</ul>
+<p>Prizes need 2 or more players. If the team wins, everyone gets 400 clams. If not, everyone gets 150 for playing. Practice rounds give no prizes.</p>
+`},
 
 /* ============================== MONEY ============================== */
 { id:'income', group:'money', title:'Passive income', html:`
@@ -991,6 +1005,7 @@ export const SUMS = {
   penpals: "Writing letters and what pen pals send back",
   portal: "Visiting friends and having them over",
   party: "Games to play with friends, and how to win them",
+  teamgames: "Games where everyone plays on the same team",
   income: "Gill, Hollis, Russet and Quill: costs and daily returns",
   stakes: "A share in each island-story business",
   stories: "How dreams open and how stories move along",

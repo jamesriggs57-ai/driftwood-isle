@@ -601,3 +601,14 @@ Code: main.js only (search `v1.83`): `pickFor`, `storyLog`, `favorLog`, `storyLo
 - Not changed: Sprig's 3 coral fragments, Thistle's millstone trade, Wendell's stream fish, bath salts, town projects and Wendell's isle needs still choose for you.
 - Test hooks: `window.__game.v183` (`pickFor`, `storyLog`, `storyLogHTML`, `favorLog`, `finishStory`, `SY`).
 - Save: nothing new.
+
+## v1.84: rowing Gill's rowboat round the island
+Code: `row-core.js` (new: the rules, no THREE or DOM), hooks in main.js (search `v1.84`: `ROW`, `rowGrid`, `rowMisfit`, `rowMove`, `startRowing`, `stopRowing`, `rowShoreSpot`, `rowMooring`), `pets.js` (pet waits on shore), `index.html` (`#hud.inboat` hides tools).
+- **Choice at the boat.** Tapping the rowboat offers Row around the island, Row out to Cay Bay or Never mind (`rowboatAct`). Cay Bay works as before and brings the boat home to the dock (`rowBoatHome` in `exitBay`).
+- **Where it can go.** Getting in builds a 2 m sea map (`RC.seaGrid`) over the island, every non-sky isle and `ROW_MAX`+8 m past them: an exact distance transform from dry land (ground above 0), and a flood fill of water deeper than `ROW_WET` (-0.3) in from the map edge, so the pond, the river past a low bridge and water shut in by land are left out. Rebuilt when the isles change. Starfall is skipped (`skySkip`). The boat checks real ground under its bow, middle and stern (`rowMisfit`), stays off the dock and bridges lower than `ROW_BRIDGE` (1.7), and slides along shores.
+- **The limit.** `ROW_MAX` 100 m from the nearest dry land. From `ROW_SOFT` (88) a current pushes back (`RC.rowCurrent`). At the limit a plain toast says so once, again only after coming back inside 75 m.
+- **Steering** is Cay Bay's (`RC.rowSteer`, top speed 5.8), from the stick or keys through the camera angle, or a tap/click target when tapping walks you about. A turn that would swing the bow or stern into shore or the dock pushes the boat off up to 0.6 m (2 m once it has been blocked for 0.8 s), or waits; after 2.5 s blocked it turns anyway, so the boat can't get stuck.
+- **Getting out.** `Get out` when walkable land is within `ROW_EXIT` (3 m). Within `ROW_MOOR` (5 m) of the dock spot it says `Tie up` and the boat goes back to its mooring. Otherwise the boat stays there (`S.reef.boatAt`), unless the ground there changes. The mooring is nudged out (up to 4 m) where the water by the dock is too shallow for the whole boat. A far sheet of water past the main 320 m sheet shows only while rowing (`rowOuterWater`; water shader clip boxes raised to 8, cache key `driftwood-water-v4`).
+- **Others.** Bike, sled, sneaking, building and swinging are off while rowing. Friends see you in a boat (`st` 3 in the player state). The pet waits on shore.
+- Test hooks: `window.__game.v184`.
+- Save: `S.reef.boatAt` ([x, z, heading]), `S.settings.rowTip` (one-time tip).

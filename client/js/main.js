@@ -29,6 +29,7 @@ import * as TALK from './talk.js';
 import * as ISL from './expand.js';
 import * as XT from './extend.js';   // v1.58 the far shore: one side of the island reaches further out
 import * as RF from './reef.js';
+import * as RC from './row-core.js';   // v1.84 rowing round the home island
 import * as TH from './townhall.js';   // v1.49 town hall inside
 import { createEnchant } from './enchant.js';   // v1.40 tools and enchanting
 import { craftNeed as toolCraftNeed } from './enchant-core.js';   // heirloom recipes
@@ -931,20 +932,20 @@ const poolWaterMat = waterMat.clone();   // waterfall pools keep the plain look 
      drawn in order of distance to each object's center, and the water's center is the middle of the map, so the
      water usually drew first and hid them (and otherwise covered them 78%). Drawing them in the water itself
      means they always show. */
-const WATER_FISH_MAX = 12, WATER_D_RES = 256, WATER_D_MAX = 2.5;
+const WATER_FISH_MAX = 12, WATER_D_RES = 256, WATER_D_MAX = 2.5, WATER_CLIPS = 8;   // v1.84 up to 8 sheets of water a sheet can skip (was 4): the open sea past the island skips the island's and every isle's
 const waterDepthTex = (()=>{ const N=WATER_D_RES, d=new Uint8Array(N*N);
   skySkip=true; for (let j=0;j<N;j++) for (let i=0;i<N;i++){ const x=(i+0.5)/N*320-160, z=(j+0.5)/N*320-160; d[j*N+i]=clamp(Math.round((-0.02-rawHeight(x,z))/WATER_D_MAX*255),0,255); } skySkip=false;
   const t=new THREE.DataTexture(d,N,N,THREE.RedFormat,THREE.UnsignedByteType); t.magFilter=t.minFilter=THREE.LinearFilter; t.needsUpdate=true; return t; })();
 const WU = { uTime:{ value:0 }, uDepth:{ value:waterDepthTex }, uShallow:{ value:new THREE.Color(0x5edbd0) }, uDeep:{ value:new THREE.Color(0x2b92c4) },
   uFish:{ value:Array.from({ length:WATER_FISH_MAX }, ()=>new THREE.Vector4()) }, uFishCol:{ value:new THREE.Color(0x10283a) }, uFishA:{ value:0.7 },
   uSpark:{ value:1 }, uFoamA:{ value:0.8 }, uTint:{ value:new THREE.Vector3(1,1,1) },
-  uBox:{ value:new THREE.Vector3(-160,-160,320) }, uClip:{ value:Array.from({ length:4 }, ()=>new THREE.Vector4(1,1,-1,-1)) }, uClipN:{ value:0 }, uAur:AUR.uAur, uAurT:AUR.uAurT };   // v1.36: isle water uses its own depth map and box
+  uBox:{ value:new THREE.Vector3(-160,-160,320) }, uClip:{ value:Array.from({ length:WATER_CLIPS }, ()=>new THREE.Vector4(1,1,-1,-1)) }, uClipN:{ value:0 }, uAur:AUR.uAur, uAurT:AUR.uAurT };   // v1.36: isle water uses its own depth map and box
 const WATER_BASE = new THREE.Color(0x4cc3d6);   // the material's daytime color; updateSky tints it and the shader follows by this ratio
 const waterCompile = (over={}) => sh => {
   Object.assign(sh.uniforms, WU, over);
   sh.vertexShader = 'varying vec3 vWPos;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
   sh.fragmentShader = `varying vec3 vWPos;
-uniform float uTime, uFishA, uSpark, uFoamA; uniform sampler2D uDepth; uniform vec3 uBox; uniform vec4 uClip[4]; uniform int uClipN; uniform vec3 uShallow, uDeep, uFishCol, uTint; uniform vec4 uFish[${WATER_FISH_MAX}];
+uniform float uTime, uFishA, uSpark, uFoamA; uniform sampler2D uDepth; uniform vec3 uBox; uniform vec4 uClip[${WATER_CLIPS}]; uniform int uClipN; uniform vec3 uShallow, uDeep, uFishCol, uTint; uniform vec4 uFish[${WATER_FISH_MAX}];
 float wHash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float wNoise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
   return mix(mix(wHash(i), wHash(i+vec2(1,0)), f.x), mix(wHash(i+vec2(0,1)), wHash(i+vec2(1,1)), f.x), f.y); }
@@ -967,7 +968,7 @@ ${AUR_GLSL}
 ` + sh.fragmentShader
     .replace('#include <color_fragment>', `#include <color_fragment>
   { vec2 w = vWPos.xz; float t = uTime;
-    for (int i=0;i<4;i++){ if (i<uClipN && w.x>uClip[i].x && w.y>uClip[i].y && w.x<uClip[i].z && w.y<uClip[i].w) discard; }   // another sheet of water already covers this spot
+    for (int i=0;i<${WATER_CLIPS};i++){ if (i<uClipN && w.x>uClip[i].x && w.y>uClip[i].y && w.x<uClip[i].z && w.y<uClip[i].w) discard; }   // another sheet of water already covers this spot
     wD = texture2D(uDepth, (w - uBox.xy)/uBox.z).r * ${WATER_D_MAX.toFixed(1)};
     float deep = smoothstep(0.05, 1.6, wD);
     // small ripples: the slope of two drifting noise layers bends the normal so the light moves across the water
@@ -1010,7 +1011,7 @@ ${AUR_GLSL}
   #include <opaque_fragment>`);
 };
 waterMat.onBeforeCompile = waterCompile();
-waterMat.customProgramCacheKey = () => 'driftwood-water-v3';
+waterMat.customProgramCacheKey = () => 'driftwood-water-v4';
 const water = new THREE.Mesh(waterGeo, waterMat); water.receiveShadow = true; OUT.add(water);
 // The deep sea plane sits below the lowest sea floor. (At -1.2 it was level with the pond bed, so the two fought
 // for the same pixels and the pond flickered.)
@@ -1021,9 +1022,9 @@ for (const [n,I] of ISLES.entries()){
   const [x0,z0,x1,z1]=I.box, size=x1-x0, N=128, d=new Uint8Array(N*N);
   skySkip=true; for (let j=0;j<N;j++) for (let i=0;i<N;i++){ const x=x0+(i+0.5)/N*size, z=z0+(j+0.5)/N*size; d[j*N+i]=clamp(Math.round((-0.02-rawHeight(x,z))/WATER_D_MAX*255),0,255); } skySkip=false;
   const tex=new THREE.DataTexture(d,N,N,THREE.RedFormat,THREE.UnsignedByteType); tex.magFilter=tex.minFilter=THREE.LinearFilter; tex.needsUpdate=true;
-  const clips=[new THREE.Vector4(-160,-160,160,160), ...ISLES.slice(0,n).map(J=>new THREE.Vector4(...J.box))].slice(0,4), cn=clips.length; while (clips.length<4) clips.push(new THREE.Vector4(1,1,-1,-1));
+  const clips=[new THREE.Vector4(-160,-160,160,160), ...ISLES.slice(0,n).map(J=>new THREE.Vector4(...J.box))].slice(0,4), cn=clips.length; while (clips.length<WATER_CLIPS) clips.push(new THREE.Vector4(1,1,-1,-1));
   const m=new THREE.MeshStandardMaterial({ color:0x4cc3d6, transparent:true, opacity:0.78, roughness:0.32, metalness:0.05 });
-  m.onBeforeCompile=waterCompile({ uDepth:{ value:tex }, uBox:{ value:new THREE.Vector3(x0,z0,size) }, uClip:{ value:clips }, uClipN:{ value:cn } }); m.customProgramCacheKey=()=>'driftwood-water-v3';
+  m.onBeforeCompile=waterCompile({ uDepth:{ value:tex }, uBox:{ value:new THREE.Vector3(x0,z0,size) }, uClip:{ value:clips }, uClipN:{ value:cn } }); m.customProgramCacheKey=()=>'driftwood-water-v4';
   const w=new THREE.Mesh(new THREE.PlaneGeometry(size,size).rotateX(-Math.PI/2), m); w.position.set((x0+x1)/2, 0, (z0+z1)/2); w.receiveShadow=true; OUT.add(w); I.waterMat=m; I.water=w;
   I.lod=buildTerrain({ isle:I, cx:(x0+x1)/2, cz:(z0+z1)/2, size, N:Math.round(size/2.4) }); OUT.add(I.lod);
   if (I.kind==='bluff'){ const [mx,mz,ma]=I.mark, t=BH.buildBluffLod(); t.position.set(mx-(x0+x1)/2, rawHeight(mx,mz), mz-(z0+z1)/2); t.rotation.y=Math.atan2(Math.cos(ma+Math.PI), Math.sin(ma+Math.PI)); I.lod.add(t); I.lodTower=t; }   // v1.60 the lighthouse stands out on the skyline before the isle loads
@@ -2998,9 +2999,138 @@ let rowboatEnt=null;
 function spawnRowboat(){
   if (VISIT || GUEST || TRIP || !SY.reef || !SY.reef.rowboat || rowboatEnt) return;
   const m=RF.buildRowboat(), g=new THREE.Group(); g.add(m); m.position.y=-0.12; m.rotation.y=0;
-  const x=DOCK.x0+6.2, z=DOCK.z-DOCK.w-1.05;
-  rowboatEnt=new Thing('rowboat', x, z, 0.8, g, 'Row out', ()=>enterBay(), { solid:false, reach:2.6, update:(e,dt,t)=>{ m.position.y=-0.12+Math.sin(t*1.3)*0.04; m.rotation.x=Math.sin(t*1.1)*0.03; } });
-  rowboatEnt.pos.y=0; g.position.y=0; }
+  const [x,z]=rowMooring();
+  rowboatEnt=new Thing('rowboat', x, z, 0.8, g, ()=>ROW.on ? null : 'Get in', ()=>rowboatAct(), { solid:false, reach:3.2, update:(e,dt,t)=>{ m.position.y=-0.12+Math.sin(t*1.3)*0.04; m.rotation.x=Math.sin(t*1.1)*0.03; } });
+  rowboatEnt.pos.y=0; g.position.y=0;
+  // v1.84 the boat stays where you last got out of it (unless the ground there has changed since)
+  const at=S.reef && S.reef.boatAt; if (Array.isArray(at) && at.length===3 && at.every(Number.isFinite)){ if (rowFits(at[0], at[1], at[2])) rowBoatTo(at[0], at[1], at[2]); else { S.reef.boatAt=null; save(); } } }
+
+/* =====================================================================
+   v1.84 ROWING ROUND THE ISLAND. Get in Gill's old rowboat and row it anywhere on the open sea round the island
+   and the raised isles, up to RC.ROW_MAX metres from dry land (rules and numbers in row-core.js). Past RC.ROW_SOFT
+   a gentle current nudges you back; at the limit the boat goes no further and a note says so once. Row up to any
+   shore (or the dock) and get out; the boat waits there for next time. Getting out near the dock spot ties it up
+   there. Cay Bay is still a trip of its own: get in and pick "Row out to Cay Bay", and you come home to the dock.
+   ===================================================================== */
+const ROW={ on:false, stuckT:0, B:{ head:0, vx:0, vz:0, row:0 }, grid:null, gridKey:'', aim:null, aimT:0, edgeTold:false, outer:null, spot:null, spotT:0, last:null };
+const rowOn = () => ROW.on;
+const rowAtMooring = (x,z) => { const [mx,mz]=rowMooring(); return Math.hypot(x-mx, z-mz)<RC.ROW_MOOR; };
+// the dock and low bridges are in the way even over water (a bridge high enough to row under isn't)
+function rowKeepOut(x,z){ if (onDock(x,z)) return true; const b=onBridge(x,z); return !!b && bridgeY(b,x,z)<RC.ROW_BRIDGE; }
+function rowGround(x,z){ skySkip=true; try { return rawHeight(x,z); } finally { skySkip=false; } }   // the sea floor, never Starfall Isle up in the sky
+const rowWetAt = (x,z) => rowGround(x,z)<RC.ROW_WET && !rowKeepOut(x,z);
+// the whole boat (bow, middle and stern) on water deep enough, with nothing in the way
+const rowFits = (x,z,head) => { const c=Math.cos(head), sn=-Math.sin(head); return [0,1.15,-1.15].every(f=>rowWetAt(x+c*f, z+sn*f)); };
+// the nearest spot near x,z where the boat fits, pointing along head (or null)
+function rowNearestFit(x,z,head,R=6){ if (rowFits(x,z,head)) return [x,z];
+  for (let d=0.5; d<=R+1e-6; d+=0.5) for (let k=0;k<16;k++){ const a=k/16*TAU, px=x+Math.cos(a)*d, pz=z+Math.sin(a)*d; if (rowFits(px,pz,head)) return [px,pz]; }
+  return null; }
+// where Gill ties the boat up: beside the dock, nudged out a little if the water there is too shallow for the whole boat
+let rowMoorKey='', rowMoorAt=null;
+function rowMooring(){ const key=DOCK.x0+','+DOCK.z+','+DOCK.w; if (key!==rowMoorKey){ rowMoorKey=key; const x=DOCK.x0+6.2, z=DOCK.z-DOCK.w-1.05; rowMoorAt=rowNearestFit(x,z,0,4)||[x,z]; } return rowMoorAt; }
+// the sea map, made the first time you get in (and again if the isles have changed)
+function rowGrid(){
+  const key=ISLES.map(I=>I.kind+(I.sky?'^':'')).join(',');
+  if (ROW.grid && ROW.gridKey===key) return ROW.grid;
+  let r=0; for (let i=0;i<120;i++) r=Math.max(r, islandR(i/120*TAU));
+  const b=[-r*1.15, -r*1.15, r*1.15, r*1.15]; for (const I of ISLES){ if (I.sky) continue; b[0]=Math.min(b[0],I.box[0]); b[1]=Math.min(b[1],I.box[1]); b[2]=Math.max(b[2],I.box[2]); b[3]=Math.max(b[3],I.box[3]); }
+  const p=RC.ROW_MAX+8;
+  skySkip=true; try { ROW.grid=RC.seaGrid({ x0:b[0]-p, z0:b[1]-p, x1:b[2]+p, z1:b[3]+p, height:rawHeight, keepOut:rowKeepOut }); } finally { skySkip=false; }
+  ROW.gridKey=key; rowOuterWater(b, p); return ROW.grid; }
+// open sea past the main sheet of water (which ends 160 m out), drawn only while you're in the boat
+const ROW_DEEP_TEX = (()=>{ const t=new THREE.DataTexture(new Uint8Array([255]),1,1,THREE.RedFormat,THREE.UnsignedByteType); t.needsUpdate=true; return t; })();
+function rowOuterWater(b, p){
+  if (ROW.outer){ OUT.remove(ROW.outer); ROW.outer.geometry.dispose(); ROW.outer.material.dispose(); ROW.outer=null; }
+  const half=Math.ceil(Math.max(...b.map(Math.abs))+p+60), size=half*2;
+  const clips=[new THREE.Vector4(-160,-160,160,160), ...ISLES.map(J=>new THREE.Vector4(...J.box))].slice(0,WATER_CLIPS), cn=clips.length; while (clips.length<WATER_CLIPS) clips.push(new THREE.Vector4(1,1,-1,-1));
+  const m=new THREE.MeshStandardMaterial({ color:waterMat.color.clone(), transparent:true, opacity:0.78, roughness:0.32, metalness:0.05 });
+  m.onBeforeCompile=waterCompile({ uDepth:{ value:ROW_DEEP_TEX }, uBox:{ value:new THREE.Vector3(-half,-half,size) }, uClip:{ value:clips }, uClipN:{ value:cn } }); m.customProgramCacheKey=()=>'driftwood-water-v4';
+  const w=new THREE.Mesh(new THREE.PlaneGeometry(size,size).rotateX(-Math.PI/2), m); w.position.y=-0.02; w.receiveShadow=true; w.visible=ROW.on; OUT.add(w); ROW.outer=w; }
+// how badly the boat fits at x,z pointing along head: 0 is a good fit. Bow, middle and stern need water under them,
+// it has to be open sea, and it can't be past the limit.
+function rowMisfit(x,z,head){ const G=ROW.grid, c=Math.cos(head), s=-Math.sin(head); let n=0;
+  skySkip=true; try { for (const f of [0, 1.15, -1.15]){ const px=x+c*f, pz=z+s*f; if (rawHeight(px,pz)>=RC.ROW_WET || rowKeepOut(px,pz)) n++; } } finally { skySkip=false; }
+  if (!G.seaNear(x,z)) n+=3; const d=G.distAt(x,z); if (d>RC.ROW_MAX) n+=1+(d-RC.ROW_MAX); return n; }
+// put the boat (and the thing you tap to get in) at x,z
+function rowBoatTo(x,z,head){ const e=rowboatEnt; if (!e) return; e.pos.set(x,0,z); e.obj.position.set(x,0,z); e.obj.rotation.set(0,head,0); }
+function rowBoatHome(){ if (!rowboatEnt) return; const [x,z]=rowMooring(); rowBoatTo(x,z,0); if (S.reef && S.reef.boatAt){ S.reef.boatAt=null; save(); } }
+// tapping the boat from the shore
+function rowboatAct(){ if (ROW.on || VISIT || GUEST || noEdit()) return;
+  showChoices('Gill\'s rowboat', [{ label:'Row around the island', fn:()=>startRowing() }, { label:'Row out to Cay Bay', fn:()=>enterBay() }, { label:'Never mind', alt:true, fn:()=>{} }]); }
+function startRowing(){
+  if (ROW.on || !rowboatEnt || VISIT || GUEST || TRIP || noEdit() || World.inside || bayOn()) return;
+  if (riding) setRiding(false); if (sledding) setSled(false); if (sneakOn) setSneak(false); if (player.seat) standUp(true); stopMove(); if (Fishing.state!=='idle') reel();
+  rowGrid();
+  const e=rowboatEnt, B=ROW.B; B.head=e.obj.rotation.y;
+  { const f=rowNearestFit(e.pos.x, e.pos.z, B.head); if (f) rowBoatTo(f[0], f[1], B.head); }   // if the ground has shifted under it, slide it onto open water
+  B.vx=B.vz=0; B.row=0; ROW.aim=null; ROW.edgeTold=false; ROW.spot=null; ROW.spotT=0; ROW.stuckT=0; ROW.on=true;
+  if (ROW.outer) ROW.outer.visible=true;
+  $('#hud').classList.add('inboat'); actLabel=''; actBtn.classList.remove('show'); hideHint();
+  rowPlace(0); playerJelly.v=(playerJelly.v||0)-2; Snd.pop(); track('row');
+  if (!S.settings.rowTip){ S.settings.rowTip=1; save(); setTimeout(()=>toast('Row anywhere near the island.', null, '', isTouchDevice ? 'Steer with the stick, or tap where to go. Row up to any shore and tap Get out.' : `Steer with WASD or the arrow keys, or click where to go. Row up to any shore and press ${keyName(KB().act)} to get out.`), 400); } }
+// sit in the boat where it is: the seat moves with the boat
+function rowPlace(t){ const e=rowboatEnt, B=ROW.B, c=Math.cos(B.head), s=-Math.sin(B.head), x=e.pos.x, z=e.pos.z;
+  player.pos.set(x, 0, z); player.face=B.head+Math.PI/2;
+  const o=player.obj; o.position.set(x-c*0.1, 0.22+Math.sin(t*1.3)*0.04, z-s*0.1); o.rotation.set(0, player.face, 0); }
+// where you'd step out: the nearest open bit of land (or dock) beside the boat
+function rowShoreSpot(){ let x=rowboatEnt.pos.x, z=rowboatEnt.pos.z; if (rowAtMooring(x,z)) [x,z]=rowMooring();   // near the dock spot the boat ties up there, so you step out beside it
+  for (let d=1.0; d<=RC.ROW_EXIT+1e-6; d+=0.25) for (let k=0;k<24;k++){ const a=k/24*TAU, px=x+Math.cos(a)*d, pz=z+Math.sin(a)*d;
+    if (walkable(px,pz) && !blocked(px,pz,0.35) && groundY(px,pz)<2.6) return [px,pz]; }
+  return null; }
+function rowAct(){ if (!ROW.on) return; const sp=rowShoreSpot(); if (sp) stopRowing(sp); }
+function stopRowing(spot){
+  if (!ROW.on) return; const e=rowboatEnt, B=ROW.B, bx=e.pos.x, bz=e.pos.z;
+  ROW.on=false; ROW.aim=null; if (ROW.outer) ROW.outer.visible=false; $('#hud').classList.remove('inboat');
+  if (rowAtMooring(bx,bz)) rowBoatHome();
+  else { S.reef.boatAt=[+bx.toFixed(2), +bz.toFixed(2), +B.head.toFixed(3)]; rowBoatTo(bx,bz,B.head); }
+  const u=player.obj.userData; resetLimbs(u); if (u.body) u.body.position.y=0;
+  player.pos.set(spot[0], groundY(spot[0],spot[1]), spot[1]); player.obj.position.copy(player.pos);
+  player.face=Math.atan2(spot[0]-bx, spot[1]-bz); player.obj.rotation.set(0, player.face, 0); playerJelly.v=(playerJelly.v||0)+1.2;
+  camTarget.lerp(player.pos, 0.5); save(); Snd.pop(); }
+// a tap or click while rowing: row toward that spot
+function rowTap(cx,cy){ if ((!isTouchDevice && CT().clickWalk===false) || (CT().move==='joystick' && !CT().tapWalk)) return;   // only if tapping walks you about
+  const p=pickAt(cx,cy), pt=(p && (p.water||p.ground||p.point)) || groundAtScreen(cx,cy); if (!pt) return;
+  ROW.aim=[pt.x, pt.z]; ROW.aimT=0; marker.position.set(pt.x, Math.max(0.02, groundY(pt.x,pt.z)+0.02), pt.z); marker.visible=true; }
+function rowMove(dt,t){
+  const e=rowboatEnt; if (!e || e.removed || World.inside){ ROW.on=false; $('#hud').classList.remove('inboat'); if (ROW.outer) ROW.outer.visible=false; return; }
+  const B=ROW.B, G=ROW.grid, u=player.obj.userData;
+  let ix=0, iz=0; const busy=dlgState || scrim.classList.contains('show') || placing || cine || magicMode || buildMode;
+  if (!busy){
+    const jm=Math.hypot(joy.x,joy.y), kx=(keys['d']||keys['arrowright']?1:0)-(keys['a']||keys['arrowleft']?1:0), kz=(keys['s']||keys['arrowdown']?1:0)-(keys['w']||keys['arrowup']?1:0);
+    let jx=0, jz=0, k=0; if (joy.active && jm>0.15){ jx=joy.x/jm; jz=joy.y/jm; k=clamp((jm-0.15)/0.7,0.25,1); } else if (kx||kz){ const L=Math.hypot(kx,kz); jx=kx/L; jz=kz/L; k=1; }
+    if (k){ ix=(jx*Math.cos(camYaw)+jz*Math.sin(camYaw))*k; iz=(-jx*Math.sin(camYaw)+jz*Math.cos(camYaw))*k; ROW.aim=null; marker.visible=false; hideHint(); }
+    else if (ROW.aim){ const dx=ROW.aim[0]-e.pos.x, dz=ROW.aim[1]-e.pos.z, L=Math.hypot(dx,dz);
+      if (L<1.8 || ROW.aimT>1.2){ ROW.aim=null; marker.visible=false; } else { const f=Math.min(1, L/5); ix=dx/L*f; iz=dz/L*f; } } }
+  const h0=B.head, im=RC.rowSteer(B, ix, iz, dt);
+  // turning would swing the bow or stern into the shore or under the dock: push off a little to make room, or don't turn yet
+  let x0=e.pos.x, z0=e.pos.z;
+  if (B.head!==h0 && rowMisfit(x0,z0,B.head)>0 && rowMisfit(x0,z0,h0)===0){ let ok=false; const R=ROW.stuckT>0.8 ? 2.0 : 0.61;   // stuck a while: look further for room to turn
+    for (let r=0.15; r<=R && !ok; r+=0.15) for (let k=0;k<8;k++){ const a=k/8*TAU, px=x0+Math.cos(a)*r, pz=z0+Math.sin(a)*r; if (rowMisfit(px,pz,B.head)===0){ x0=px; z0=pz; e.pos.set(px,0,pz); ok=true; break; } }
+    if (!ok && ROW.stuckT<2.5) B.head=h0;   // still no room after a good while: turn anyway, so you can never be stuck
+    ROW.stuckT = ok ? 0 : ROW.stuckT+dt; } else ROW.stuckT=Math.max(0, ROW.stuckT-dt*0.5);
+  const d0=G.distAt(x0,z0);
+  RC.rowCurrent(B, d0, G.outward(x0,z0), dt);
+  // move, sliding along the shore or the limit if the way straight ahead is blocked
+  const nx=x0+B.vx*dt, nz=z0+B.vz*dt, here=rowMisfit(x0,z0,B.head), fits=(x,z)=>{ const m=rowMisfit(x,z,B.head); return m===0 || (here>0 && m<=here); };
+  let x=x0, z=z0, sp=Math.hypot(B.vx,B.vz);
+  if (sp>1e-4){
+    if (fits(nx,nz)){ x=nx; z=nz; } else if (fits(nx,z0)){ x=nx; B.vz*=0.3; } else if (fits(x0,nz)){ z=nz; B.vx*=0.3; }
+    else { if (sp>2.2){ Snd.thunk(); puff(new THREE.Vector3(x0+Math.cos(B.head)*1.3, 0.1, z0-Math.sin(B.head)*1.3), 0xffffff, 4, 0.35, 1.0, 0.6, 0.5); } B.vx*=-0.15; B.vz*=-0.15; } }
+  if (ROW.aim){ if (Math.hypot(x-x0,z-z0)<dt*0.4) ROW.aimT+=dt; else ROW.aimT=0; }
+  e.pos.set(x,0,z); e.obj.position.set(x,0,z); e.obj.rotation.set(Math.sin(t*0.9)*0.025, B.head, Math.sin(t*0.8)*0.03);
+  // at the limit: say so once, and again only after you've come well back in
+  const d=G.distAt(x,z); if (d>RC.ROW_MAX-3 && !ROW.edgeTold){ ROW.edgeTold=true; toast('That\'s far enough for this old boat. Best keep the island close.'); }   // a plain note, so it doesn't eat your next tap
+  else if (d<RC.ROW_MAX-25) ROW.edgeTold=false;
+  // oars, arms and legs: the same stroke as out in Cay Bay
+  const m=e.obj.children[0], ph=B.row, rowing=im>0;
+  for (const o of m.userData.oars){ const s=o.userData.s; o.parent.rotation.y = rowing ? s*Math.sin(ph)*0.55 : o.parent.rotation.y*0.9; o.parent.rotation.x = rowing ? -s*(0.25+0.2*Math.cos(ph)) : -s*0.35; }
+  if (u.arms){ const a=rowing ? -1.0-Math.sin(ph)*0.5 : -0.6; u.arms[0].rotation.x=lerp(u.arms[0].rotation.x, a, Math.min(1,dt*8)); u.arms[1].rotation.x=lerp(u.arms[1].rotation.x, a, Math.min(1,dt*8)); }
+  (u.legs||[]).forEach(l=>l.rotation.x=-1.35); if (u.body) u.body.position.y=0;
+  if (sp>1.2 && Math.random()<dt*4) puff(new THREE.Vector3(x-Math.cos(B.head)*1.5, 0.04, z+Math.sin(B.head)*1.5), 0xffffff, 1, 0.22, 0.5, 0.5, 0.35);
+  rowPlace(t); player.speedFrac=0; player.act=0;
+  // the shore spot for the action button, a few times a second
+  if ((ROW.spotT-=dt)<=0){ ROW.spotT=0.25; ROW.spot=rowShoreSpot(); } }
+function rowActLabel(){ if (!ROW.on || !ROW.spot) return ''; return rowAtMooring(rowboatEnt.pos.x, rowboatEnt.pos.z) ? 'Tie up' : 'Get out'; }
 
 /* =====================================================================
    CAY BAY: its own little scene. Row with the joystick or WASD. Over an empty spot of rubble, drop a starter.
@@ -3080,6 +3210,7 @@ function exitBay(){
   const R=BAYR; if (!R || !R.on) return; if (R.fish.state!=='idle') bayReel(true);
   bayHomeHide(); fade(()=>{ R.on=false; for (const o of [sky, stars, moon, hemi, sun, sun.target]) scene.add(o);
     R.saved.parent.add(player.obj); const u=player.obj.userData; resetLimbs(u); (u.legs||[]).forEach(l=>l.rotation.x=0);
+    rowBoatHome();   // v1.84 wherever you got in, you row home to the dock
     const x=DOCK.x0+5.2, z=DOCK.z-0.4; player.pos.set(x, groundY(x,z), z); player.obj.position.copy(player.pos); player.face=Math.PI; player.obj.rotation.set(0,Math.PI,0);
     $('#hud').classList.remove('inbay'); camTarget.copy(player.pos); updateSky(); updateCamera(1); save(); });
   Snd.swoosh(); }
@@ -6506,7 +6637,7 @@ rollDay(); spawnDaily();
 const PETS = createPets({ Ent, GroundItem, ents, player, S:()=>S, save:()=>save(), toast:(...a)=>toast(...a), dialog:(...a)=>dialog(...a), Snd, floatText:(t,p)=>floatText(t,p),
   walkable, blocked, groundY, rawHeight, SAND_H, OUT, ROOMS, roomAt, World, VISIT, TRIP, today, coastR:a=>islandR0(a), inRects, PLACES, ITEMS, scene,
   countItem:id=>countItem(id), removeItem:(id,n)=>removeItem(id,n), addItem:(id,m)=>addItem(id,m), canAdd:(id,m)=>canAdd(id,m), thumb:id=>thumb(id), noEdit:()=>noEdit(),
-  takeGround:e=>{ const i=S.ground.indexOf(e.rec); if (i>=0) S.ground.splice(i,1); e.remove(); }, started:()=>started, riding:()=>riding });
+  takeGround:e=>{ const i=S.ground.indexOf(e.rec); if (i>=0) S.ground.splice(i,1); e.remove(); }, started:()=>started, riding:()=>riding, rowing:()=>ROW.on });
 // v1.71 the garden editor (gardenedit.js): move plants you planted, or a whole garden, and take plants out
 const GE = createGardenEdit({ S:()=>S, save:()=>save(), toast:(...a)=>toast(...a), Snd, scene, CELL, groundY, rawHeight, walkable, onDock, onBridge, visPathDist, blocked, SAND_H, trees, PLANTS, ITEMS,
   gardenAtXZ, gardenAtCell, gardenPlants, cellOf, indexGardens, rebuildGardens, addToGarden, addItem:(id,m)=>addItem(id,m), dropNear:(...a)=>dropNear(...a), harvestRec, isRipe, plantEntOf, player,
@@ -6635,7 +6766,7 @@ function updateSky(){
   starMat.opacity = World.night*(1-dim); moon.visible = World.night>0.3 && dim<0.4; moon.material.opacity=World.night;
   moon.position.copy(camera.position).add(new THREE.Vector3(-160,140,-320));
   waterMat.color.copy(WATER_BASE).lerp(_c1.setHex(0x3a64a8), World.night*0.5).lerp(_c2.setHex(0x7a9aa6), dim*0.5);
-  { const c=waterMat.color, b=WATER_BASE; WU.uTint.value.set(c.r/b.r, c.g/b.g, c.b/b.b); for (const I of ISLES) if (I.waterMat) I.waterMat.color.copy(c); }
+  { const c=waterMat.color, b=WATER_BASE; WU.uTint.value.set(c.r/b.r, c.g/b.g, c.b/b.b); for (const I of ISLES) if (I.waterMat) I.waterMat.color.copy(c); if (ROW.outer) ROW.outer.material.color.copy(c); }
   deepSea.material.color.setHex(0x2a8aa8).lerp(_c1.setHex(0x24427a), World.night*0.6); WU.uSpark.value=(1-World.night)*(1-dim*0.8); WU.uFoamA.value=0.8-World.night*0.3;
   renderer.toneMappingExposure = (1.15 - World.night*0.05) * (S.settings.bright||1);
   if (BLUFF) BLUFF.indoorLight(hemi, sun, World.night);   // v1.60 inside the Lantern Bluff lighthouse
@@ -8595,7 +8726,7 @@ function houseFrame(d){ const plan=d.plan; let x0=1e9,z0=1e9,x1=-1e9,z1=-1e9; fo
 const ownedFloors = () => { let m=1; for (const [v] of BUILD.stories) if (styleOwned('stories', v)) m=Math.max(m, v); return m; };
 function maxFloors(){ const B=buildMode, d=B.draft; let m=ownedFloors(); if (d.ext.stories>m) m=d.ext.stories; return Math.min(NFLOORS, Math.max(m, topFloor(d.plan)+1)); }
 
-function openBuild(opts){ if (VISIT){ toast('You can only build on your own island for now.'); Snd.fail(); return; }
+function openBuild(opts){ if (ROW.on) return; if (VISIT){ toast('You can only build on your own island for now.'); Snd.fail(); return; }
   if (GUEST){ toast('Guests can\'t build. Make an account to get a house.'); Snd.fail(); return; }
   if (!S.home.built){ toast('Your first house comes from a home loan.', null, '', 'Talk to Clementine at the town hall.'); Snd.fail(); return; }
   if (buildMode || dlgState) return; if (placing) endPlacing(); stopMove(); endCatchMeter(); if (Fishing.state!=='idle') reel();
@@ -9686,7 +9817,7 @@ addEventListener('keydown', e=>{ if(e.target.tagName==='INPUT'||e.target.tagName
   if (scrim.classList.contains('show')){ if (k===kb.bag && !menuOpen) closePanel(); return; }
   if (k===kb.north && !PERCH && !buildMode){ snapNorth(); return; }   // v1.81
   if (PERCH) return;   // v1.39 fixes: no bike, sled, tools or bag on the lighthouse stair or gallery
-  if (k===kb.sneak && !isTouchDevice){ setSneak(!sneakOn); return; }   // v1.77
+  if (k===kb.sneak && !isTouchDevice){ if (!ROW.on) setSneak(!sneakOn); return; }   // v1.77
   if (k===kb.tool) cycleTool(); else if (k===kb.bike) toggleBike(); else if (k===kb.sled) toggleSled(); else if (k===kb.bag && !buildMode && !placing) openBag(); });
 let keyCapture=null;   // set while Menu > Controls waits for you to press a new key
 /* v1.34: while a pop-up is up (a panel, the Friends panel, the tool or More menu, or a big announcement card),
@@ -9757,6 +9888,7 @@ function findPath(sx,sz,gx,gz,goalR,ent){
 }
 function handleTap(cx,cy){
   if (cine || bayOn()) return;
+  if (ROW.on){ rowTap(cx,cy); return; }   // v1.84 tap where to row
   if (PERCH){ PERCH.tap(pickAt(cx,cy)); return; }
   if (magicMode){ magicTap(cx,cy); return; }
   if (buildMode) return;
@@ -9784,7 +9916,7 @@ function farClickHint(){}
 function interact(e, mode='tap'){ if(!ents.includes(e)) return; if (e.rag) return; player.face=Math.atan2(e.pos.x-player.pos.x, e.pos.z-player.pos.z); if(!(e instanceof Bug)) player.act=0.35; hideHint(); e.act(mode); }
 function nearestEnt(){ let best=null, bd=1e9; for(const e of ents){ if(e.removed||!e.label()||Math.abs(e.pos.y-player.pos.y)>4) continue; const d=Math.hypot(e.pos.x-player.pos.x,e.pos.z-player.pos.z); if(d<e.reach+0.3 && d<bd && entVisible(e)){ bd=d; best=e; } } return best; }
 function facingWater(){ if(World.inside) return null; for(const d of [2.5,3.5,4.5]){ const x=player.pos.x+Math.sin(player.face)*d, z=player.pos.z+Math.cos(player.face)*d; if(isFishWater(x,z)) return new THREE.Vector3(x,0,z); } return null; }
-function doAction(){ if(performance.now()<popupCool || cardsUp().length) { dismissCards(); return; } if(cine||dlgState||scrim.classList.contains('show')||placing||layoutMode||buildMode||magicMode) return; if (bayOn()){ bayAct(); return; } if (PERCH){ PERCH.act(); return; } if (player.seat){ standUp(); return; } if(riding) setRiding(false); if (sledding){ setSled(false); return; } if(CatchMeter.bug){ resolveSwing(); return; } if(Fishing.state!=='idle'){ reel(); return; } if (knockedDown()) return; const e=nearestEnt(); if(e){ stopMove(); interact(e,'manual'); return; } const w=facingWater(); if(w){ castAt(w); hideHint(); } }
+function doAction(){ if(performance.now()<popupCool || cardsUp().length) { dismissCards(); return; } if(cine||dlgState||scrim.classList.contains('show')||placing||layoutMode||buildMode||magicMode) return; if (bayOn()){ bayAct(); return; } if (ROW.on){ rowAct(); return; } if (PERCH){ PERCH.act(); return; } if (player.seat){ standUp(); return; } if(riding) setRiding(false); if (sledding){ setSled(false); return; } if(CatchMeter.bug){ resolveSwing(); return; } if(Fishing.state!=='idle'){ reel(); return; } if (knockedDown()) return; const e=nearestEnt(); if(e){ stopMove(); interact(e,'manual'); return; } const w=facingWater(); if(w){ castAt(w); hideHint(); } }
 $('#act').addEventListener('click', e=>{ e.stopPropagation(); if(layoutMode) return; doAction(); });
 let hintHidden=false; function hideHint(){ if(hintHidden) return; hintHidden=true; $('#hint').style.opacity=0; }
 
@@ -9920,6 +10052,7 @@ function updateHold(dt){ if(CT().move!=='tap') return; holdAcc+=dt; if(holdAcc<0
 
 /* ---------- Movement and camera ---------- */
 function movePlayer(dt,t){
+  if (ROW.on){ rowMove(dt,t); return; }   // v1.84 in Gill's rowboat
   if (PERCH && PERCH.move(dt,t)) return;
   if (player.seat && seatHold(dt)) return;   // v1.77 sitting or lying down
   const u=player.obj.userData; let mv=null; if(riding && (World.inside||buildMode)) setRiding(false); if (sledding && (World.inside||buildMode||!snowyEnough())) setSled(false); const speed=(riding?10.2:5.4)*(wellFed()?1.15:1); let spd=1;
@@ -10004,6 +10137,7 @@ let actLabel='';
 function updateActButton(){
   $('#hud').classList.toggle('uihide', !!(dlgState || placing || buildMode || (scrim.classList.contains('show') && !menuOpen)));
   if (magicMode) return;
+  if (ROW.on){ const lab=(dlgState||scrim.classList.contains('show')) ? '' : rowActLabel(); if (lab!==actLabel){ actLabel=lab; if (lab){ actBtn.textContent=lab; actBtn.classList.add('show'); } else actBtn.classList.remove('show'); } return; }   // v1.84 in the rowboat
   const nearHome = homeFloorOf(World.inside)>=0 || (!World.inside && Math.hypot(player.pos.x-LOT.x, player.pos.z-LOT.z)<12);
   if (nearHome!==updateActButton.nh){ updateActButton.nh=nearHome; $('#bBuild').style.display=nearHome?'':'none'; }
   { const now=performance.now(); if (!(now<updateActButton.gt)){ updateActButton.gt=now+500;   // v1.71 the Garden button: near anything you planted, outdoors on your own island
@@ -10100,7 +10234,7 @@ function setRiding(on){
   else { if(bikeObj) player.obj.remove(bikeObj); if(u.body) u.body.position.y=0; }
   const b=$('#bBike'); if(b) b.classList.toggle('on', riding);
 }
-function toggleBike(){ if(!S.bike || bayOn()) return; if (sledding) setSled(false); if(World.inside){ toast('Park your bike outside first.'); return; } if(dlgState||placing||buildMode) return; setRiding(!riding); }
+function toggleBike(){ if(!S.bike || bayOn() || ROW.on) return; if (sledding) setSled(false); if(World.inside){ toast('Park your bike outside first.'); return; } if(dlgState||placing||buildMode) return; setRiding(!riding); }
 function bikeSpin(d){ if(bikeObj) for(const w of bikeObj.userData.wheels) w.rotation.x+=d/0.3; }
 function setBikeBtn(){
   if (!S.bike || $('#bBike')) return;
@@ -10116,7 +10250,7 @@ setTimeout(()=>{ setBikeBtn(); setSledBtn(); }, 0);
 let sledding=false, sledObj=null; const sledV=new THREE.Vector2();
 const snowyEnough = () => World.season==='winter' || weatherOverride==='snow';
 function toggleSled(){
-  if (bayOn()) return;
+  if (bayOn() || ROW.on) return;
   if (!countItem('sled')){ toast('You need a sled.'); Snd.fail(); return; }
   if (sledding){ setSled(false); return; }
   if (World.inside){ toast('Sleds are for snowy hills, not living rooms.'); return; } if (dlgState||placing||buildMode||magicMode) return;
@@ -10168,6 +10302,7 @@ function remoteUpsert(id, name, st){
   return r;
 }
 function remotePos(id, st){ const r=remotes.get(id); if(!r) return; if (st.lk && st.lk!==r.lk){ r.lk=st.lk; r.obj=swapLook(r.obj, buildPlayer({ look:st.lk })); r.jel={}; } r.tgt.set(st.x, st.y||0, st.z); r.f=st.f||0; r.w=st.w; r.in=st.in||null; r.rg=Array.isArray(st.rg)&&st.rg.length===4?st.rg:null; r.rs=st.rs?1:0; r.st=st.st|0; r.pt=Array.isArray(st.pt)?st.pt:null;
+  const wantBoat=r.st===3; if (wantBoat!==!!r.boat){ if (wantBoat){ r.boat=RF.buildRowboat(); r.boat.position.set(0,-0.34,0.1); r.boat.rotation.y=-Math.PI/2; r.obj.add(r.boat); } else { r.obj.remove(r.boat); r.boat=null; } }   // v1.84 a friend out in their rowboat
   const wantBike=!!st.b; if(wantBike!==!!r.bike){ const u=r.obj.userData; if(wantBike){ r.bike=buildBike(0x5a9ad8); r.obj.add(r.bike); if(u.body) u.body.position.y=0.42; } else { r.obj.remove(r.bike); r.bike=null; if(u.body) u.body.position.y=0; } } if(!r.seen){ r.pos.copy(r.tgt); r.seen=true; } }
 function remoteLeave(id){ PARTY.onLeave(id); const r=remotes.get(id); if(!r) return; PETS.remoteGone(r); scene.remove(r.obj); remotes.delete(id); if (r.rl && r.rl.stars) scene.remove(r.rl.stars); }
 function remoteEmote(id, e){ const txt=EMOTE_TEXT[e]; if(!txt) return; const pos = id==='me' ? player.pos : remotes.get(id)?.pos; if(!pos) return; const v=pos.clone(); v.y+=0.6; floatText(txt, v); if(id!=='me') Snd.pop(); }
@@ -10254,7 +10389,7 @@ function swingTarget(){
   return best; }
 const TOOL_VERBS = { axe:['Chop','Hit'], shovel:['Dig','Dig up','Hit'], net:['Catch','Swing!'], can:['Water'] };
 function swing(){
-  if (PERCH) return;   // v1.39 fixes: no tools on the lighthouse stair or gallery
+  if (PERCH || ROW.on) return;   // v1.39 fixes: no tools on the lighthouse stair or gallery (v1.84 or in the rowboat)
   if (cine||dlgState||scrim.classList.contains('show')||placing||layoutMode||buildMode||magicMode||meBody.rag||bonkCool>0) return;
   if (player.seat){ standUp(); return; }   // v1.77
   if (bayOn()){ const F=BAYR.fish; if (F.state!=='idle') bayReel(); else bayCast(); return; }
@@ -10388,9 +10523,10 @@ function remoteRag(r, dt, t){
 // v1.64: a look with sewn clothes can be long, so send it when it changes and every few seconds, not every tick
 let lkSent='', lkAt=0;
 const lkSend = () => { const lk=S.look||''; if (lk.indexOf('~')<0) return lk; const now=performance.now(); if (lk!==lkSent || now-lkAt>3000){ lkSent=lk; lkAt=now; return lk; } return ''; };
-const playerState = () => { const R=meBody.rag, P = R||player.seat ? player.obj.position : player.pos;
+const playerState = () => { const R=meBody.rag, P = R||player.seat||ROW.on ? player.obj.position : player.pos;
   const st={ lk:lkSend(), b:riding?1:0, x:+P.x.toFixed(2), z:+P.z.toFixed(2), y:+P.y.toFixed(2), f:+player.face.toFixed(2), w:player.speedFrac>0.05?1:0, in:World.inside||null };
   if (player.seat) st.st=player.seat.lie?2:1;   // v1.77 friends see you sitting or lying down
+  if (ROW.on) st.st=3;   // v1.84 or rowing
   if (R){ const q=player.obj.quaternion; st.rg=[+q.x.toFixed(3),+q.y.toFixed(3),+q.z.toFixed(3),+q.w.toFixed(3)]; st.rs=R.resting?1:0; }
   const pt=PETS.netState(); if (pt) st.pt=pt;   // v1.67 your pet, for friends to see
   return st; };
@@ -10496,5 +10632,6 @@ window.__game.v172 = { nurseCap, nurseBase, nurseToday, openNursery, NURSE_STEPS
   // the open dialog, fast-forwarded to its choices (or closed): { name, lines, choices }
   dlgRun(){ const d=dlgState; if (!d) return null; const lines=[d.full, ...d.lines.slice(d.i)]; for (let k=0;k<40 && dlgState===d;k++){ d.chars=d.full.length; if (dlgChoices.children.length) break; advanceDialog(); }
     return { name:d.name, lines, choices:[...dlgChoices.children].map(b=>b.textContent) }; } };   // v1.75 tests
+window.__game.v184 = { ROW, RC, rowGrid, rowGround, rowMisfit, rowShoreSpot, rowAct, rowTap, rowMove, startRowing, stopRowing, rowboatAct, rowBoatHome, rowMooring, rowActLabel, rowWetAt, playerState:()=>playerState(), remotePos:(id,st)=>remotePos(id,st), remotes, get rowboatEnt(){ return rowboatEnt; }, movePlayer:(dt,t)=>movePlayer(dt,t), doAction:()=>doAction(), updateActButton:()=>updateActButton(), get actLabel(){ return actLabel; }, keys, joy, get camYaw(){ return camYaw; }, set camYaw(v){ camYaw=v; }, PETS, get pet(){ return S.pet; } };   // v1.84 rowing round the island: tests
 window.__game.tether = { TQ, matCount, matTake, sortList, cookMax:r=>cookMax(r), craftMax:r=>craftMax(r) };   // v1.76 chests feeding crafting, sorting: tests
 window.__game.v181 = { moveYaw, followCam, snapNorth, camIn, camOut, get outYaw(){ return outYaw; }, get moveFrame(){ return moveFrame; }, FOLLOW_SKIP, FOLLOW_PAUSE, OUT_KEEP };   // v1.81 test hooks

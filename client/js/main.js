@@ -2069,7 +2069,8 @@ function dropNear(id, at, rad=1.4, exact=false, meta, grp=DROP_GRP){
   for(let k=0;k<40;k++){ const a = k<20 ? a0+Math.random()*Math.PI : Math.random()*TAU, d=exact?0:(rad*0.7+Math.random()*rad*0.6)*(k<30?1:1.6); const tx=at.x+Math.cos(a)*d, tz=at.z+Math.sin(a)*d;
     if(walkable(tx,tz) && !blocked(tx,tz,0.3)){ if (!hiddenSpot(tx,tz)){ x=tx; z=tz; fallback=null; break; } if (!fallback) fallback=[tx,tz]; } }
   if (fallback){ x=fallback[0]; z=fallback[1]; }
-  const rec={ id, x, z, fresh:true }; if(meta) rec.m=meta; if(grp) rec.g=grp; S.ground.push(rec); const gi=new GroundItem(rec); Snd.pop(); save();
+  const rec={ id, x, z, fresh:true }; if(meta) rec.m=meta; if(grp) rec.g=grp; if (!CAN_EDIT) rec.beach=true;   // v1.95 a visitor's drops (fruit they shook, a branch) are their own copy, like beach finds: theirs to pick up, never sent to the host
+  S.ground.push(rec); const gi=new GroundItem(rec); Snd.pop(); save();
   if (grp && DROP_CLAIMED.get(grp)>performance.now() && !gi.take(true)){ DROP_CLAIMED.delete(grp); toast('Your bag is full, so the rest is still on the ground.'); }
 }
 /* Part 3: building the island, rooms, daily reset, sky, dialogue, UI, input, main loop */
@@ -6505,7 +6506,7 @@ function isleDaily(I){
   for (let i=0;i<nS;i++){ for (let k=0;k<40;k++){ const a=r()*TAU, d=ISL.isleRadius(I,a)*(0.55+r()*0.47), x=I.cx+Math.cos(a)*d, z=I.cz+Math.sin(a)*d; if (!isBeach(x,z) || onBridge(x,z) || !walkable(x,z)) continue;
       const rec={ id:tierPick(r,shellPool,i=>i.rarity).id, x, z, beach:true }; S.ground.push(rec); new GroundItem(rec); break; } }
   // coral fragments wash up on the dunes too (v1.38: from day one, like the main beach)
-  if (I.kind==='dunes' && !VISIT) for (let i=0;i<5;i++){ for (let k=0;k<40;k++){ const a=r()*TAU, d=ISL.isleRadius(I,a)*(0.55+r()*0.47), x=I.cx+Math.cos(a)*d, z=I.cz+Math.sin(a)*d; if (!isBeach(x,z) || onBridge(x,z) || !walkable(x,z)) continue;
+  if (I.kind==='dunes') for (let i=0;i<5;i++){ for (let k=0;k<40;k++){ const a=r()*TAU, d=ISL.isleRadius(I,a)*(0.55+r()*0.47), x=I.cx+Math.cos(a)*d, z=I.cz+Math.sin(a)*d; if (!isBeach(x,z) || onBridge(x,z) || !walkable(x,z)) continue;
       const rec={ id:'frag_'+coralKind(r), x, z, beach:true }; S.ground.push(rec); new GroundItem(rec); break; } }
   save(); }
 function isleShown(I, on){ I.shown=on; if (I.full) I.full.visible=on; if (I.lod) I.lod.visible=!on || !I.ready;
@@ -6649,10 +6650,12 @@ function rollDay(){
     // a yarn colour pack in a bottle, now and then, once you have a sewing machine (its own stream, so nothing else shifts)
     if (!VISIT && !TRIP && S.craft){ const yr=mulberry32(hashStr(key+':yarn:'+S.seed)), left=SX.packsToFind(), owns=countItem('sewmachine')>0 || S.placed.some(p=>p.id==='sewmachine');
       if (left.length && owns && !S.ground.some(g=>String(g.id).startsWith('yarnpack_')) && yr()<YARN_BOTTLE_ODDS){ const p=beachSpot(yr); if (p) S.ground.push({ id:'yarnpack_'+left[Math.floor(yr()*left.length)], x:p[0], z:p[1], beach:true, bottle:true }); } } }   // v1.40 now and then Fennick has an enchanting scroll (rolled last, so nothing above shifts)
-  // v1.38 coral fragments wash up from day one, for everyone: a cheap, ordinary beach find (1 to 3 a day). What they're for only comes out
+  // v1.38 coral fragments wash up from day one, for everyone: a cheap, ordinary beach find. What they're for only comes out
   // later, when Gill tells you about the reef. A Coral Atoll trip is littered with them; other trips get the odd one.
-  if (!VISIT){ const cr=mulberry32(hashStr(key+':coral:'+S.seed)), n = TRIP ? (TRIP_THEME==='coral' ? 15+Math.floor(cr()*6) : Math.floor(cr()*2)) : 1+Math.floor(cr()*3);
-    for (let i=0;i<n;i++){ const p=beachSpot(cr); if (p) S.ground.push({ id:'frag_'+coralKind(cr), x:p[0], z:p[1], beach:true }); } }
+  // v1.95 the home island gets 10 to 13 a day (was 1 to 3), retried so a missed beach spot doesn't drop one. Visitors get their own copy too
+  // (beach finds are never sent back to the host, see online.js worldForPush)
+  { const cr=mulberry32(hashStr(key+':coral:'+S.seed)), n = TRIP ? (TRIP_THEME==='coral' ? 15+Math.floor(cr()*6) : Math.floor(cr()*2)) : 10+Math.floor(cr()*4);
+    for (let i=0, put=0; put<n && i<n*4; i++){ const p=beachSpot(cr); if (p){ S.ground.push({ id:'frag_'+coralKind(cr), x:p[0], z:p[1], beach:true }); put++; } } }
   townNewDay(key); save(); return true;
 }
 function spawnDaily(){

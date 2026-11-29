@@ -9374,7 +9374,7 @@ function openMenu(){
       ${KEY_ROWS.map(([k,n])=>`<div class="row" style="padding:4px 0"><div class="grow">${n}</div><button class="btn alt" data-kb="${k}" style="min-width:70px">${keyName(KB()[k])}</button></div>`).join('')}
       <button class="btn alt" id="kbReset" style="margin-top:6px">Reset keys</button>
       <label class="f">Click the ground to walk there <select id="cClick"><option value="1">On</option><option value="0">Off</option></select></label>`}
-      <label class="f">Camera follows you <select id="cFollow"><option value="0">Off</option><option value="1">On</option></select></label><div class="muted" style="font-size:13px">Outdoors, the camera slowly swings round behind you as you walk. Turning it yourself always wins.</div>
+      <label class="f">Camera follows you <select id="cFollow"><option value="0">Off</option><option value="1">On</option></select></label><div class="muted" style="font-size:13px">Outdoors, the camera stays locked right behind you, however fast you turn. Drag to look round; let go and it snaps back.</div>
       <div id="cTouch" style="${isTouchDevice?'':'display:none'}">
       <label class="f">Walking <select id="cMove"><option value="joystick">On-screen joystick</option><option value="tap">Tap and hold to walk</option></select></label>
       <div id="cJoy">
@@ -10046,17 +10046,15 @@ function camIn(){ if (!World.inside && !PERCH) outYaw=camYaw; camYaw=0; northGoa
 // coming out: your angle again, unless that would put the building between you and the camera. face = the way you face
 // coming out of the door; the camera stays within about 70 degrees of looking at your front, so the walls don't hide you.
 const OUT_KEEP=1.2;
-/* v1.81 follow camera (Menu > Controls, off unless you turn it on). Outdoors, while you walk, the camera eases round behind
-   the way you face. Walking toward the camera doesn't spin it round (more than FOLLOW_SKIP off). Turning it yourself wins, and it
-   waits FOLLOW_PAUSE ms after you let go. The stick and keys keep the frame they started with until you let go, so the camera
-   swinging round never bends your path into a slow circle. */
-const FOLLOW_EASE=1.5, FOLLOW_MAX=1.4, FOLLOW_SKIP=2.36, FOLLOW_PAUSE=1200;
-let moveFrame=null, handT=-1e9;
+/* v1.98 follow camera (Menu > Controls, off unless you turn it on). Strict: outdoors the camera sits directly behind your
+   head every frame, however fast you turn, with no easing. Turning it yourself (drag, two fingers, turn keys) lets you look
+   round while you hold it; let go and it snaps straight back behind you. The stick and keys keep the frame they started with
+   until you let go, so pushing sideways turns you (and the camera) once instead of spinning you in a circle. */
+let moveFrame=null;
 const following = () => !!CT().followCam && !World.inside;
 function moveYaw(pushing){ if (!pushing || !following()){ moveFrame=null; return camYaw; } if (moveFrame===null || camYawHeld) moveFrame=camYaw; return moveFrame; }
-function followCam(dt){ if (camYawHeld) handT=performance.now(); if (!following() || camYawHeld || northGoal!==null || performance.now()-handT<FOLLOW_PAUSE || player.seat) return;
-  const sp=player.speedFrac||0; if (sp<0.2) return; const d=wrapA(player.face+Math.PI-camYaw); if (Math.abs(d)>FOLLOW_SKIP || Math.abs(d)<0.002) return;
-  camYaw+=Math.sign(d)*Math.min(Math.abs(d)*FOLLOW_EASE, FOLLOW_MAX)*dt*sp; }
+function followCam(dt){ if (!following() || camYawHeld || player.seat || ROW.on || knockedDown()) return;
+  northGoal=null; camYaw += wrapA(player.obj.rotation.y+Math.PI-camYaw); }
 function camOut(face=0){ camYaw=face+clamp(wrapA(outYaw-face), -OUT_KEEP, OUT_KEEP); northGoal=null; }
 canvas.addEventListener('contextmenu', e=>e.preventDefault());
 canvas.addEventListener('pointerdown', e=>{ if(e.button===2 && !buildMode){ rotPtr={ id:e.pointerId, x:e.clientX }; e.stopImmediatePropagation(); } }, true);
@@ -10717,4 +10715,4 @@ window.__game.catchGames = CATCH;
 window.__game.v187 = { get skipper(){ return skipper; }, SKIP_AT, pickAt:(x,y)=>pickAt(x,y), nearestEnt:()=>nearestEnt(), updateCamera:dt=>updateCamera(dt), camera, get bayHomeEl(){ return bayHomeEl; }, exitBay:()=>exitBay(), camTarget };   // v1.87 dock and bay Home tests
 window.__game.v185 = { reefInfo:()=>reefInfo(), reefStage:()=>reefStage(), bayZones:()=>bayZones(), bayPool:()=>bayPool(), enterBay:()=>enterBay(), exitBay:()=>exitBay(), storyLog:()=>storyLog(), get bay(){ return BAYR; }, get reef(){ return S.reef; }, get SY(){ return SY; }, sday:()=>sday(), CORAL_SETTLE, CORAL_GROWN, FIRST_FINS };   // v1.85 coral draws fish after a day: tests
 window.__game.tether = { TQ, matCount, matTake, sortList, cookMax:r=>cookMax(r), craftMax:r=>craftMax(r) };   // v1.76 chests feeding crafting, sorting: tests
-window.__game.v181 = { moveYaw, followCam, snapNorth, camIn, camOut, get outYaw(){ return outYaw; }, get moveFrame(){ return moveFrame; }, FOLLOW_SKIP, FOLLOW_PAUSE, OUT_KEEP };   // v1.81 test hooks
+window.__game.v181 = { moveYaw, followCam, snapNorth, camIn, camOut, get outYaw(){ return outYaw; }, get moveFrame(){ return moveFrame; }, OUT_KEEP };   // v1.81 test hooks

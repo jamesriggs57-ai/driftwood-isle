@@ -602,6 +602,9 @@ furn('stumpbench','Split Stump Bench',2400,0.9,{shop:'craft'});
 // v1.14 party game prizes (never sold in shops)
 furn('bonkcup','Bonk Ball Cup',4000,0.4,{shop:'party',rarity:FR.r});
 furn('crowncup','Crown Keeper Cup',4000,0.4,{shop:'party',rarity:FR.r});
+furn('rowcup','Rowboat Race Cup',4000,0.4,{shop:'party',rarity:FR.r});
+furn('bikecup','Bike Race Cup',4000,0.4,{shop:'party',rarity:FR.r});
+furn('leakycup','Leaky Rowboat Cup',4000,0.4,{shop:'party',rarity:FR.r});
 furn('fishcup','Fishing Tournament Cup',4000,0.4,{shop:'party',rarity:FR.r});
 furn('bugcup','Bug Tournament Cup',4000,0.4,{shop:'party',rarity:FR.r});
 furn('hoopcup','Bonk-sket-ball Cup',4000,0.4,{shop:'party',rarity:FR.r});   // v1.90

@@ -54,6 +54,7 @@ import * as GC from './ground.js';
 import * as CH from './chars.js';
 import { openCreator } from './creator.js';
 import { createParty } from './party.js';
+import { createRaces } from './party-race.js';   // races on a little race island (rowboat, bike, Leaky Rowboat)
 import { createCatch } from './party-catch.js';   // catch contests: fishing and bug tournaments, co-op catch goals
 import { buildPlot, buildStand, buildStore, buildTownHall, buildMuseumTier, buildCrop, buildStairs } from './models3.js';
 import { buildCottage, cottageStyle as COTTAGE_STYLE, mergeStatic } from './cottage.js';
@@ -9382,7 +9383,7 @@ function openMenu(){
     </div>
     <details style="margin-top:18px;color:#9a8a7a;font-size:13px"><summary style="cursor:pointer;list-style:none;opacity:.75">More island options...</summary>
       <div style="margin-top:10px;padding:10px;border:1px dashed #e0c8b0;border-radius:10px">Starting over replaces your whole island. <a href="#" id="mReset" style="color:#c0503a">Start a new island</a></div></details>${saveOK?'':'<div class="muted" style="margin-top:8px">Saving isn\'t available in this browser.</div>'}`;
-    $('#mParty').onclick=()=>{ closePanel(); setTimeout(()=>PARTY.open(), 50); };
+    $('#mParty').onclick=()=>{ closePanel(); const rs=RACE.state; setTimeout(()=>(rs && (rs.isHost || rs.joined)) ? RACE.open() : PARTY.open(), 50); };
     $('#mLook').onclick=async()=>{ closePanel(); const L=await openCreator({ look:CH.parseLook(S.look), title:'Change your look', cancel:true, owned:wardrobeOwned() }); if (L){ const was=CH.parseLook(S.look); if (L.ct && (L.top!==was.top || L.tc!==was.tc)) delete L.ct; else if (!L.ct && was.ct && L.top===was.top && L.tc===was.tc) L.ct=was.ct;   /* v1.64 sewn clothes stay on unless you pick another outfit */ const code=CH.lookCode(L); if (code!==S.look) track('look'); setPlayerLook(code); checkAch(); } };
     $('#mAch').onclick=()=>{ closePanel(); setTimeout(()=>openAchievements(), 60); };
     { const mp=$('#mPals'); if (mp) mp.onclick=()=>{ closePanel(); setTimeout(()=>openContacts(), 60); }; }
@@ -9846,6 +9847,8 @@ addEventListener('keydown', e=>{ if(e.target.tagName==='INPUT'||e.target.tagName
   if (dlgState){ if (!e.repeat && dialogKey(k)) e.preventDefault(); return; }
   if (tankView || tankZoom){ if (tankView && !e.repeat && (k==='escape'||k===KB().bag||k===KB().act||k==='enter'||k===' ')){ e.preventDefault(); closeTankView(); } return; }
   if (keyCapture){ e.preventDefault(); keyCapture(k); return; }
+  if (RACE.on){ const kb=KB(), isAct=k===kb.act||k==='enter', isSw=k===(kb.swing||' '); if (isAct||isSw) e.preventDefault(); if (e.repeat) return;   // racing: Act and Swing only, timed from the key press
+    if (isAct) RACE.act(Math.abs(e.timeStamp-performance.now())<1000 ? e.timeStamp/1000 : undefined); else if (isSw) RACE.swing(); return; }
   if (popupKey(k, e)) return;
   keys[k]=true; if (e.repeat) return; const kb=KB();
   if (k===(kb.swing||' ')){ e.preventDefault(); swing(); return; }
@@ -9923,7 +9926,7 @@ function findPath(sx,sz,gx,gz,goalR,ent){
   return out;
 }
 function handleTap(cx,cy){
-  if (cine || bayOn()) return;
+  if (cine || bayOn() || RACE.on) return;
   if (ROW.on){ rowTap(cx,cy); return; }   // v1.84 tap where to row
   if (PERCH){ PERCH.tap(pickAt(cx,cy)); return; }
   if (magicMode){ magicTap(cx,cy); return; }
@@ -9952,7 +9955,7 @@ function farClickHint(){}
 function interact(e, mode='tap'){ if(!ents.includes(e)) return; if (e.rag) return; player.face=Math.atan2(e.pos.x-player.pos.x, e.pos.z-player.pos.z); if(!(e instanceof Bug)) player.act=0.35; hideHint(); e.act(mode); }
 function nearestEnt(){ let best=null, bd=1e9; for(const e of ents){ if(e.removed||!e.label()||Math.abs(e.pos.y-player.pos.y)>4) continue; const d=Math.hypot(e.pos.x-player.pos.x,e.pos.z-player.pos.z); if(d<e.reach+0.3 && d<bd && entVisible(e)){ bd=d; best=e; } } return best; }
 function facingWater(){ if(World.inside) return null; for(const d of [2.5,3.5,4.5]){ const x=player.pos.x+Math.sin(player.face)*d, z=player.pos.z+Math.cos(player.face)*d; if(isFishWater(x,z)) return new THREE.Vector3(x,0,z); } return null; }
-function doAction(){ if(performance.now()<popupCool || cardsUp().length) { dismissCards(); return; } if(cine||dlgState||scrim.classList.contains('show')||placing||layoutMode||buildMode||magicMode) return; if (bayOn()){ bayAct(); return; } if (ROW.on){ rowAct(); return; } if (PERCH){ PERCH.act(); return; } if (player.seat){ standUp(); return; } if(riding) setRiding(false); if (sledding){ setSled(false); return; } if(CatchMeter.bug){ resolveSwing(); return; } if(Fishing.state!=='idle'){ reel(); return; } if (knockedDown()) return; if (PARTY.tryAct()) return; const e=nearestEnt(); if(e){ stopMove(); interact(e,'manual'); return; } const w=facingWater(); if(w){ castAt(w); hideHint(); } }
+function doAction(){ if(performance.now()<popupCool || cardsUp().length) { dismissCards(); return; } if (RACE.on){ RACE.act(); return; } if(cine||dlgState||scrim.classList.contains('show')||placing||layoutMode||buildMode||magicMode) return; if (bayOn()){ bayAct(); return; } if (ROW.on){ rowAct(); return; } if (PERCH){ PERCH.act(); return; } if (player.seat){ standUp(); return; } if(riding) setRiding(false); if (sledding){ setSled(false); return; } if(CatchMeter.bug){ resolveSwing(); return; } if(Fishing.state!=='idle'){ reel(); return; } if (knockedDown()) return; if (PARTY.tryAct()) return; const e=nearestEnt(); if(e){ stopMove(); interact(e,'manual'); return; } const w=facingWater(); if(w){ castAt(w); hideHint(); } }
 $('#act').addEventListener('click', e=>{ e.stopPropagation(); if(layoutMode) return; doAction(); });
 let hintHidden=false; function hideHint(){ if(hintHidden) return; hintHidden=true; $('#hint').style.opacity=0; }
 
@@ -10203,6 +10206,7 @@ function frame(now){
   saveT+=dt; if(saveT>15){ saveT=0; save(); }
   updateRemotes(dt,t); updateSnow(dt); PARTY.update(dt,t); CATCH.update(dt); PETS.update(); PETS.tickFar(dt,t);   // v1.67 pets
   if (TRIP){ starfallTick(dt); for (let i=FALLING.length-1;i>=0;i--) if (FALLING[i](dt)) FALLING.splice(i,1); }
+  RACE.update(dt,t); if (RACE.on && RACE.scn){ renderer.render(RACE.scn, camera); return; }   // on the race island
   if (bayOn()){ bayUpdate(dt,t); renderer.render(BAYR.scn, camera); return; }   // v1.37 out in Cay Bay
   if (started && !tankView){ updateHold(dt); if (meBody.rag) updateRag(meBody,dt,t); else movePlayer(dt,t); bonkCool=Math.max(0,bonkCool-dt); updateBugs(dt); updateFishing(dt,t); updateCatchMeter(dt); tickDialog(dt); updateActButton(); updateCutaway(); }
   if (World.inside==='reefhall' && ROOMS.reefhall) S2.swimReefHall(ROOMS.reefhall.shell, t);   // v1.38
@@ -10340,7 +10344,7 @@ function remoteUpsert(id, name, st){
 function remotePos(id, st){ const r=remotes.get(id); if(!r) return; if (st.lk && st.lk!==r.lk){ r.lk=st.lk; r.obj=swapLook(r.obj, buildPlayer({ look:st.lk })); r.jel={}; } r.tgt.set(st.x, st.y||0, st.z); r.f=st.f||0; r.w=st.w; r.in=st.in||null; r.rg=Array.isArray(st.rg)&&st.rg.length===4?st.rg:null; r.rs=st.rs?1:0; r.st=st.st|0; r.pt=Array.isArray(st.pt)?st.pt:null;
   const wantBoat=r.st===3; if (wantBoat!==!!r.boat){ if (wantBoat){ r.boat=RF.buildRowboat(); r.boat.position.set(0,-0.34,0.1); r.boat.rotation.y=-Math.PI/2; r.obj.add(r.boat); } else { r.obj.remove(r.boat); r.boat=null; } }   // v1.84 a friend out in their rowboat
   const wantBike=!!st.b; if(wantBike!==!!r.bike){ const u=r.obj.userData; if(wantBike){ r.bike=buildBike(0x5a9ad8); r.obj.add(r.bike); if(u.body) u.body.position.y=0.42; } else { r.obj.remove(r.bike); r.bike=null; if(u.body) u.body.position.y=0; } } if(!r.seen){ r.pos.copy(r.tgt); r.seen=true; } }
-function remoteLeave(id){ PARTY.onLeave(id); CATCH.onLeave(id); const r=remotes.get(id); if(!r) return; PETS.remoteGone(r); scene.remove(r.obj); remotes.delete(id); if (r.rl && r.rl.stars) scene.remove(r.rl.stars); }
+function remoteLeave(id){ PARTY.onLeave(id); CATCH.onLeave(id); RACE.onLeave(id); const r=remotes.get(id); if(!r) return; PETS.remoteGone(r); scene.remove(r.obj); remotes.delete(id); if (r.rl && r.rl.stars) scene.remove(r.rl.stars); }
 function remoteEmote(id, e){ const txt=EMOTE_TEXT[e]; if(!txt) return; const pos = id==='me' ? player.pos : remotes.get(id)?.pos; if(!pos) return; const v=pos.clone(); v.y+=0.6; floatText(txt, v); if(id!=='me') Snd.pop(); }
 // Jelly feel: bodies squash and stretch on a little spring, and friends bump each other apart.
 /* Jelly feel (v1.1): every critter is a soft plush on springs.
@@ -10425,6 +10429,7 @@ function swingTarget(){
   return best; }
 const TOOL_VERBS = { axe:['Chop','Hit'], shovel:['Dig','Dig up','Hit'], net:['Catch','Swing!'], can:['Water'] };
 function swing(){
+  if (RACE.on){ RACE.swing(); return; }
   if (PERCH || ROW.on) return;   // v1.39 fixes: no tools on the lighthouse stair or gallery (v1.84 or in the rowboat)
   if (cine||dlgState||scrim.classList.contains('show')||placing||layoutMode||buildMode||magicMode||meBody.rag||bonkCool>0) return;
   if (player.seat){ standUp(); return; }   // v1.77
@@ -10572,6 +10577,12 @@ if (VISIT) setTimeout(()=>toast(`Visiting ${BOOT.host.name}'s island${BOOT.host.
 
 addEventListener('visibilitychange', ()=>{ if(document.hidden) save(); else if(Snd.ctx) Snd.ctx.resume(); });
 /* ---------- Party games (v1.14): Bonk Ball and Crown Keeper, in party.js ---------- */
+// practice buddies for party games and races: copies of islanders who live here (the real one steps away while the game is on)
+function PARTY_BUDDIES(n){ return residents.filter(r=>!r.removed && !r.talking).sort(()=>Math.random()-0.5).slice(0,n).map(r=>({ id:'bot:'+r.spec.id, name:r.spec.name, voice:r.spec.voice,
+    obj:buildAnimal({ ...r.spec, look:resLook(r.spec) }),
+    away:()=>{ r.partyAway={ parent:r.obj.parent, solid:r.solid }; if (r.rag) endRag(r); r.solid=false; if (r.obj.parent) r.obj.parent.remove(r.obj); },
+    keep:()=>{ if (r.partyAway && r.obj.parent){ r.partyAway.parent=r.obj.parent; r.obj.parent.remove(r.obj); } },
+    back:()=>{ const a=r.partyAway; if (!a) return; delete r.partyAway; r.solid=a.solid; if (a.parent && !r.obj.parent) a.parent.add(r.obj); } })); }
 const PARTY = createParty({ getCamYaw:()=>camYaw, ROOMS, enterRoom:(id)=>enterRoom(id), islanders:()=>residents.map(r=>r.spec.name), scene, player, meBody, remotes, groundY, walkable, rawHeight, ents, isNpc, World, BOOT, toast, dialog, Snd, puff, sparkBurst, floatText, nameTag, launchRag, endRag, itemToast, addClams, exitRoom,
   get S(){ return S; },
   addItem:(id)=>addItem(id), dropNear:(id,at)=>dropNear(id,at),
@@ -10581,24 +10592,34 @@ const PARTY = createParty({ getCamYaw:()=>camYaw, ROOMS, enterRoom:(id)=>enterRo
   prep:()=>{ if (riding) setRiding(false); if (sledding) setSled(false); if (Fishing.state!=='idle') reel(); if (CatchMeter.bug) endCatchMeter(); stopMove(); },
   snapCam:()=>{ camTarget.copy(player.pos); updateCamera(1); },
   updateRag:(e,dt,t)=>updateRag(e,dt,t), jelly:(o,st,dt,mv,t,sp)=>jelly(o,st,dt,mv,t,sp),
-  // practice buddies: copies of islanders who live here (the real one steps away while the game is on)
-  buddies:(n)=>residents.filter(r=>!r.removed && !r.talking).sort(()=>Math.random()-0.5).slice(0,n).map(r=>({ id:'bot:'+r.spec.id, name:r.spec.name, voice:r.spec.voice,
-    obj:buildAnimal({ ...r.spec, look:resLook(r.spec) }),
-    away:()=>{ r.partyAway={ parent:r.obj.parent, solid:r.solid }; if (r.rag) endRag(r); r.solid=false; if (r.obj.parent) r.obj.parent.remove(r.obj); },
-    keep:()=>{ if (r.partyAway && r.obj.parent){ r.partyAway.parent=r.obj.parent; r.obj.parent.remove(r.obj); } },
-    back:()=>{ const a=r.partyAway; if (!a) return; delete r.partyAway; r.solid=a.solid; if (a.parent && !r.obj.parent) a.parent.add(r.obj); } })),
+  buddies:(n)=>PARTY_BUDDIES(n), openRaces:()=>RACE.open(),
   bonk:()=>EN.bonk(),   // v1.40 Ultrabonk reaches the party bots too
   catchMenu:()=>CATCH.open(), catchBusy:()=>CATCH.mine,   // catch contests share the Party games menu
   swingAnim:(face)=>{ stopMove(); player.face=face; player.obj.rotation.y=face; player.act=0.4; bonkCool=0.35; Snd.swoosh(); } });
 /* Catch contests (party-catch.js): fishing and bug tournaments and co-op catch goals, played anywhere on the island with
    the normal spawns. Every fish or bug you catch is reported to it (Bug.swing and reel). */
 const CATCH = createCatch({ BOOT, ITEMS, remotes, toast, dialog, Snd, itemToast, addClams, get S(){ return S; },
-  addItem:(id)=>addItem(id), dropNear:(id)=>dropNear(id, player.pos.clone()), hasTool:(t)=>hasTool(t), partyActive:()=>PARTY.active || PARTY.coop.some(g=>g.mine),
+  addItem:(id)=>addItem(id), dropNear:(id)=>dropNear(id, player.pos.clone()), hasTool:(t)=>hasTool(t), partyActive:()=>PARTY.active || PARTY.coop.some(g=>g.mine) || RACE.on,
   floatMe:(txt)=>floatText(txt, player.pos.clone()),
   // what can be caught right now, the same pools the island spawns from: one per kind of water for fish
   pools:(kind)=>kind==='fish' ? ['sea', ...(RIVER && RIVER.length>1 && LAY.riverType!=='sea' ? ['river'] : []), ...(POND.x<1000 ? ['pond'] : [])].map(t=>fishPool(t).filter(allowedFind)) : [bugPool().filter(allowedFind)],
   pick:(pool)=>tierPick(Math.random, pool, i=>i.rarity ?? 5),
   residentNames:()=>residents.filter(r=>!r.removed).map(r=>({ id:r.spec.id, name:r.spec.name })) });
+// Races: the Rowboat Race, the Bike Race and Leaky Rowboat happen on their own race island, a separate scene like Cay Bay
+let raceSaved=null;
+const RACE = createRaces({ player, remotes, BOOT, toast, dialog, Snd, nameTag, itemToast, addClams, camera, resetLimbs, fade,
+  get S(){ return S; }, hud:$('#hud'),
+  addItem:(id)=>addItem(id), dropNear:(id,at)=>dropNear(id,at), buddies:(n)=>PARTY_BUDDIES(n),
+  buildChar:(id)=>{ const r=remotes.get(id); return buildPlayer({ look:(r&&r.lk)||CH.lookCode(CH.residentLook(id,'friend')) }); },
+  partyBusy:()=>PARTY.active || PARTY.coop.some(g=>g.mine) || CATCH.mine || bayOn() || ROW.on || !!World.inside || !!PERCH || !!TRIP,
+  knockedDown:()=>knockedDown(),
+  prep:()=>{ if (riding) setRiding(false); if (sledding) setSled(false); if (Fishing.state!=='idle') reel(); if (CatchMeter.bug) endCatchMeter(); stopMove(); if (player.seat) standUp(); actLabel=''; actBtn.classList.remove('show'); hideHint(); },
+  borrowSky:(scn)=>{ raceSaved={ parent:player.obj.parent, pos:player.pos.clone(), rot:player.obj.rotation.y }; for (const o of [sky, stars, moon, hemi, sun, sun.target]) scn.add(o); },
+  returnSky:()=>{ for (const o of [sky, stars, moon, hemi, sun, sun.target]) scene.add(o); },
+  skyFollow:(at)=>{ sky.position.copy(camera.position); stars.position.copy(camera.position); sun.target.position.copy(at); sun.position.copy(at).addScaledVector(sunDir,50); },
+  fogColor:()=>scene.fog.color,
+  afterRace:()=>{ const a=raceSaved; raceSaved=null; (a && a.parent ? a.parent : scene).add(player.obj); const u=player.obj.userData; resetLimbs(u); if (u.body) u.body.position.y=0;
+    if (a){ player.pos.copy(a.pos); player.obj.rotation.set(0,a.rot,0); } player.obj.position.copy(player.pos); player.obj.scale.setScalar(1); camTarget.copy(player.pos); updateSky(); updateCamera(1); } });
 /* v1.34 live island sync. online.js merges someone else's island changes into S (keeping ours), then calls this so
    the scene matches without a reload. Furniture, dropped items, plants, stumps, felled trees, fruit and gardens update
    right away (things that didn't change keep their objects, so nothing flickers). Buildings (house, shops, museum,
@@ -10636,7 +10657,7 @@ function runWorldSync(){
     syncPend.clear();
   }
 }
-window.__game = { v140:EN.dev, v140b:BN.dev, v123:{ toolPitch, pitchTool, buyTool, talkShop, get storeVisit(){ return storeVisit; } }, v120:{ track, checkAch, achValue, grantWear, ownsWear, openAchievements, makeFavor, rollFavors, favorChoices, npcOf, clothesStock, wardrobeOwned, get Q(){ return Q; } }, party:PARTY, v119:{ tierPick, openChest, townCap:()=>townCap() }, v13:{ shopStock:w=>shopStock(w), learnPlan, rareRoll, knowsPlan, unfoundPlans, stockWeight, RARE_WORK, GroundItem, ShopItem, Furniture }, v1:{ scene, camera, OUT, updateSky, updateHUD, snowPass, SNOW_U, townNewDay, applyTown, talkHall, openHallPanel, buildPlaza, refreshStoreItems, buildStoreAll, buildShop, buildMuseumAll, spawnExhibits, mentorMoment, teachWoodworking, openCraft, doCook, nearStation, toggleSled, setSled, get sledding(){ return sledding; }, sledV, eatFood, Plant, fullBagCatch, KB, landSeaTap, terraLand, LAMPS:()=>LAMPS, hasUpstairs, ShopItem, Stairs, get exhibits(){ return exhibits; }, onDisplay, museumNeeds, museumExpand, museumFitState, museumTanks, renderer, nearestEnt:()=>nearestEnt(), doAction:()=>doAction(), openTankView, closeTankView, get tankView(){ return tankView; }, KEEPOUT, dayKeyOf, World, startPlacing, checkPlace, get placing(){ return placing; }, FX, homeStock, buyHome, draftUnowned, get homeRack(){ return homeRack; }, openShop, openBuild:(o)=>openBuild(o), closeBuild, get buildMode(){ return buildMode; }, ents, Tree, Stump, Weed, Bug, bugs, player, interact, layoutBar, pickNote, itemToast, reel, Fishing, fishes, spawnFish, WU, relayout, enterRoom:(id)=>enterRoom(id), trees }, get S(){ return S; }, dbg:{ setCine:(c)=>{ cine=c; }, showChoices:(t,c)=>showChoices(t,c), dialog:(...a)=>dialog(...a), setRiding:(v)=>setRiding(v), enterRoom:(id)=>enterRoom(id), openBuild:()=>openBuild(), rooms:()=>Object.keys(ROOMS), get yaw(){ return camYaw; }, set yaw(v){ camYaw=v; }, get riding(){ return riding; }, get snow(){ return SNOW_U.value; }, setWeather:(w)=>{ weatherOverride=w; World.weather=w; snowT=0; }, get dlg(){ return !!dlgState; } }, walkable, blocked, groundY, launchRag, ragdolls, swing, meBody, refreshPortals, portalArches, get portalEnt(){ return portalEnt; }, enterRoom, PLACES, net:{ party:(id,d)=>d && d.cc ? CATCH.onNet(id,d) : PARTY.onNet(id,d), trip:(id,name,d)=>onTripNet(id,name,d), bonked, visibleRemotes:()=>[...remotes.values()].filter(r=>r.obj.visible).map(r=>[r.name,+r.pos.x.toFixed(1),+r.pos.z.toFixed(1)]), remoteUpsert, remotePos, remoteLeave, remoteEmote, playerState, setInventory, toast:(m)=>toast(m), updateHUD:()=>updateHUD(), get started(){ return started; } }, ITEMS, itemThumb:(id)=>thumb(id), layoutInfo:()=>({ id:LAYOUT_ID, PLACES, PATHS, LOT, rects:RECTS.map(r=>r.slice(0,4)), lot:lotRect() }), terrainH:(x,z)=>rawHeight(x,z), terrainSlope:(x,z)=>hillSlope(x,z), interact, spawnBug:(id,x,z)=>new Bug(id,x,z), tapOdds:()=>Object.fromEntries(Object.keys(TAP_BASE).map(k=>[k, +tapChance({rarity:k}).toFixed(2)])), placingObj:()=>placing&&placing.m, toScreen:v=>{ const p=v.clone().project(camera); return [(p.x*0.5+0.5)*innerWidth, (-p.y*0.5+0.5)*innerHeight]; }, rebuildHome:()=>{ buildPlayerHouse(); rebuildHomeRoom(); }, openBuild, closeBuild, get buildMode(){ return buildMode; }, talkShop, openDonate, talkCurator, spawnMossby, onFelled, findPath, startPlacing, LOT, RECTS, shopEnts, museumEnt, houseEnt:()=>houseEnt, Time, player, ents, ITEMS, residents, World, ROOMS, goTo, handleTap, doAction, updateSky, rollDay, spawnDaily, castAt, Fishing, fishes, bugs, openBag, openBook, openShop, openBoard, openMenu, openCraft, doCraft, WOODWORK, enterRoom, exitRoom, equip, startLayout, endLayout, trees, applyControls, magic:{ startMagic, endMagic, landTap, magicPlace, castMagic, get mode(){ return magicMode; }, raiseTower, talkWizard, drinkPotion, potionOn, luckW, rollFavors, Q, favorChoices, findTowerSpot, get tower(){ return towerEnt; }, PLACES, TERRA, FALLS } };
+window.__game = { v140:EN.dev, v140b:BN.dev, v123:{ toolPitch, pitchTool, buyTool, talkShop, get storeVisit(){ return storeVisit; } }, v120:{ track, checkAch, achValue, grantWear, ownsWear, openAchievements, makeFavor, rollFavors, favorChoices, npcOf, clothesStock, wardrobeOwned, get Q(){ return Q; } }, party:PARTY, race:RACE, v119:{ tierPick, openChest, townCap:()=>townCap() }, v13:{ shopStock:w=>shopStock(w), learnPlan, rareRoll, knowsPlan, unfoundPlans, stockWeight, RARE_WORK, GroundItem, ShopItem, Furniture }, v1:{ scene, camera, OUT, updateSky, updateHUD, snowPass, SNOW_U, townNewDay, applyTown, talkHall, openHallPanel, buildPlaza, refreshStoreItems, buildStoreAll, buildShop, buildMuseumAll, spawnExhibits, mentorMoment, teachWoodworking, openCraft, doCook, nearStation, toggleSled, setSled, get sledding(){ return sledding; }, sledV, eatFood, Plant, fullBagCatch, KB, landSeaTap, terraLand, LAMPS:()=>LAMPS, hasUpstairs, ShopItem, Stairs, get exhibits(){ return exhibits; }, onDisplay, museumNeeds, museumExpand, museumFitState, museumTanks, renderer, nearestEnt:()=>nearestEnt(), doAction:()=>doAction(), openTankView, closeTankView, get tankView(){ return tankView; }, KEEPOUT, dayKeyOf, World, startPlacing, checkPlace, get placing(){ return placing; }, FX, homeStock, buyHome, draftUnowned, get homeRack(){ return homeRack; }, openShop, openBuild:(o)=>openBuild(o), closeBuild, get buildMode(){ return buildMode; }, ents, Tree, Stump, Weed, Bug, bugs, player, interact, layoutBar, pickNote, itemToast, reel, Fishing, fishes, spawnFish, WU, relayout, enterRoom:(id)=>enterRoom(id), trees }, get S(){ return S; }, dbg:{ setCine:(c)=>{ cine=c; }, showChoices:(t,c)=>showChoices(t,c), dialog:(...a)=>dialog(...a), setRiding:(v)=>setRiding(v), enterRoom:(id)=>enterRoom(id), openBuild:()=>openBuild(), rooms:()=>Object.keys(ROOMS), get yaw(){ return camYaw; }, set yaw(v){ camYaw=v; }, get riding(){ return riding; }, get snow(){ return SNOW_U.value; }, setWeather:(w)=>{ weatherOverride=w; World.weather=w; snowT=0; }, get dlg(){ return !!dlgState; } }, walkable, blocked, groundY, launchRag, ragdolls, swing, meBody, refreshPortals, portalArches, get portalEnt(){ return portalEnt; }, enterRoom, PLACES, net:{ party:(id,d)=>{ if (d && d.cc) CATCH.onNet(id,d); else if (d && typeof d.k==='string' && d.k.slice(0,2)==='R:') RACE.onNet(id,d); else PARTY.onNet(id,d); }, trip:(id,name,d)=>onTripNet(id,name,d), bonked, visibleRemotes:()=>[...remotes.values()].filter(r=>r.obj.visible).map(r=>[r.name,+r.pos.x.toFixed(1),+r.pos.z.toFixed(1)]), remoteUpsert, remotePos, remoteLeave, remoteEmote, playerState, setInventory, toast:(m)=>toast(m), updateHUD:()=>updateHUD(), get started(){ return started; } }, ITEMS, itemThumb:(id)=>thumb(id), layoutInfo:()=>({ id:LAYOUT_ID, PLACES, PATHS, LOT, rects:RECTS.map(r=>r.slice(0,4)), lot:lotRect() }), terrainH:(x,z)=>rawHeight(x,z), terrainSlope:(x,z)=>hillSlope(x,z), interact, spawnBug:(id,x,z)=>new Bug(id,x,z), tapOdds:()=>Object.fromEntries(Object.keys(TAP_BASE).map(k=>[k, +tapChance({rarity:k}).toFixed(2)])), placingObj:()=>placing&&placing.m, toScreen:v=>{ const p=v.clone().project(camera); return [(p.x*0.5+0.5)*innerWidth, (-p.y*0.5+0.5)*innerHeight]; }, rebuildHome:()=>{ buildPlayerHouse(); rebuildHomeRoom(); }, openBuild, closeBuild, get buildMode(){ return buildMode; }, talkShop, openDonate, talkCurator, spawnMossby, onFelled, findPath, startPlacing, LOT, RECTS, shopEnts, museumEnt, houseEnt:()=>houseEnt, Time, player, ents, ITEMS, residents, World, ROOMS, goTo, handleTap, doAction, updateSky, rollDay, spawnDaily, castAt, Fishing, fishes, bugs, openBag, openBook, openShop, openBoard, openMenu, openCraft, doCraft, WOODWORK, enterRoom, exitRoom, equip, startLayout, endLayout, trees, applyControls, magic:{ startMagic, endMagic, landTap, magicPlace, castMagic, get mode(){ return magicMode; }, raiseTower, talkWizard, drinkPotion, potionOn, luckW, rollFavors, Q, favorChoices, findTowerSpot, get tower(){ return towerEnt; }, PLACES, TERRA, FALLS } };
 window.__game.net.applyWorld = applyWorld;
 window.__game.v183 = { pickFor, storyLog, storyLogHTML, favorLog, finishStory, get SY(){ return SY; } };   // v1.83 test hooks
 window.__game.v144 = Object.assign({ SR, shopStock:w=>shopStock(w), talkGill:()=>talkGill(), spawnFish:()=>spawnFish(), baySpawnShadow:()=>baySpawnShadow(), bayPool:()=>bayPool(), fishPool, incOf, fishZones:()=>fishZones(), bayZones:()=>bayZones(), waterSpot:z=>waterSpot(z), get fishes(){ return fishes; } }, SR.dev);   // v1.44 tests   // v1.34 live island sync (online.js)

@@ -747,6 +747,22 @@ ${note('Relics can\'t be sold, gifted, mailed or traded. A storage chest holds t
 <p>Prizes need 2+ real players: a team win pays everyone 400 clams, otherwise 150 each for playing. Practice with islanders pays nothing.</p>
 `},
 
+{ id:'races', group:'away', title:'Races', html:`
+<p>Start one from Menu &gt; Party games &gt; Races. Races happen on a little race island made just for that race, not on your own island. Everyone who joins fades over to it together and comes back to where they were standing when it ends. You can start one outdoors on your island when no other game is going.</p>
+<p>Friends on the island with you get asked to join before the host presses Start. On your own, pick <b>Practice with islanders</b> and three islanders race you (one quick, one middling, one easygoing), or one shares your boat in Leaky Rowboat. Practice has no prizes.</p>
+<p>Races use only two buttons: <b>Act</b> and <b>Swing</b>. On a phone, a tap anywhere on the screen also counts as Act. Steering is automatic. Pressing faster never helps: each press is judged by its timing, and the timing windows are the same on a phone and a computer.</p>
+<table class="t"><tr><th>Race</th><th>How it works</th></tr>
+<tr><td>Rowboat Race (up to 4)</td><td>A needle sweeps round a ring once every 1.15 seconds. Press Act while it is in the green at the top (about a third of a second wide) for a full stroke. A press anywhere else is a weak stroke, and you get one stroke per sweep. Blue arrow streaks are currents that carry you faster, and staying right behind another boat lets you draft (less drag).</td></tr>
+<tr><td>Bike Race (up to 4)</td><td>A ring closes on a circle once per pedal beat. Press Act as it lands to push the pedals. A press between beats wobbles you and slows you down. Uphills make the beat slower, and on downhills the bike coasts by itself, so there is nothing to press. Riding right behind someone lets you draft.</td></tr>
+<tr><td>Leaky Rowboat (2, together)</td><td>One rows, one bails. The rower presses Act in the green like the Rowboat Race. The bailer waits for the watering can to fill (under a second), then presses Act to throw the water out. Bailing early throws out less. The boat leaks a little faster every second, and faster still in choppy water (white caps). Water makes each stroke weaker, and a full boat sinks. So does a boat still out after 2:30. Reach the pier on the far island.</td></tr></table>
+<h3>Forks and Swing</h3>
+<p>Each course splits twice. A sign shows the fork ahead: press Swing to choose the other way. In the Rowboat Race that is <b>Rapids</b> or <b>Calm water</b>: the rapids are shorter and a full stroke there goes further, but a weak or missed stroke bumps a rock and nearly stops you. In the Bike Race it is <b>Jump</b> or <b>Road</b>: the jump is a shortcut over a creek. Hit the beat on the ramp to fly across. Miss it and you drop into the creek and have to climb out slowly.</p>
+<p>Away from a fork, Swing next to another racer splashes their boat or rings your bell at them. A splash slows their boat and stops their rowing for a moment, and a bell wobbles them. A splash also costs you your own next stroke. You can splash again after 4 seconds, or ring again after 5.</p>
+<h3>Ending and prizes</h3>
+<p>The race ends when everyone has finished, 25 seconds after the first player finishes, or after 200 seconds. In practice the islanders get 15 seconds after you finish. Anyone still going is placed by how far they got.</p>
+<p>Prizes need 2 or more players. In a race the winner gets the <b>Rowboat Race Cup</b> or <b>Bike Race Cup</b> (never in shops) and 500 clams, everyone else 200. Leaky Rowboat pairs who reach the far island both get the <b>Leaky Rowboat Cup</b> and 300 clams. Times under 1:12 earn three stars and under 1:28 two stars, just for bragging.</p>
+`},
+
 /* ============================== MONEY ============================== */
 { id:'income', group:'money', title:'Passive income', html:`
 <p>Four characters turn up once you've progressed. Fund them and they work while you're away. Each fills over <b>3 days</b> and then waits for you to collect. Upgrades are offered after a tier has run a week.</p>
@@ -1060,6 +1076,7 @@ export const SUMS = {
   penpals: "Writing letters and what pen pals send back",
   portal: "Visiting friends and having them over",
   party: "Games to play with friends, and how to win them",
+  races: "Rowboat, bike and leaky boat races on a little race island",
   teamgames: "Harvest, critter, fossil, firefly and workshop games: beat the clock together",
   catchcontests: "Fishing and bug tournaments, and co-op catch goals",
   income: "Gill, Hollis, Russet and Quill: costs and daily returns",

@@ -41,6 +41,9 @@ export const PRIZE = { win: 500, play: 200, coopWin: 400, coopTry: 100 };
 
 const COLS = ['#ef7a5a', '#4fb8c8', '#e9b632', '#a98ad8'];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+// the lobby line while Start is waiting on people still reading the rules popup
+const readWait = (list, me) => { const n = list.map(p => p.id === me ? 'you' : esc(p.name)); if (!n.length) return 'Starting...';
+  return `Starts once ${n.join(' and ')} ${n.length === 1 && n[0] !== 'you' ? 'clicks' : 'click'} through the rules`; };
 const num = (v, d = 0) => Number.isFinite(+v) ? +v : d;
 const fmtT = s => { s = Math.max(0, Math.ceil(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -80,6 +83,11 @@ export function createCatch(C) {
   const send = d => { if (C.BOOT.sendLive) C.BOOT.sendLive({ t: 'game', d: { cc: 1, ...d } }); };
   const peersHere = () => { let n = 0; for (const r of C.remotes.values()) if (r.seen) n++; return n; };
   let P = null, ui = null, bigT = 0, snapT = 0, dismissed = null, mine = emptyTally(), resendT = 0, lastPick = {};
+  // the how-to-play popup: the contest never starts while anyone taking part still has it open
+  let readFor = null;
+  function showHow(lines) { if (!P) return; readFor = P.id; C.dialog(CATCH_GAMES[P.game].name, 560, lines, null); }
+  function readersLeft() { return P && P.reading ? P.players.filter(p => P.reading.has(p.id)) : []; }
+  function doneReading(id) { if (!P || !P.isHost || !P.reading || !P.reading.has(id)) return; P.reading.delete(id); if (P.wantStart && P.ph === 'lobby' && !readersLeft().length) startGame(); else { renderUI(); broadcast(); } }
 
   const G = () => CATCH_GAMES[P.game];
   const nameOf = id => id === myId() ? 'You' : ((P && P.players.find(p => p.id === id)) || {}).name || 'Someone';
@@ -101,7 +109,8 @@ export function createCatch(C) {
     mine = emptyTally(); dismissed = null;
     if (!C.hasTool(G0.tool)) setTimeout(() => C.toast(`You'll need ${G0.tool === 'rod' ? 'a fishing rod' : 'a bug net'} for this.`), 400);
     const bots = P.players.filter(p => p.bot).map(p => p.name);
-    C.dialog(G0.name, 560, [...howLines(), solo ? (bots.length ? `${bots.join(' and ')} ${bots.length > 1 ? 'are' : 'is'} joining in for practice. No prizes, just for fun.` : 'Practice on your own. No prizes, just for fun.') : 'Friends here can join now. Press Start when everyone is in.'], null);
+    P.reading = new Set([myId()]);
+    showHow([...howLines(), solo ? (bots.length ? `${bots.join(' and ')} ${bots.length > 1 ? 'are' : 'is'} joining in for practice. No prizes, just for fun.` : 'Practice on your own. No prizes, just for fun.') : 'Friends here can join now. Press Start when everyone is in.']);
     renderUI(); broadcast(); }
   function pickAny(game, table) { const keys = Object.keys(table).filter(k => k !== lastPick[game]); const k = keys[Math.floor(Math.random() * keys.length)]; lastPick[game] = k; return k; }
   function howLines() {
@@ -114,12 +123,14 @@ export function createCatch(C) {
     if (!P || !P.isHost || P.practice) return;
     const d = { k: 'st', id: P.id, g: P.game, h: P.host, hn: P.hostName, ph: P.ph, left: +P.left.toFixed(1), s: P.scoring || '', go: P.goal || '', tg: P.target,
       pl: P.players.map(p => [p.id, p.name, p.slot, ...tallyArr(p.t).slice(0, 5), p.t.ids.length]) };
+    if (P.ph === 'lobby') { d.rd = readersLeft().map(p => p.id); d.ws = P.wantStart ? 1 : 0; }
     if (P.goal) { d.pg = teamProgress(P.players, P.goal); if (P.goal === 'kinds') d.ku = teamKinds().slice(0, 30); }   // kept small: the live room drops messages over 1,500 characters
     if (P.winners) d.w = P.winners, d.pz = P.prize ? 1 : 0, d.ok = P.made ? 1 : 0;
     send(d); }
   function hostTick(dt) {
     P.left -= dt;
     if (P.practice && P.ph === 'lobby') P.left = LOBBY_MAX;
+    if (P.ph === 'lobby' && P.wantStart) P.left = Math.max(P.left, 30);   // Start was pressed: don't put it away while someone finishes reading
     if (P.ph === 'lobby' && P.left <= 0) { closeGame('The contest was never started, so it was put away.'); return; }
     if (P.ph === 'count' && P.left <= 0) { P.ph = 'play'; P.left = G().time; onPhase(); }
     else if (P.ph === 'play' && P.left <= 0) endGame();
@@ -130,6 +141,8 @@ export function createCatch(C) {
     snapT -= dt; if (snapT <= 0) { snapT = P.ph === 'play' ? 1 : 2; broadcast(); } }
   function startGame() {
     if (!P || !P.isHost || P.ph !== 'lobby') return;
+    if (readersLeft().length) { P.wantStart = true; renderUI(); broadcast(); return; }   // starts by itself once everyone has clicked through the rules
+    P.wantStart = false;
     P.ph = 'count'; P.left = COUNT; P.prize = !P.practice && P.players.filter(p => !p.bot).length >= 2; P.winners = null; P.made = false; P.prized = false; P.reachT = 0;
     for (const p of P.players) { p.t = emptyTally(); if (p.bot) p.next = rnd(...BOT_GAP[G().mode][G().kind]) * rnd(0.4, 1); }
     mine = emptyTally();
@@ -217,8 +230,9 @@ export function createCatch(C) {
       if (d.k === 'join') { if (P.ph !== 'lobby') { send({ k: 'full', id: P.id, to: from, why: 'started' }); return; } if (P.players.some(p => p.id === from)) { broadcast(); return; }
         if (P.players.length >= MAXP) { send({ k: 'full', id: P.id, to: from, why: 'full' }); return; }
         const used = new Set(P.players.map(p => p.slot)); let s = 0; while (used.has(s)) s++;
-        P.players.push({ id: from, name: nm(from), slot: s, t: emptyTally() }); C.toast(`${nm(from)} joined the ${G().name}!`); C.Snd.pop(); renderUI(); broadcast(); }
+        P.players.push({ id: from, name: nm(from), slot: s, t: emptyTally() }); if (P.reading) P.reading.add(from); C.toast(`${nm(from)} joined the ${G().name}!`); C.Snd.pop(); renderUI(); broadcast(); }
       else if (d.k === 'leave') dropPlayer(from);
+      else if (d.k === 'rd') doneReading(from);
       else if ((d.k === 'c' || d.k === 't') && P.ph === 'play') { const p = P.players.find(q => q.id === from); if (!p) return; p.t = tallyOf(d.t);
         if (d.k === 'c') ticker(from, String(d.i || ''), num(d.l), !!d.b);
         renderUI(); broadcast(); }
@@ -236,7 +250,10 @@ export function createCatch(C) {
       P.pg = num(d.pg) | 0; P.teamIds = Array.isArray(d.ku) ? d.ku.slice(0, 30).map(String) : [];
       P.ph = ['lobby', 'count', 'play', 'end'].includes(d.ph) ? d.ph : 'lobby'; P.left = num(d.left);
       const wasIn = P.joined; P.joined = P.players.some(p => p.id === myId());
-      if (P.joined && !wasIn) { mine = emptyTally(); C.dialog(CATCH_GAMES[P.game].name, 560, howLines(), null); if (!C.hasTool(G().tool)) setTimeout(() => C.toast(`You'll need ${G().tool === 'rod' ? 'a fishing rod' : 'a bug net'} for this.`), 400); }
+      P.reading = new Set(Array.isArray(d.rd) ? d.rd.map(String) : []); P.wantStart = !!d.ws;
+      if (P.joined && !wasIn) { mine = emptyTally(); if (P.ph === 'lobby') showHow(howLines()); else C.dialog(CATCH_GAMES[P.game].name, 560, howLines(), null); if (!C.hasTool(G().tool)) setTimeout(() => C.toast(`You'll need ${G().tool === 'rod' ? 'a fishing rod' : 'a bug net'} for this.`), 400); }
+      // the host still thinks I'm reading but my popup is gone: tell it again
+      if (P.joined && P.ph === 'lobby' && P.reading.has(myId()) && readFor !== P.id) send({ k: 'rd', id: P.id });
       if (P.ph === 'count' && prevPh !== 'count') mine = emptyTally();
       // the host lost my catches (a dropped message): send my tally again
       const me = P.players.find(p => p.id === myId()); P.behind = !!(me && P.ph === 'play' && me.t.n < mine.n);
@@ -248,7 +265,9 @@ export function createCatch(C) {
     else if (d.k === 'close' && from === P.host) { const was = P.joined && P.ph !== 'end'; P = null; renderUI(); if (was) C.toast('The contest was put away.'); }
     else if (d.k === 'full' && d.to === myId()) C.toast(d.why === 'started' ? 'That contest already started. Catch the next one!' : 'That contest is full (4 players).'); }
   function dropPlayer(id) { if (!P || !P.isHost) return; const p = P.players.find(q => q.id === id); if (!p || id === P.host) return;
-    P.players = P.players.filter(q => q.id !== id); C.toast(`${p.name} left the contest.`); renderUI(); broadcast(); }
+    P.players = P.players.filter(q => q.id !== id); C.toast(`${p.name} left the contest.`);
+    if (P.reading && P.reading.delete(id) && P.wantStart && P.ph === 'lobby' && !readersLeft().length) { startGame(); return; }
+    renderUI(); broadcast(); }
   function onLeave(id) { if (!P) return; if (P.isHost) { dropPlayer(id); return; } if (id === P.host) { const was = P.joined; P = null; renderUI(); if (was) C.toast('The host left, so the contest ended.'); } }
   function join() { if (!P || P.joined || P.ph !== 'lobby') return; if (C.partyActive && C.partyActive()) { C.toast('Finish the party game first.'); return; } send({ k: 'join', id: P.id }); C.Snd.click(); P.wantJoin = true; renderUI(); }
   function leave(quiet) {
@@ -262,6 +281,9 @@ export function createCatch(C) {
   /* ---------- every frame ---------- */
   function update(dt) {
     bigT -= dt; if (bigT <= 0 && ui && ui.big.classList.contains('show')) ui.big.classList.remove('show');
+    if (!P) { readFor = null; return; }
+    if (readFor && (readFor !== P.id || !C.dialogOpen())) { const was = readFor; readFor = null;
+      if (was === P.id) { if (P.isHost) doneReading(myId()); else if (P.joined) send({ k: 'rd', id: P.id }); } }
     if (!P) return;
     if (P.isHost) hostTick(dt);
     else { P.left -= dt; if (P.ph === 'end' && P.left < -6) { P = null; renderUI(); return; }
@@ -318,6 +340,7 @@ export function createCatch(C) {
     else if (P.ph === 'count') sub = 'Get ready';
     else if (P.ph === 'play') { sub = `<span data-t>${fmtT(P.left)}</span> · ${esc(sub0)}`; btns = P.joined ? `<button class="alt sm" data-a="${P.isHost ? 'cancel' : 'leave'}">${P.practice ? 'Stop' : P.isHost ? 'End' : 'Leave'}</button>` : ''; }
     else { sub = 'Finished'; if (P.practice) btns = `<button data-a="again">Play again</button><button class="alt" data-a="cancel">Done</button>`; }
+    if (P.ph === 'lobby' && P.joined && P.wantStart) { sub = readWait(readersLeft(), me); if (P.isHost) btns = `<button class="alt" data-a="cancel">Put away</button>`; }
     if (G0.mode === 'coop' && P.ph !== 'lobby' && P.target) { const got = Math.min(P.target, prog());
       extra = `<div class="goal">Team: <span data-g>${got}</span> / ${P.target} ${esc(goalWord())}<div class="bar"><b data-gb style="width:${Math.round(got / P.target * 100)}%"></b></div></div>`; }
     const inline = (P.ph === 'play' || P.ph === 'count') && btns;

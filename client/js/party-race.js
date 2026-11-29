@@ -47,6 +47,13 @@ export function createRaces(C) {
   let on = false;          // true while I'm on the race island
   let W = null;            // the race island scene while I'm on it
   let ui = null, dismissed = null, lastT = 0, snapT = 0, meSendT = 0, lastPtr = -9;
+  // the how-to-play popup: the race never starts while anyone taking part still has it open
+  let readFor = null, howPending = false;
+  function showHow(title, lines) { if (!R) return; readFor = R.id; howPending = false; C.dialog(title, 560, lines, null); }
+  function readersLeft() { return R && R.reading ? R.players.filter(p => R.reading.has(p.id)) : []; }
+  function doneReading(id) { if (!R || !R.isHost || !R.reading || !R.reading.has(id)) return; R.reading.delete(id); if (R.wantStart && R.ph === 'lobby' && !readersLeft().length) startRace(); else { renderLobby(); broadcast(); } }
+  const readWait = (list, me) => { const n = list.map(p => p.id === me ? 'you' : esc(p.name)); if (!n.length) return 'Starting...';
+    return `Starts once ${n.join(' and ')} ${n.length === 1 && n[0] !== 'you' ? 'clicks' : 'click'} through the rules`; };
 
   /* ======================= the race island ======================= */
   const own = [];          // geometries, materials and textures made for this island, freed when it goes
@@ -200,26 +207,29 @@ export function createRaces(C) {
     if (R) leave(true);
     const G0 = RACES[kind];
     R = { id: Math.random().toString(36).slice(2, 9), kind, seed: (Math.random() * 1e9) >>> 0, host: myId(), hostName: myName(), isHost: true, joined: true, practice: !!practice, ph: 'lobby', left: LOBBY_MAX,
-      players: [{ id: myId(), name: myName(), slot: 0, role: role || 'row', fin: 0, prog: 0 }], bots: [] };
+      players: [{ id: myId(), name: myName(), slot: 0, role: role || 'row', fin: 0, prog: 0 }], bots: [], reading: new Set([myId()]) };
     // practice: one quick islander, one middling, one easygoing
     if (practice) { const n = kind === 'leaky' ? 1 : 3, bs = C.buddies(n), skills = [0.95, 0.83, 0.7].sort(() => Math.random() - 0.5); if (!bs.length) { R = null; C.toast('No islanders are free to race right now.'); return; }
       bs.forEach((b, i) => { R.bots.push(b); R.players.push({ id: b.id, name: b.name, slot: i + 1, role: role === 'bail' ? 'row' : 'bail', fin: 0, prog: 0, bot: true, skill: kind === 'leaky' ? 0.85 : skills[i] }); });
-      C.dialog(G0.name + ' practice', 560, [...G0.how, kind === 'leaky' ? `${R.bots[0].name} takes the other seat. No prizes, just for fun.` : `Racing ${R.bots.map(b => b.name).join(', ')}. No prizes, just for fun.`], () => { if (R && R.practice && R.ph === 'lobby') startRace(); });
+      showHow(G0.name + ' practice', [...G0.how, kind === 'leaky' ? `${R.bots[0].name} takes the other seat. No prizes, just for fun.` : `Racing ${R.bots.map(b => b.name).join(', ')}. No prizes, just for fun.`]); R.wantStart = true;
       return; }
-    C.dialog(G0.name, 560, [...G0.how, peersHere() ? 'Friends here can join now. Press Start when everyone is in.' : 'Nobody else is here yet. Friends who arrive can join before you press Start.'], null);
+    showHow(G0.name, [...G0.how, peersHere() ? 'Friends here can join now. Press Start when everyone is in.' : 'Nobody else is here yet. Friends who arrive can join before you press Start.']);
     broadcast(); renderLobby(); }
   function broadcast() {
     if (!R || !R.isHost || R.practice) return;
     const d = { k: 'R:st', id: R.id, g: R.kind, h: R.host, hn: R.hostName, s: R.seed, ph: R.ph, left: +R.left.toFixed(2), pl: R.players.map(p => [p.id, p.name, p.slot, p.role, +(p.fin || 0).toFixed(2), +(p.prog || 0).toFixed(1)]) };
+    if (R.ph === 'lobby') { d.rd = readersLeft().map(p => p.id); d.ws = R.wantStart ? 1 : 0; }
     if (R.res) d.res = R.res; send(d); }
   function startRace() {
     if (!R || !R.isHost || R.ph !== 'lobby') return;
     if (R.kind === 'leaky' && R.players.length < 2) { C.toast('Leaky Rowboat needs two: wait for a friend, or pick Practice.'); return; }
+    if (readersLeft().length) { R.wantStart = true; renderLobby(); broadcast(); return; }   // starts by itself once everyone has clicked through the rules
+    R.wantStart = false;
     R.prize = !R.practice && R.players.filter(p => !p.bot).length >= 2;
     R.ph = 'load'; R.left = LOAD_T; R.res = null; R.players.forEach(p => { p.fin = 0; p.prog = 0; }); broadcast(); renderLobby(); enter(); }
   function hostTick(dt) {
     R.left -= dt;
-    if (R.ph === 'lobby') { if (R.left <= 0) { closeRace('The race was never started, so it was put away.'); return; } }
+    if (R.ph === 'lobby') { if (R.wantStart) R.left = Math.max(R.left, 30); if (R.left <= 0) { closeRace('The race was never started, so it was put away.'); return; } }
     else if (R.ph === 'load' && R.left <= 0) { R.ph = 'count'; R.left = COUNT; onPhase(); broadcast(); }
     else if (R.ph === 'count' && R.left <= 0) { R.ph = 'play'; R.left = RC.RACE_LIMIT; onPhase(); broadcast(); }
     else if (R.ph === 'play') {
@@ -303,7 +313,10 @@ export function createRaces(C) {
 
   function update(dtFrame) {
     const t = clk(), dt = Math.min(0.1, Math.max(0, t - (lastT || t))); lastT = t;
-    if (!R) { if (on) exit(); return; }
+    if (!R) { readFor = null; if (on) exit(); return; }
+    if (readFor && (readFor !== R.id || !C.dialogOpen())) { const was = readFor; readFor = null;
+      if (was === R.id) { if (R.isHost) doneReading(myId()); else if (R.joined) send({ k: 'R:rd', id: R.id }); } }
+    if (!R) return;
     if (R.isHost) hostTick(dt); else { R.left -= dt; if (R.ph === 'count' && R.left <= 0 && on) { R.ph = 'play'; R.left = RC.RACE_LIMIT; onPhase(); } }
     if (!R) return;
     if (!on || !W) { lobbyTick(); return; }
@@ -409,8 +422,9 @@ export function createRaces(C) {
         if (R.players.length >= max) { send({ k: 'R:full', id: R.id, to: from, why: 'full' }); return; }
         const used = new Set(R.players.map(p => p.slot)); let s = 0; while (used.has(s)) s++;
         const nm = String((C.remotes.get(from) || {}).name || 'Friend').slice(0, 30);
-        R.players.push({ id: from, name: nm, slot: s, role: R.players[0].role === 'row' ? 'bail' : 'row', fin: 0, prog: 0 }); C.toast(`${nm} joined the ${RACES[R.kind].name}!`); C.Snd.pop(); renderLobby(); broadcast(); }
+        R.players.push({ id: from, name: nm, slot: s, role: R.players[0].role === 'row' ? 'bail' : 'row', fin: 0, prog: 0 }); if (R.reading) R.reading.add(from); C.toast(`${nm} joined the ${RACES[R.kind].name}!`); C.Snd.pop(); renderLobby(); broadcast(); }
       else if (d.k === 'R:leave') dropPlayer(from);
+      else if (d.k === 'R:rd') doneReading(from);
       else if (d.k === 'R:fin' && R.ph === 'play') { const p = R.players.find(q => q.id === from); if (p && !p.fin) { p.fin = clamp(num(d.t), 1, RC.RACE_LIMIT); const r = W && W.racers.get(from); if (r) r.fin = p.fin; broadcast(); } }
       else if (d.k === 'R:in' && W && W.boat && R.ph === 'play') { const p = R.players.find(q => q.id === from); if (!p) return;
         if (d.a === 'row' && p.role === 'row') { RC.leakRow(W.boat, !!d.g); W.strokeAnim = 0; } else if (d.a === 'bail' && p.role === 'bail') bail(W.boat, clamp(num(d.f), 0, 1)); }
@@ -426,6 +440,9 @@ export function createRaces(C) {
       R.joined = R.players.some(p => p.id === myId());
       const ph = ['lobby', 'load', 'count', 'play', 'end'].includes(d.ph) ? d.ph : 'lobby';
       if (Array.isArray(d.res)) R.res = d.res;
+      R.reading = new Set(Array.isArray(d.rd) ? d.rd.map(String) : []); R.wantStart = !!d.ws;
+      // the host still thinks I'm reading but my popup is gone (or never opened): tell it again
+      if (R.joined && ph === 'lobby' && R.reading.has(myId()) && readFor !== R.id && !howPending) send({ k: 'R:rd', id: R.id });
       if (ph !== prev) { const order = ['lobby', 'load', 'count', 'play', 'end'];
         if (!(prev === 'play' && ph === 'count')) { if (!(order.indexOf(ph) < order.indexOf(prev) && ph !== 'lobby')) { R.ph = ph; R.left = num(d.left); if (R.joined && (ph === 'load' || ph === 'count' || ph === 'play') && !on) enter(); onPhase(); } } }
       else if (ph !== 'play') R.left = num(d.left);
@@ -443,10 +460,11 @@ export function createRaces(C) {
     R.players = R.players.filter(q => q.id !== id); C.toast(`${p.name} left the race.`);
     if (W && W.racers.has(id)) { const r = W.racers.get(id); unmount(r.obj); W.scn.remove(r.obj); W.racers.delete(id); }
     if (R.kind === 'leaky' && R.ph !== 'lobby' && R.ph !== 'end') { closeRace('Your partner left, so the boat headed back.'); return; }
+    if (R.reading && R.reading.delete(id) && R.wantStart && R.ph === 'lobby' && !readersLeft().length) { startRace(); return; }
     renderLobby(); broadcast(); }
   function onLeave(id) { if (!R) return; if (R.isHost) { dropPlayer(id); return; } if (id === R.host) { const was = R.joined; R = null; if (on) exit(); renderLobby(); if (was) C.toast('The host left, so the race ended.'); } }
-  function join() { if (!R || R.joined || R.ph !== 'lobby') return; send({ k: 'R:join', id: R.id }); C.Snd.click(); R.wantJoin = true; renderLobby();
-    const id = R.id, wait = setInterval(() => { if (!R || R.id !== id) { clearInterval(wait); return; } if (R.joined) { clearInterval(wait); C.dialog(RACES[R.kind].name, 560, RACES[R.kind].how, null); } }, 200); setTimeout(() => clearInterval(wait), 6000); }
+  function join() { if (!R || R.joined || R.ph !== 'lobby') return; send({ k: 'R:join', id: R.id }); C.Snd.click(); R.wantJoin = true; howPending = true; renderLobby();
+    const id = R.id, wait = setInterval(() => { if (!R || R.id !== id) { clearInterval(wait); howPending = false; return; } if (R.joined) { clearInterval(wait); showHow(RACES[R.kind].name, RACES[R.kind].how); } }, 200); setTimeout(() => { clearInterval(wait); howPending = false; }, 6000); }
 
   /* ======================= camera ======================= */
   const _look = new THREE.Vector3();
@@ -539,6 +557,7 @@ body.raceOn #joyZone{display:none!important}
       else if (R.joined) { sub = `Waiting for ${esc(R.hostName)} to start`; btns = `<button class="alt" data-a="leave">Leave</button>`; }
       else { sub = `${esc(R.hostName)} set up a race`; btns = R.wantJoin ? '<span class="muted">Joining...</span>' : `<button data-a="join">Join</button><button class="alt" data-a="no">No thanks</button>`; } }
     else sub = 'Heading to the race island';
+    if (R.ph === 'lobby' && R.joined && R.wantStart) { sub = readWait(readersLeft(), me); if (R.isHost) btns = `<button class="alt" data-a="cancel">Put away</button>`; }
     b.innerHTML = `<div class="pt">${esc(G0.name)} <small>${sub}</small></div>${R.joined ? `<div class="chips">${chips}</div>` : ''}${btns ? `<div class="row2">${btns}</div>` : ''}`;
     b.classList.add('show'); bindLobby(); }
   function bindLobby() { ui.box.querySelectorAll('[data-a]').forEach(el => el.onclick = () => { const a = el.dataset.a;

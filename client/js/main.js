@@ -10583,7 +10583,7 @@ function PARTY_BUDDIES(n){ return residents.filter(r=>!r.removed && !r.talking).
     away:()=>{ r.partyAway={ parent:r.obj.parent, solid:r.solid }; if (r.rag) endRag(r); r.solid=false; if (r.obj.parent) r.obj.parent.remove(r.obj); },
     keep:()=>{ if (r.partyAway && r.obj.parent){ r.partyAway.parent=r.obj.parent; r.obj.parent.remove(r.obj); } },
     back:()=>{ const a=r.partyAway; if (!a) return; delete r.partyAway; r.solid=a.solid; if (a.parent && !r.obj.parent) a.parent.add(r.obj); } })); }
-const PARTY = createParty({ getCamYaw:()=>camYaw, ROOMS, enterRoom:(id)=>enterRoom(id), islanders:()=>residents.map(r=>r.spec.name), scene, player, meBody, remotes, groundY, walkable, rawHeight, ents, isNpc, World, BOOT, toast, dialog, Snd, puff, sparkBurst, floatText, nameTag, launchRag, endRag, itemToast, addClams, exitRoom,
+const PARTY = createParty({ getCamYaw:()=>camYaw, dialogOpen:()=>!!dlgState, ROOMS, enterRoom:(id)=>enterRoom(id), islanders:()=>residents.map(r=>r.spec.name), scene, player, meBody, remotes, groundY, walkable, rawHeight, ents, isNpc, World, BOOT, toast, dialog, Snd, puff, sparkBurst, floatText, nameTag, launchRag, endRag, itemToast, addClams, exitRoom,
   get S(){ return S; },
   addItem:(id)=>addItem(id), dropNear:(id,at)=>dropNear(id,at),
   staticBlocked:(x,z,r)=>!!inRects(x,z,r) || (FENCE_SEGS.length>0 && fenceHit(x,z,r)) || keptOut(x,z),
@@ -10598,7 +10598,7 @@ const PARTY = createParty({ getCamYaw:()=>camYaw, ROOMS, enterRoom:(id)=>enterRo
   swingAnim:(face)=>{ stopMove(); player.face=face; player.obj.rotation.y=face; player.act=0.4; bonkCool=0.35; Snd.swoosh(); } });
 /* Catch contests (party-catch.js): fishing and bug tournaments and co-op catch goals, played anywhere on the island with
    the normal spawns. Every fish or bug you catch is reported to it (Bug.swing and reel). */
-const CATCH = createCatch({ BOOT, ITEMS, remotes, toast, dialog, Snd, itemToast, addClams, get S(){ return S; },
+const CATCH = createCatch({ BOOT, ITEMS, remotes, toast, dialog, dialogOpen:()=>!!dlgState, Snd, itemToast, addClams, get S(){ return S; },
   addItem:(id)=>addItem(id), dropNear:(id)=>dropNear(id, player.pos.clone()), hasTool:(t)=>hasTool(t), partyActive:()=>PARTY.active || PARTY.coop.some(g=>g.mine) || RACE.on,
   floatMe:(txt)=>floatText(txt, player.pos.clone()),
   // what can be caught right now, the same pools the island spawns from: one per kind of water for fish
@@ -10607,7 +10607,7 @@ const CATCH = createCatch({ BOOT, ITEMS, remotes, toast, dialog, Snd, itemToast,
   residentNames:()=>residents.filter(r=>!r.removed).map(r=>({ id:r.spec.id, name:r.spec.name })) });
 // Races: the Rowboat Race, the Bike Race and Leaky Rowboat happen on their own race island, a separate scene like Cay Bay
 let raceSaved=null;
-const RACE = createRaces({ player, remotes, BOOT, toast, dialog, Snd, nameTag, itemToast, addClams, camera, resetLimbs, fade,
+const RACE = createRaces({ player, remotes, BOOT, toast, dialog, dialogOpen:()=>!!dlgState, Snd, nameTag, itemToast, addClams, camera, resetLimbs, fade,
   get S(){ return S; }, hud:$('#hud'),
   addItem:(id)=>addItem(id), dropNear:(id,at)=>dropNear(id,at), buddies:(n)=>PARTY_BUDDIES(n),
   buildChar:(id)=>{ const r=remotes.get(id); return buildPlayer({ look:(r&&r.lk)||CH.lookCode(CH.residentLook(id,'friend')) }); },

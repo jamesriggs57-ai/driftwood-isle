@@ -674,10 +674,11 @@ ${note('Relics can\'t be sold, gifted, mailed or traded. A storage chest holds t
 
 { id:'party', group:'away', title:'Party games', html:`
 <p>Start one from Menu &gt; Party games or Friends &gt; Here now. Each game has a card: <b>Play</b> asks everyone on the island to join (up to 4 players), <b>Practice</b> puts islanders in with you instead (no prizes). A ring pops up on the flattest spot nearby. Bonk Ball's ring is the biggest; if there isn't room for it, it uses a smaller one.</p>
+<p>Everyone who joins gets a popup with the rules. The countdown never starts while anyone taking part still has that popup open: if the host presses Start early, the game starts by itself once the last player clicks through. Practice starts as soon as you close the rules. This works the same for team games, catch contests and races.</p>
 <table class="t"><tr><th>Game</th><th>How to win</th></tr>
-<tr><td>Bonk Ball (3 min, first to 5)</td><td>Whack a beach ball into someone else's goal. The axe hits hardest, the shovel scoops it high. A fast ball knocks people over.</td></tr>
+<tr><td>Bonk Ball (3 min, first to 5)</td><td>Whack a beach ball into someone else's goal. The axe hits hardest, the shovel scoops it high. A fast ball knocks people over. Knock it into your own goal and you lose a point (scores never drop below 0).</td></tr>
 <tr><td>Crown Keeper (2:30, first to 30)</td><td>Stand alone in the glowing ring for a point a second. Two or more in it: nobody scores. Bonk rivals out. The ring moves every 16 seconds.</td></tr>
-<tr><td>Bonk-sket-ball (3 min, first to 10)</td><td>Everyone has a raised hoop in their color. Get the little ball down through your own hoop: 1 point, or 2 from behind the painted line. Walk into the ball to dribble it.</td></tr>
+<tr><td>Bonk-sket-ball (3 min, first to 10)</td><td>Everyone has a raised hoop in their color. Get the little ball down through your own hoop: 1 point, or 2 from behind the painted line. Walk into the ball to dribble it. Put it through someone else's hoop and you lose those points; they get nothing.</td></tr>
 <tr><td>Bonk-a-mole (75 sec, most points)</td><td>Critters pop out of 15 holes for a moment. Face one and Swing to bonk it. Moles are 1 point, golden moles 3 (they duck fast), spiky urchins take 2 off and bounce you back. The last 15 seconds are a frenzy.</td></tr>
 <tr><td>Bonk-a-mole, team (75 sec)</td><td>Everyone fills one team meter before time runs out. The meter is 12 plus 24 for each player, islanders included. Big helmet moles need two players to bonk them within 0.8 seconds of each other, and give each of them 3.</td></tr></table>
 <h3>Bonk-sket-ball shots</h3>

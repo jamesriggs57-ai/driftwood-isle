@@ -160,16 +160,20 @@ function applyBall(P, a) { const b = P.hb, f = (v, d) => Number.isFinite(+v) ? +
 
 function score(P, h, A) {
   const pts = P.sf && Math.hypot(P.sf[0] - h.g.gx, P.sf[1] - h.g.gz) >= LINE ? 2 : 1;
-  const who = P.players.find(p => p.id === h.owner); if (!who) return;
-  who.score += pts; P.scoreLock = 1; P.hold = SCORE_HOLD;
-  A.send({ k: 'xhs', id: P.id, by: h.owner, pts, a: +h.a.toFixed(3) }); onScore(P, h.owner, pts, A);
-  if (who.score >= HOOPS.win) setTimeout(() => { if (A.P === P && P.isHost && P.ph === 'play') A.endGame(); }, 900);
+  // someone else's ball through your hoop is their own goal: it costs them the points (never below 0) and gives you nothing
+  const shooter = P.lh && P.lh !== h.owner ? P.players.find(p => p.id === P.lh) : null;
+  const who = shooter || P.players.find(p => p.id === h.owner); if (!who) return;
+  const wrong = !!shooter;
+  who.score = wrong ? Math.max(0, who.score - pts) : who.score + pts; P.scoreLock = 1; P.hold = SCORE_HOLD;
+  A.send({ k: 'xhs', id: P.id, by: who.id, pts, a: +h.a.toFixed(3), w: wrong ? 1 : 0, ho: h.owner }); onScore(P, who.id, pts, A, wrong ? h.owner : null);
+  if (!wrong && who.score >= HOOPS.win) setTimeout(() => { if (A.P === P && P.isHost && P.ph === 'play') A.endGame(); }, 900);
   A.broadcast();
 }
-function onScore(P, by, pts, A) {
-  const C = A.C, h = myHoop(P, by), nm = by === A.myId() ? 'You' : ((P.players.find(p => p.id === by) || {}).name || 'Someone');
+function onScore(P, by, pts, A, intoOwner) {
+  const C = A.C, h = myHoop(P, intoOwner || by), nm = by === A.myId() ? 'You' : ((P.players.find(p => p.id === by) || {}).name || 'Someone');
   P.hold = SCORE_HOLD;
   if (h && h.g) { const at = h.g.rim.clone(); C.sparkBurst(at, 20, 4, 0xfff0b0); for (const col of A.COLS) C.puff(at, col, 5, 0.8, 2.5, 0.8, 0.9); const net = P.hoopObjs[(P.hoops || []).indexOf(h)]; if (net) P.swish = { o: net.userData.net, t: 0.5 }; }
+  if (intoOwner) { C.Snd.boing(); A.bigText(`Wrong hoop! -${pts} ${nm}`, 1.6, true); return; }
   C.Snd.fanfare(); A.bigText(`${pts === 2 ? 'Swish! +2' : 'Swish! +1'} ${nm}`, 1.6, true);
 }
 
@@ -236,7 +240,7 @@ function applyState(P, m, A) {
 }
 function net(P, from, d, A, isHost) {
   if (d.k === 'xhb' && P.hb && Array.isArray(d.b) && from !== A.myId() && !(P.hold > 0)) { applyBall(P, d.b); P.lh = from; P.sf = Array.isArray(d.sf) ? [+d.sf[0] || 0, +d.sf[1] || 0] : null; if (isHost) A.broadcast(); }
-  else if (d.k === 'xhs' && !isHost && from === P.host) onScore(P, String(d.by || ''), d.pts === 2 ? 2 : 1, A);
+  else if (d.k === 'xhs' && !isHost && from === P.host) onScore(P, String(d.by || ''), d.pts === 2 ? 2 : 1, A, d.w ? String(d.ho || '') : null);
 }
 function spot(P, id, A) {
   const h = (P.hoops || hoopList(P)).find(q => q.owner === id), a = h ? h.a : Math.PI / 2, d = P.R - 3.2, x = P.cx + Math.cos(a) * d, z = P.cz + Math.sin(a) * d;
@@ -275,7 +279,8 @@ function kit(api) { const C = api.C; return { C, send: api.send, myId: api.myId,
   addScore: (id, n) => { const p = api.scoreOf(id); if (p) p.score = Math.max(0, p.score + n); return p; } }; }
 export const HOOPS = { name: 'Bonk-sket-ball', blurb: 'Scoop a little ball up through your own raised hoop.', R: 9.5, time: 180, win: 10, prize: 'hoopcup', go: 'Hoop!',
   how: ['Get the ball down through YOUR hoop (your color) to score. 1 point, or 2 from behind the painted line. First to 10.',
-        'Walk into the ball to dribble. Swing with the shovel to scoop it up for a shot (closer is surer), or the axe to drive it low for a pass or a steal. Act swaps between them.'],
+        'Walk into the ball to dribble. Swing with the shovel to scoop it up for a shot (closer is surer), or the axe to drive it low for a pass or a steal. Act swaps between them.',
+        'Put the ball through someone else\'s hoop and you lose those points instead. They get nothing.'],
   practice: [{ label: '1 on 1', n: 1 }, { label: '3 way', n: 2 }] };
 export default { key: 'hoops', def: HOOPS,
   make(api) { const P = api.P, A = kit(api);

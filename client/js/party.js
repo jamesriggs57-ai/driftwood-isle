@@ -19,7 +19,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const GAMES = {
   // v1.90 the Bonk Ball ring has twice the room (radius 12.7, was 9); with no flat spot that big nearby it uses the old size
   ball:  { name: 'Bonk Ball', blurb: 'Whack the beach ball into a friend\'s goal.', R: 12.7, minR: 9, time: 180, win: 5, prize: 'bonkcup',
-           how: ['Swing at the beach ball to send it flying. Get it into a friend\'s goal to score.', 'Guard your own goal. Bonking friends is allowed.'],
+           how: ['Swing at the beach ball to send it flying. Get it into a friend\'s goal to score.', 'Guard your own goal. Knock it into your own goal and you lose a point. Bonking friends is allowed.'],
            practice: [{ label: '1 on 1', n: 1 }, { label: '3 way', n: 2 }] },
   crown: { name: 'Crown Keeper', blurb: 'Hold the drifting ring by yourself to score.', R: 7, time: 150, win: 30, prize: 'crowncup',
            how: ['Stand in the glowing ring by yourself to wear the crown and earn points.', 'The ring drifts around the whole time, so keep chasing it. If two of you are in it, nobody scores. Bonk them out!'],
@@ -32,6 +32,9 @@ const SOFT = new Set(['tree', 'rock', 'stump', 'weed', 'dig', 'item', 'furn']); 
 const COOP_WIN = 400, COOP_TRY = 150;   // co-op add-on prizes, per real player, only with 2+ real players
 const MAXP = 4, BR = 0.5, ZONE_R = 2.1, ZONE_SPEED = 1.5, COUNT = 3, END_T = 8, LOBBY_MAX = 300;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+// the lobby line while Start is waiting on people still reading the rules popup
+const readWait = (list, me) => { const n = list.map(p => p.id === me ? 'you' : esc(p.name)); if (!n.length) return 'Starting...';
+  return `Starts once ${n.join(' and ')} ${n.length === 1 && n[0] !== 'you' ? 'clicks' : 'click'} through the rules`; };
 const num = (v, d = 0) => Number.isFinite(+v) ? +v : d;
 const fmtT = s => { s = Math.max(0, Math.ceil(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 
@@ -46,6 +49,8 @@ export function createParty(C) {
   const send = d => { if (C.BOOT.sendLive) C.BOOT.sendLive({ t: 'game', d }); };
   let P = null;          // the game this device knows about
   let ui = null, bigT = 0, snapT = 0, lastHitSend = 0, lastLocalHit = -9, now = 0, dismissed = null, ballHitMe = 0;
+  // the how-to-play popup: the round never starts while anyone taking part still has it open
+  let readFor = null, howPending = false;
   // team games (everyone on one side, islanders can help)
   const coopBusy = () => COOP.some(g => g.mine);
   const coopH = { busy: () => !!(P && (P.isHost || P.joined)) || coopBusy() || !!(C.catchBusy && C.catchBusy()), findArena };
@@ -347,14 +352,21 @@ export function createParty(C) {
           players: [{ id: myId(), name: myName(), score: 0, slot: 0 }], isHost: true, joined: true, goalLock: 0, ballHold: 0 };
     if (practice) { P.practice = true; addBots(practice.n || (game === 'ball' ? practice.ball || 1 : game === 'crown' ? practice.crown || 2 : G0.bots || 2)); if (!P.bots.length) { P = null; C.toast('No islanders are free to play right now.'); return; } }
     buildArena(); setPartyMode(true); renderUI();
-    if (practice) { C.dialog(G0.name + ' practice', 560, [...G0.how, `Practicing with ${P.bots.map(b => b.name).join(' and ')}. No prizes, just for fun.`], () => { if (P && P.practice && P.ph === 'lobby') startGame(); }); teleportToSpot(true); placeBots(); return; }
+    P.reading = new Set([myId()]);
+    if (practice) { showHow([...G0.how, `Practicing with ${P.bots.map(b => b.name).join(' and ')}. No prizes, just for fun.`], G0.name + ' practice'); P.wantStart = true; teleportToSpot(true); placeBots(); return; }
     teleportToSpot(true);
-    C.dialog(G0.name, 560, [...G0.how, peersHere() ? 'Friends here can join now. Press Start when everyone is in.' : 'Nobody else is here. Friends who arrive can join before you press Start, or pick Practice for islanders to play against.'], null);
+    showHow([...G0.how, peersHere() ? 'Friends here can join now. Press Start when everyone is in.' : 'Nobody else is here. Friends who arrive can join before you press Start, or pick Practice for islanders to play against.']);
     broadcast(true); }
   function peersHere() { let n = 0; for (const r of remotes.values()) if (r.seen) n++; return n; }
+  // open the rules popup; I count as still reading until it (or anything that replaced it) is closed
+  function showHow(lines, title) { if (!P) return; readFor = P.id; howPending = false; C.dialog(title || GAMES[P.game].name, 560, lines, null); }
+  function readersLeft() { return P && P.reading ? P.players.filter(p => P.reading.has(p.id)) : []; }
+  // host: someone finished reading
+  function doneReading(id) { if (!P || !P.isHost || !P.reading || !P.reading.has(id)) return; P.reading.delete(id); if (P.wantStart && !readersLeft().length) startGame(); else { renderUI(); broadcast(); } }
   function broadcast(full) {
     if (!P || !P.isHost || P.practice) return;
     const d = { k: 'st', id: P.id, g: P.game, h: P.host, hn: P.hostName, c: [P.cx, P.cz], r: P.R, ph: P.ph, left: +P.left.toFixed(1), pl: P.players.map(p => [p.id, p.name, +p.score.toFixed(1), p.slot]) };
+    if (P.ph === 'lobby') { d.rd = readersLeft().map(p => p.id); d.ws = P.wantStart ? 1 : 0; }
     if (P.ball) d.b = [P.ball.p.x, P.ball.p.y, P.ball.p.z, P.ball.v.x, P.ball.v.y, P.ball.v.z].map(v => +v.toFixed(2)), d.lh = P.lh || '', d.bh = +(P.ballHold || 0).toFixed(2);
     if (P.frozenGoals) d.fg = P.frozenGoals.map(g => [+g.a.toFixed(4), g.owner, g.name, g.slot]);
     if (P.zone) d.z = [P.zone.tx, P.zone.tz], d.ho = P.holder || '';
@@ -364,6 +376,7 @@ export function createParty(C) {
   function hostTick(dt) {
     P.left -= dt;
     if (P.practice && P.ph === 'lobby') P.left = LOBBY_MAX;
+    if (P.ph === 'lobby' && P.wantStart) P.left = Math.max(P.left, 30);   // Start was pressed: don't put it away while someone finishes reading
     if (P.ph === 'lobby' && P.left <= 0) { closeGame('The game was never started, so it was put away.'); return; }
     if (P.ph === 'count' && P.left <= 0) { P.ph = 'play'; P.left = GAMES[P.game].time; onPhase(); }
     else if (P.ph === 'play' && P.left <= 0) endGame();
@@ -375,6 +388,8 @@ export function createParty(C) {
     snapT -= dt; if (snapT <= 0) { snapT = P.ph === 'play' ? 0.1 : 0.4; broadcast(); } }
   function startGame() {
     if (!P || !P.isHost || P.ph !== 'lobby') return;
+    if (readersLeft().length) { P.wantStart = true; renderUI(); broadcast(); return; }   // starts by itself once everyone has clicked through the rules
+    P.wantStart = false;
     P.ph = 'count'; P.left = COUNT; P.prize = !P.practice && P.players.filter(p => !p.bot).length >= 2; P.players.forEach(p => p.score = 0); P.winners = null;
     if (P.game === 'ball') { P.frozenGoals = goalAngles(P); syncGoals(); resetBall(true); }
     if (P.game === 'crown') { P.zone.tx = P.cx; P.zone.tz = P.cz; P.zt = 0; P.zang = -Math.PI / 2; P.zdir = 1; P.zflip = undefined; }
@@ -384,7 +399,8 @@ export function createParty(C) {
   function resetBall(now0) { const b = P.ball; b.p.set(P.cx, C.groundY(P.cx, P.cz) + 3.2, P.cz); b.v.set(0, 0, 0); P.lh = ''; P.ballHold = now0 ? 0 : 0.01; }
   function scoreGoal(gl) {
     const by = P.lh, own = by && by === gl.owner, scorer = P.players.find(p => p.id === by);
-    if (scorer && !own) scorer.score += 1;
+    // an own goal costs the player who knocked it in a point (never below 0)
+    if (scorer) scorer.score = own ? Math.max(0, scorer.score - 1) : scorer.score + 1;
     P.goalLock = 1.8; P.ballHold = 1.6;
     send({ k: 'goal', id: P.id, by: by || '', into: gl.owner, own: own ? 1 : 0, a: +gl.a.toFixed(3) }); onGoal(by, gl.owner, !!own, gl.a);
     if (scorer && scorer.score >= GAMES.ball.win) setTimeout(() => { if (P && P.isHost && P.ph === 'play') endGame(); }, 900);
@@ -433,7 +449,7 @@ export function createParty(C) {
     if (P.ball) P.ballHold = 1.6;
     const gx = P.cx + Math.cos(a) * (P.R + 0.6), gz = P.cz + Math.sin(a) * (P.R + 0.6), gp = new THREE.Vector3(gx, C.groundY(gx, gz) + 1, gz);
     C.sparkBurst(gp, 22, 5, 0xfff0b0); for (const col of COLS) C.puff(gp, col, 6, 1, 3, 0.9, 1.1); C.Snd.fanfare();
-    bigText(own ? `Own goal! (${name(by)})` : by ? `GOAL! ${name(by)} ${by === myId() ? 'score' : 'scores'}!` : 'GOAL!', 1.8, true); }
+    bigText(own ? `Own goal! -1 ${name(by)}` : by ? `GOAL! ${name(by)} ${by === myId() ? 'score' : 'scores'}!` : 'GOAL!', 1.8, true); }
   function spotFor(id) {
     if (P.ext && P.ext.spot) { const s = P.ext.spot(id); if (s) return s; }   // v1.90 add-on games can place players
     if (P.game === 'ball') { const gl = (P.goals || goalAngles(P)).find(g => g.owner === id); const a = gl ? gl.a : Math.PI / 2, d = gl && gl.owner ? P.R - 1.6 : 3, x = P.cx + Math.cos(a) * d, z = P.cz + Math.sin(a) * d; return [x, z, Math.atan2(P.cx - x, P.cz - z)]; }
@@ -459,8 +475,9 @@ export function createParty(C) {
       if (d.k === 'join') { if (P.ph !== 'lobby') { send({ k: 'full', id: P.id, to: from, why: 'started' }); return; } if (P.players.some(p => p.id === from)) { broadcast(); return; }
         if (P.players.length >= MAXP) { send({ k: 'full', id: P.id, to: from, why: 'full' }); return; }
         const used = new Set(P.players.map(p => p.slot)); let s = 0; while (used.has(s)) s++;
-        P.players.push({ id: from, name: nm(from), score: 0, slot: s }); C.toast(`${nm(from)} joined ${GAMES[P.game].name}!`); C.Snd.pop(); syncGoals(); renderUI(); broadcast(); }
+        P.players.push({ id: from, name: nm(from), score: 0, slot: s }); if (P.reading) P.reading.add(from); C.toast(`${nm(from)} joined ${GAMES[P.game].name}!`); C.Snd.pop(); syncGoals(); renderUI(); broadcast(); }
       else if (d.k === 'leave') dropPlayer(from);
+      else if (d.k === 'rd') doneReading(from);
       else if (d.k === 'hit' && P.ball && Array.isArray(d.b) && P.players.some(p => p.id === from) && !(P.ballHold > 0)) { applyBall(d.b); P.lh = from; broadcast(); }
       else if (P.ext && d.k[0] === 'x' && P.players.some(p => p.id === from)) P.ext.net(from, d, true);
       return; }
@@ -482,6 +499,9 @@ export function createParty(C) {
       if (P.ball && Array.isArray(d.b)) { P.lh = String(d.lh || ''); const hold = num(d.bh); if (hold > 0 && !(P.ballHold > 0)) P.ballHold = hold; if (now - lastLocalHit > 0.35) correctBall(d.b); }
       if (P.zone && Array.isArray(d.z)) { P.zone.tx = num(d.z[0], P.cx); P.zone.tz = num(d.z[1], P.cz); P.holder = String(d.ho || ''); }
       if (Array.isArray(d.w)) { P.winners = d.w.map(String); P.prize = !!d.pz; }
+      P.reading = new Set(Array.isArray(d.rd) ? d.rd.map(String) : []); P.wantStart = !!d.ws;
+      // the host still thinks I'm reading but my popup is gone (or never opened): tell it again
+      if (P.joined && P.ph === 'lobby' && P.reading.has(myId()) && readFor !== P.id && !howPending) send({ k: 'rd', id: P.id });
       if (P.ext) { if (d.x !== undefined) P.ext.unpack(d.x); P.coopWin = d.cw === undefined ? undefined : !!d.cw; }
       if (prevPh !== P.ph && !fresh) onPhase();
       else if (fresh && P.ph === 'end') { /* arrived at the very end: just show the arena going away */ }
@@ -495,12 +515,14 @@ export function createParty(C) {
   function applyBall(a) { const b = P.ball; b.p.set(num(a[0], b.p.x), num(a[1], b.p.y), num(a[2], b.p.z)); b.v.set(clamp(num(a[3]), -30, 30), clamp(num(a[4]), -30, 30), clamp(num(a[5]), -30, 30)); P.ballHold = 0; }
   function correctBall(a) { const b = P.ball, t = new THREE.Vector3(num(a[0]), num(a[1]), num(a[2])); if (b.p.distanceTo(t) > 2.2) b.p.copy(t); else b.p.lerp(t, 0.35); b.v.set(num(a[3]), num(a[4]), num(a[5])); }
   function dropPlayer(id) { if (!P || !P.isHost) return; const p = P.players.find(q => q.id === id); if (!p || id === P.host) return;
-    P.players = P.players.filter(q => q.id !== id); C.toast(`${p.name} left the game.`); if (P.ph === 'lobby') syncGoals(); renderUI(); broadcast(); }
+    P.players = P.players.filter(q => q.id !== id); C.toast(`${p.name} left the game.`); if (P.ph === 'lobby') syncGoals();
+    if (P.reading && P.reading.delete(id) && P.wantStart && P.ph === 'lobby' && !readersLeft().length) { startGame(); return; }
+    renderUI(); broadcast(); }
   // someone left the island
   function onLeave(id) { for (const g of COOP) g.onLeave(id); if (!P) return; if (P.isHost) { dropPlayer(id); return; } if (id === P.host) { const was = P.joined; teardown(true); P = null; setPartyMode(false); renderUI(); if (was) C.toast('The host left, so the game ended.'); } }
-  function join() { if (!P || P.joined || P.ph !== 'lobby') return; if (C.knockedDown()) return; send({ k: 'join', id: P.id }); C.Snd.click(); P.wantJoin = true; renderUI();
-    // once the host lists me, hop over
-    const id = P.id; const wait = setInterval(() => { if (!P || P.id !== id || P.ph !== 'lobby') { clearInterval(wait); return; } if (P.joined) { clearInterval(wait); teleportToSpot(true); C.dialog(GAMES[P.game].name, 560, GAMES[P.game].how, null); } }, 150); setTimeout(() => clearInterval(wait), 6000); }
+  function join() { if (!P || P.joined || P.ph !== 'lobby') return; if (C.knockedDown()) return; send({ k: 'join', id: P.id }); C.Snd.click(); P.wantJoin = true; howPending = true; renderUI();
+    // once the host lists me, hop over and read the rules (the host waits for me to click through them)
+    const id = P.id; const wait = setInterval(() => { if (!P || P.id !== id || P.ph !== 'lobby') { clearInterval(wait); howPending = false; return; } if (P.joined) { clearInterval(wait); teleportToSpot(true); showHow(GAMES[P.game].how); } }, 150); setTimeout(() => { clearInterval(wait); howPending = false; }, 6000); }
   function leave(quiet) {
     if (!P) return;
     if (P.isHost) { closeGame(quiet || P.practice ? null : 'You put the game away.'); return; }
@@ -523,7 +545,9 @@ export function createParty(C) {
     // the big text (countdown, goals, winner) fades on its own timer, even after the game is put away
     bigT -= dt; if (bigT <= 0 && ui && ui.big.classList.contains('show')) ui.big.classList.remove('show');
     for (const g of COOP) g.update(dt, t);
-    if (!P) return;
+    if (!P) { readFor = null; return; }
+    if (readFor && (readFor !== P.id || !C.dialogOpen())) { const was = readFor; readFor = null;
+      if (was === P.id) { if (P.isHost) doneReading(myId()); else if (P.joined) send({ k: 'rd', id: P.id }); } }
     if (P.isHost) hostTick(dt); else if (P) { P.left -= dt; if (P.ph === 'end' && P.left < -6) { teardown(true); P = null; setPartyMode(false); renderUI(); return; } }
     if (!P || !P.root) return;
     keepHidden(); fence();
@@ -606,6 +630,7 @@ body.partyOn #hud.magic #swingBtn{display:none}`;
     else if (P.ph === 'play') { sub = `<span data-t>${fmtT(P.left)}</span> · ${G0.coop || (P.ext && P.ext.sub) ? '<span data-x></span>' : 'first to ' + G0.win}`; btns = P.joined ? `<button class="alt" data-a="${P.isHost ? 'cancel' : 'leave'}" style="padding:2px 9px;font-size:12px;border-width:2px">${P.isHost ? 'End game' : 'Leave'}</button>` : ''; }
     else { sub = 'Game over'; if (P.practice) btns = `<button data-a="again">Play again</button><button class="alt" data-a="cancel">Done</button>`; }
     if (P.practice && P.ph === 'lobby') { sub = 'Practice'; btns = `<button data-a="start">Start</button><button class="alt" data-a="cancel">Put away</button>`; }
+    if (P.ph === 'lobby' && P.joined && P.wantStart) { sub = readWait(readersLeft(), me); if (P.isHost) btns = `<button class="alt" data-a="cancel">Put away</button>`; }
     if (P.practice && (P.ph === 'play' || P.ph === 'count')) btns = `<button class="alt" data-a="cancel" style="padding:2px 9px;font-size:12px;border-width:2px">Stop</button>`;
     const inline = (P.ph === 'play' || P.ph === 'count') && btns;   // during play the small button sits on the title line to keep the box short
     b.innerHTML = `<div class="pt" style="display:flex;align-items:center;gap:6px;width:100%">${esc(G0.name)} <small style="flex:1">${sub}</small>${inline ? btns : ''}</div>${P.ph === 'lobby' && !P.joined ? '' : `<div class="chips">${chips}</div>`}${btns && !inline ? `<div class="row2">${btns}</div>` : ''}`;

@@ -28,6 +28,9 @@ export const COLS = [0xef7a5a, 0x4fb8c8, 0xf2c24a, 0xa98ad8], CSS = ['#ef7a5a', 
 const SOFT = new Set(['tree', 'rock', 'stump', 'weed', 'dig', 'item', 'furn']);
 const MAXP = 4, COUNT = 3, END_T = 8, LOBBY_MAX = 300, B_SPEED = 4.3;
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+// the lobby line while Start is waiting on people still reading the rules popup
+export const readWait = (list, me) => { const n = list.map(p => p.id === me ? 'you' : esc(p.name)); if (!n.length) return 'Starting...';
+  return `Starts once ${n.join(' and ')} ${n.length === 1 && n[0] !== 'you' ? 'clicks' : 'click'} through the rules`; };
 const num = (v, d = 0) => Number.isFinite(+v) ? +v : d;
 export const fmtT = s => { s = Math.max(0, Math.ceil(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 
@@ -70,6 +73,11 @@ export function createCoop(C, def, H) {
   const myName = () => (C.BOOT.user && C.BOOT.user.displayName) || C.S.player || 'You';
   const online = () => !!C.BOOT.sendLive && !!C.BOOT.myId;
   let G = null, dismissed = null, snapT = 0, now = 0, rendered = '', hudKey = '';
+  // the how-to-play popup: the round never starts while anyone taking part still has it open
+  let readFor = null, howPending = false;
+  function showHow(lines) { if (!G) return; readFor = G.id; howPending = false; C.dialog(def.name, 560, lines, null); }
+  function readersLeft() { return G && G.reading ? G.players.filter(p => G.reading.has(p.id)) : []; }
+  function doneReading(id) { if (!G || !G.isHost || !G.reading || !G.reading.has(id)) return; G.reading.delete(id); if (G.wantStart && G.ph === 'lobby' && !readersLeft().length) startGame(); else { render(); broadcast(); } }
   const send = d => { if (C.BOOT.sendLive && G && !G.practice) C.BOOT.sendLive({ t: 'game', d: Object.assign({ k: 'co', g: def.key, id: G.id }, d) }); };
 
   /* ---------- where people are ---------- */
@@ -150,26 +158,31 @@ export function createCoop(C, def, H) {
     if (def.ringR) buildRing();
     def.setup(G);
     if (practice) { addBots(def.buddies || 2); if (!G.bots.length) { teardown(G); G = null; C.toast('No islanders are free to play right now.'); return; } }
+    G.reading = new Set([myId()]);
     setMode(true); render();
     const lines = [...def.how];
     if (practice) { lines.push(`${G.bots.map(b => b.name).join(' and ')} ${G.bots.length > 1 ? 'are' : 'is'} on your team. No prizes, just for fun.`);
-      C.dialog(def.name, 560, lines, () => { if (G && G.practice && G.ph === 'lobby') startGame(); }); if (def.ringR) { placeBots(); goToSpot(true); } return; }
+      showHow(lines); G.wantStart = true; render(); if (def.ringR) { placeBots(); goToSpot(true); } return; }
     lines.push(peersHere() ? 'Friends here can join now. Press Start when everyone is in.' : 'Nobody else is here. Friends who arrive can join before you press Start, or pick Practice for islanders to help.');
-    C.dialog(def.name, 560, lines, null); if (def.ringR) goToSpot(true);
+    showHow(lines); if (def.ringR) goToSpot(true);
     broadcast(); }
   function startGame() {
     if (!G || !G.isHost || G.ph !== 'lobby') return;
+    if (readersLeft().length) { G.wantStart = true; render(); broadcast(); return; }   // starts by itself once everyone has clicked through the rules
+    G.wantStart = false;
     G.ph = 'count'; G.left = COUNT; G.el = 0; G.result = null; G.prized = false; G.players.forEach(p => p.score = 0);
     G.prize = !G.practice && G.players.filter(p => !p.bot).length >= 2;
     def.begin(G); placeBots(); onPhase(); broadcast(); }
   function broadcast() {
     if (!G || !G.isHost || G.practice) return;
     const d = { op: 'st', h: G.host, hn: G.hostName, c: [G.cx, G.cz], ph: G.ph, left: +G.left.toFixed(1), el: +G.el.toFixed(2), pl: G.players.map(p => [p.id, p.name, p.slot, Math.round(p.score)]) };
+    if (G.ph === 'lobby') { d.rd = readersLeft().map(p => p.id); d.ws = G.wantStart ? 1 : 0; }
     if (G.data) d.s = def.snap(G); if (G.result) d.r = [G.result.win ? 1 : 0, G.result.line, G.prize ? 1 : 0];
     send(d); }
   function hostTick(dt) {
     G.left -= dt;
     if (G.practice && G.ph === 'lobby') G.left = LOBBY_MAX;
+    if (G.ph === 'lobby' && G.wantStart) G.left = Math.max(G.left, 30);   // Start was pressed: don't put it away while someone finishes reading
     if (G.ph === 'lobby' && G.left <= 0) { close('The game was never started, so it was put away.'); return; }
     if (G.ph === 'count' && G.left <= 0) { G.ph = 'play'; G.left = def.time; G.el = 0; onPhase(); }
     else if (G.ph === 'play') { G.el += dt; def.hostTick(G, dt); if (G.left <= 0 || (def.over && def.over(G))) endGame(); }
@@ -231,8 +244,9 @@ export function createCoop(C, def, H) {
       if (d.op === 'join') { if (G.ph !== 'lobby') { send({ op: 'full', to: from, why: 'started' }); return; } if (G.players.some(p => p.id === from)) { broadcast(); return; }
         if (G.players.length >= MAXP) { send({ op: 'full', to: from, why: 'full' }); return; }
         const used = new Set(G.players.map(p => p.slot)); let s = 0; while (used.has(s)) s++;
-        G.players.push({ id: from, name: nm(from), slot: s, score: 0 }); C.toast(`${nm(from)} joined ${def.name}!`); C.Snd.pop(); render(); broadcast(); }
+        G.players.push({ id: from, name: nm(from), slot: s, score: 0 }); if (G.reading) G.reading.add(from); C.toast(`${nm(from)} joined ${def.name}!`); C.Snd.pop(); render(); broadcast(); }
       else if (d.op === 'leave') dropPlayer(from);
+      else if (d.op === 'rd') doneReading(from);
       else if (d.op === 'act' && G.ph === 'play' && G.players.some(p => p.id === from)) def.act(G, from, d.a);
       return; }
     if (d.op === 'st') {
@@ -251,6 +265,9 @@ export function createCoop(C, def, H) {
       G.joined = G.players.some(p => p.id === myId());
       if (d.s && G.ph !== 'lobby') { if (!G.data && def.begin) def.begin(G, true); def.load(G, d.s); }
       if (Array.isArray(d.r)) { G.result = { win: !!d.r[0], line: String(d.r[1] || '').slice(0, 200) }; G.prize = !!d.r[2]; }
+      G.reading = new Set(Array.isArray(d.rd) ? d.rd.map(String) : []); G.wantStart = !!d.ws;
+      // the host still thinks I'm reading but my popup is gone (or never opened): tell it again
+      if (G.joined && G.ph === 'lobby' && G.reading.has(myId()) && readFor !== G.id && !howPending) send({ op: 'rd' });
       if (prev !== G.ph && !fresh) onPhase();
       setMode(G.joined); render(); return; }
     if (!G || d.id !== G.id) return;
@@ -258,11 +275,13 @@ export function createCoop(C, def, H) {
     else if (d.op === 'close' && from === G.host) { const was = G.joined && G.ph !== 'end'; teardown(G); G = null; setMode(false); render(); if (was) C.toast('The game was put away.'); }
     else if (d.op === 'full' && d.to === myId()) C.toast(d.why === 'started' ? 'That game already started. Catch the next one!' : 'That game is full (4 players).'); }
   function dropPlayer(id) { if (!G || !G.isHost) return; const p = G.players.find(q => q.id === id); if (!p || id === G.host) return;
-    G.players = G.players.filter(q => q.id !== id); C.toast(`${p.name} left the game.`); if (def.dropped) def.dropped(G, id); render(); broadcast(); }
+    G.players = G.players.filter(q => q.id !== id); C.toast(`${p.name} left the game.`); if (def.dropped) def.dropped(G, id);
+    if (G.reading && G.reading.delete(id) && G.wantStart && G.ph === 'lobby' && !readersLeft().length) { startGame(); return; }
+    render(); broadcast(); }
   function onLeave(id) { if (!G) return; if (G.isHost) { dropPlayer(id); return; } if (id === G.host) { const was = G.joined; teardown(G); G = null; setMode(false); render(); if (was) C.toast('The host left, so the game ended.'); } }
-  function join() { if (!G || G.joined || G.ph !== 'lobby') return; send({ op: 'join' }); C.Snd.click(); G.wantJoin = true; render();
-    const id = G.id, wait = setInterval(() => { if (!G || G.id !== id || G.ph !== 'lobby') { clearInterval(wait); return; } if (G.joined) { clearInterval(wait); if (def.ringR) goToSpot(true); C.dialog(def.name, 560, def.how, null); } }, 150);
-    setTimeout(() => clearInterval(wait), 6000); }
+  function join() { if (!G || G.joined || G.ph !== 'lobby') return; send({ op: 'join' }); C.Snd.click(); G.wantJoin = true; howPending = true; render();
+    const id = G.id, wait = setInterval(() => { if (!G || G.id !== id || G.ph !== 'lobby') { clearInterval(wait); howPending = false; return; } if (G.joined) { clearInterval(wait); if (def.ringR) goToSpot(true); showHow(def.how); } }, 150);
+    setTimeout(() => { clearInterval(wait); howPending = false; }, 6000); }
   function leave() {
     if (!G) return;
     if (G.isHost) { close(G.practice ? null : 'You put the game away.'); return; }
@@ -276,6 +295,9 @@ export function createCoop(C, def, H) {
   function update(dt, t) {
     now = t;
     if (UI && UI.bigT > 0) { UI.bigT -= dt; if (UI.bigT <= 0) UI.big.classList.remove('show'); }
+    if (!G) { readFor = null; return; }
+    if (readFor && (readFor !== G.id || !C.dialogOpen())) { const was = readFor; readFor = null;
+      if (was === G.id) { if (G.isHost) doneReading(myId()); else if (G.joined) send({ op: 'rd' }); } }
     if (!G) return;
     if (G.isHost) hostTick(dt);
     else { G.left -= dt; if (G.ph === 'play') G.el += dt; if (G.ph === 'end' && G.left < -6) { teardown(G); G = null; setMode(false); render(); return; } }
@@ -304,6 +326,7 @@ export function createCoop(C, def, H) {
     else if (G.ph === 'count') { sub = 'Get ready'; btns = stop; }
     else if (G.ph === 'play') { sub = `<span data-t>${fmtT(G.left)}</span> ${esc(def.clockWord || 'left')}`; btns = stop; }
     else { sub = G.result ? (G.result.win ? 'You did it!' : 'Not this time') : 'Game over'; if (G.practice) btns = `<button data-a="again">Play again</button><button class="alt" data-a="cancel">Done</button>`; }
+    if (G.ph === 'lobby' && G.joined && G.wantStart) { sub = readWait(readersLeft(), mine); if (G.isHost) btns = `<button class="alt" data-a="cancel">Put away</button>`; }
     const inline = (G.ph === 'play' || G.ph === 'count') && btns;
     const gx = (G.ph === 'play' || G.ph === 'count' || G.ph === 'end') && G.data && def.hud ? `<div class="gx" data-gx>${def.hud(G)}</div>` : '';
     const rl = G.ph === 'end' && G.result && G.result.line ? `<div class="gx">${esc(G.result.line)}</div>` : '';

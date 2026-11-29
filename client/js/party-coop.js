@@ -311,6 +311,7 @@ export function createCoop(C, def, H) {
   /* ---------- the box ---------- */
   function render() {
     const u = ensureUI(), b = u.box;
+    b.classList.toggle('mgMine', !!(G && G.joined));   // v1.96 scoreboard to the top while you play
     if (!G) { b.classList.remove('show'); rendered = ''; return; }
     const mine = myId();
     if (!G.joined && (dismissed === G.id || G.ph !== 'lobby')) {

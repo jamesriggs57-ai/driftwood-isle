@@ -23,7 +23,7 @@ const E = 0, DRY = 1, GROWING = 2, RIPE = 3, WILT = 4;
 export default {
   key: 'harvest',
   def: { name: 'Harvest Rush', R: 8, time: TIME, coop: true, bots: 2, winText: 'Harvest in!', loseText: 'Out of time!',
-         how: ['Crops sprout in waves. Act or Swing next to one to water it, then again to pick it once it\'s ripe.', 'Sprouts dry out and ripe crops wilt if you wait too long. Pick enough as a team before time runs out!'] },
+         how: ['Crops sprout in waves. Act or Swing next to one (or tap it) to water it, then again to pick it once it\'s ripe.', 'Sprouts dry out and ripe crops wilt if you wait too long. Pick enough as a team before time runs out!'] },
   make(api) {
     const { C } = api, S = { plots: [], n: 0, tg: 0, wl: 0, wave: 0, nextWave: FIRST_WAVE }, objs = [];
     let root = null;
@@ -81,6 +81,15 @@ export default {
       if (P.isHost) { if (apply(api.myId(), pl.i, what)) { fx(pl, what); api.broadcast(); } }
       else { if (what === 'w') { pl.st = GROWING; pl.t = 0; } else { pl.st = E; pl.t = 0; S.n++; } fx(pl, what); api.send({ k: 'xh', id: P.id, i: pl.i, a: what }); }
       return true; }
+    // v1.96 phones: the Act button says what the crop in front of you needs, and tapping a crop walks you over to do it
+    function label() { const P = api.P, me = C.player; if (P.ph !== 'play') return '';
+      const pl = facePick(S.plots.filter(p => p.st === DRY || p.st === RIPE), posOfPlot, me.pos, me.face, 1.7);
+      return pl ? (pl.st === DRY ? 'Water' : 'Pick') : ''; }
+    function tap(pt) {
+      if (api.P.ph !== 'play' || !pt) return null; let pl = null, bd = 1.15;
+      for (const p of S.plots) { if (p.st === E) continue; const d = Math.hypot(p.p.x - pt.x, p.p.z - pt.z); if (d < bd) { bd = d; pl = p; } }
+      if (!pl) return null; const me = C.player.pos, dx = me.x - pl.p.x, dz = me.z - pl.p.z, d = Math.hypot(dx, dz) || 1;
+      return { near: d < 1.2, to: new THREE.Vector3(pl.p.x + dx / d * 0.85, 0, pl.p.z + dz / d * 0.85), face: () => Math.atan2(pl.p.x - C.player.pos.x, pl.p.z - C.player.pos.z), go: () => act() }; }
 
     /* ---------- buddies ---------- */
     function bot(b, dt, t) {
@@ -130,5 +139,5 @@ export default {
     function sub() { return `${S.n}/${S.tg || target(api.P.players.length)} picked`; }
     function result() { return { win: S.tg > 0 && S.n >= S.tg, text: `Your team picked ${S.n} of ${S.tg} crops${S.wl ? `, and ${S.wl} wilted` : ''}.` }; }
     function teardown() { dispose(root); root = null; for (const p of S.plots) p.obj = null; }
-    return { build, start, host, bot, update, pack, unpack, net, act, swing: () => act(), sub, result, teardown, S };
+    return { build, start, host, bot, update, pack, unpack, net, act, label, tap, swing: () => act(), sub, result, teardown, S };
   } };

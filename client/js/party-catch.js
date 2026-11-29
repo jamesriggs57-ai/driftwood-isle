@@ -325,6 +325,7 @@ export function createCatch(C) {
     return P.scoring === 'kinds' ? `${T.ids.length}` : P.scoring === 'big' ? (T.best ? fmtL(T.best, k) : '0') : fmtL(T.tot, k); }
   function renderUI() {
     ensureUI(); const b = ui.box;
+    b.classList.toggle('mgMine', !!(P && P.joined));   // v1.96 scoreboard to the top while you play
     if (!P) { b.classList.remove('show'); return; }
     const G0 = G(), me = myId(), title = esc(G0.name), sub0 = G0.mode === 'vs' ? (P.scoring ? SCORING[P.scoring].name : '') : (P.goal ? GOALS[P.goal].name : '');
     if (!P.joined && (dismissed === P.id || P.ph !== 'lobby')) {

@@ -545,6 +545,7 @@ body.raceOn #joyZone{display:none!important}
   function gaugeFlash(good) { if (!ui) return; ui.flashT = 0.25; ui.flashGood = good; }
   function renderLobby() {
     ensureUI(); const b = ui.box;
+    b.classList.toggle('mgMine', !!(R && R.joined));   // v1.96 scoreboard to the top while you wait
     if (!R || on || R.practice) { b.classList.remove('show'); return; }
     const G0 = RACES[R.kind], me = myId();
     if (!R.joined && (dismissed === R.id || R.ph !== 'lobby')) {

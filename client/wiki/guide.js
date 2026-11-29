@@ -334,7 +334,9 @@ ${note('Guests can learn from Pippa and enchant, but don\'t find scrolls. On a f
 <li><b>Take out:</b> you get the seeds, starts or saplings back (a fruit tree gives back its fruit). Anything ripe is harvested first. Taking out a whole garden removes its soil too; fences and decorations aren't refunded. Taking out soil squares turns them back to grass, and plants of yours on them come out the same way. Wild plants stay where they are.</li></ul>
 <p>The editor doesn't use the shovel. The shovel never digs up anything you planted, so with the shovel out a ripe crop still harvests and a ripe flower still picks. It still digs up wild crops, wild flower clumps, stumps and dig spots.</p>
 <h3>Harvesting</h3>
-<p>No tool needed. Every harvest gives the crop plus 1 to 4 seeds. Tomatoes, herbs and berries stay planted (berries drop back a stage and are ready again in about a day). Watering speeds growth.</p>
+<p>No tool needed. Every harvest gives the crop plus 1 to 4 seeds. Tomatoes, herbs and berries stay planted (berries drop back a stage and are ready again in about a day).</p>
+<h3>How plants grow</h3>
+<p>Everything you plant (crops, flowers, shrubs and trees) grows overnight. Watered every day, a plant is ready in the number of days its catalog entry gives. A night without water grows it only about half the time, so unwatered plants take roughly twice as long. Days you don't play still count, as unwatered nights. After you pick berries, herbs or flowers, the plant regrows one step a night.</p>
 <h3>Trees and orchards</h3>
 <p>Plant fruit to grow a fruit tree; picked trees regrow fruit in 3 days. With 2+ saplings or fruit in your bag you can plant a whole block (up to 25, Tight, Roomy or Wide spacing).</p>
 <h3>Mossby</h3>

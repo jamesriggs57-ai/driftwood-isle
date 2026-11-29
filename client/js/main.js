@@ -6573,6 +6573,27 @@ function merchantDay(key){
   const gap=now-last; if (gap<3) return false;
   if (gap>=4 || mulberry32(hashStr(key+':merchant:'+S.seed))()<0.5){ S.magic.merchantLast=now; return true; }
   return false; }
+/* v1.92 PLANT GROWTH. A plant growing from seed, start or sapling takes PLANTS[sp].days nights to grow if it's watered
+   every day; an unwatered night grows with a 55% chance. Regrowing after a pick (berries, herbs, picked flowers) is one stage
+   a night, as before. Days nobody loaded the island still count, as unwatered nights (up to GROW_CATCHUP of them).
+   Growth has its own random stream, so it no longer shifts the rest of the day's rolls (shop stock and so on). */
+const GROW_CHANCE=0.55, GROW_CATCHUP=10;
+function growPlants(key){
+  const gr=mulberry32(hashStr(key+':grow:'+S.seed)), now=dayNum(key);
+  for (const p of S.plants){
+    if (p.lastGrow===key) continue;
+    const P=PLANTS[p.sp]; if (p.stage>=3) p.grown=1;
+    let nights=p.lastGrow ? now-dayNum(p.lastGrow) : 1; if (!(nights>=1)) nights=1; nights=Math.min(nights, GROW_CATCHUP);
+    let wet=!!(p.watered && p.watered!==key);   // watering counts for the first night only
+    for (let n=0; n<nights && p.stage<3; n++){
+      if (wet || gr()<GROW_CHANCE){
+        if (p.grown || p.wild || !P) p.stage++;   // regrowing: a stage a night
+        else { p.gp=(p.gp||0)+3/Math.max(1, P.days||3); while (p.gp>=0.999 && p.stage<3){ p.stage++; p.gp-=1; } }
+      }
+      wet=false;
+    }
+    if (p.stage>=3){ p.grown=1; delete p.gp; }
+    p.watered=null; p.lastGrow=key; } }
 function rollDay(){
   const key=Time.dayKey(); if (S.day && (S.day.key===key || TRIP)) return false;   // a trip island doesn't refill at midnight
   const r=mulberry32(hashStr(key+':'+S.seed)); const m=Time.month(), season=seasonOf(m);
@@ -6603,8 +6624,8 @@ function rollDay(){
         if (gardenAtXZ(x,z) || visPathDist(x,z)<1.2 || blocked(x,z,0.45) || S.plants.some(q=>Math.hypot(q.x-x,q.z-z)<1.2) || trees.some(t=>!t.removed && Math.hypot(t.pos.x-x,t.pos.z-z)<1.3)) continue;
         const sp=pool[Math.floor(fr()*pool.length)], cols=PLANTS[sp].colors;
         S.plants.push({ id:'f'+key.replace(/\W/g,'')+have+Math.floor(fr()*1e4), sp, x, z, stage:3, rot:fr()*TAU, lastGrow:key, wild:true, wf:true, color:cols[Math.floor(fr()*cols.length)] }); have++; } } }
-  // plants grow overnight (watered plants always grow)
-  if (!VISIT) for (const p of S.plants){ if (p.lastGrow===key) continue; const watered = p.watered && p.watered!==key; if (p.stage<3 && (watered || r()<0.55)) p.stage++; p.watered=null; p.lastGrow=key; }
+  // plants grow overnight (see growPlants). Residents' loads count too; each plant's lastGrow stops a night being counted twice.
+  if (CAN_EDIT) growPlants(key);
   S.day={ key, fruit:{}, branch:{}, chop:{}, rock:{}, lucky:Math.floor(r()*9), digs, weeds, weather, peddler:merchantDay(key),
     stock:pickWeighted(r, furnPool, 4, [], i=>stockWeight(i,gt)), sold:{}, garden:[...pickN(seeds,2), ...(r()<0.5?pickN(starts,1):pickN(saps,1))], gsold:{},   // v1.36: thinner daily stock (was 6 furniture, 4 seed packets, a start and a sapling)
     pstock:pickWeighted(r, Object.values(ITEMS).filter(i=>i.shop==='rare'), 2, [], i=>stockWeight(i,0)), psold:{}, chat:{}, gift:{} };
@@ -9719,7 +9740,7 @@ function plantGrid(){ const P=placing; if (!checkGrid()) return; const id=P.id, 
   let t=0; FX.add(dt=>{ t+=dt; let busy=false; made.forEach((pe,k)=>{ if (pe.removed) return; const q=Math.max(0,(t-k*0.015)/0.3); if (q<1) busy=true; pe.obj.scale.setScalar(q>=1?1:Math.max(0.001,easeOut(q)*(1+Math.sin(q*Math.PI)*0.25))); }); return busy; });
   if (made[0]) FX.hole(made[0].pos, 0.32, 1.1);
   removeItem(id, n); const g=addToGarden(cells); if (g.fence) g.fenced=[...new Set([...(g.fenced||[])])]; rebuildGardens();
-  Snd.dig(); toast(`Planted ${n} ${it.name.replace(/ (Seeds|Starts)$/,'').toLowerCase()}${PL.ptype==='crop'?`. Ready in about ${PL.days} days`:''}.`, thumb(id));
+  Snd.dig(); toast(`Planted ${n} ${it.name.replace(/ (Seeds|Starts)$/,'').toLowerCase()}${PL.ptype==='crop'?`. Ready in ${PL.days} days if you water ${n>1?'them':'it'} every day`:''}.`, thumb(id));
   save(); endPlacing(); }
 
 /* =====================================================================

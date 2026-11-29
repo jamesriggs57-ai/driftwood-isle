@@ -100,7 +100,7 @@ const DATA = {
   crops(){
     const rows = Object.entries(CROPS).map(([id,c])=>({ id, ...c, seed:ITEMS[id+'_seeds'] }));
     return '<h3>Crops</h3>' + table('tCrops', rows, [['Crop', r=>`<b>${esc(r.name)}</b>${r.story?' <span class="tag">story</span>':''}`, r=>r.name],
-      ['Seed price', r=>fmt(r.seed && r.seed.buy), r=>r.seed?r.seed.buy:0], ['Days', r=>r.days, r=>r.days], ['Harvest', r=>`${r.n[0]} to ${r.n[1]}`],
+      ['Seed price', r=>fmt(r.seed && r.seed.buy), r=>r.seed?r.seed.buy:0], ['Days (watered)', r=>r.days, r=>r.days], ['Harvest', r=>`${r.n[0]} to ${r.n[1]}`],
       ['Stays planted', r=>r.regrow?'Yes':''], ['Sells', r=>fmt(r.price), r=>r.price]])
       + '<p class="muted">Island seeds (4 per island, always in stock) cost 30. Wheat comes from Barley\'s mill story; chili, melon and sweetcorn come by post on Wren\'s trade routes.</p>';
   },
@@ -150,9 +150,9 @@ const DATA = {
     let h = '<h3>Fruit</h3>' + table('tFruit', fruit, [['Fruit', r=>`<b>${esc(r.name)}</b>`], ['Native price', r=>fmt(r.price)], ['As foreign fruit', r=>r.id==='coconut'?fmt(r.price):fmt(FOREIGN_FRUIT_PRICE)]]);
     const fl = Object.entries(PLANTS).filter(([,p])=>p.ptype==='flower').map(([id,p])=>({ id, name:p.name, days:p.days, story:p.story, night:p.night, fk:p.fk, of:p.of, it:ITEMS[id], seed:ITEMS[id+'_seeds'] }));
     const FK = { color:'rare color', hybrid:'hybrid', glow:'glows' };   // v1.44 Sprig's rare seeds
-    h += '<h3>Flowers</h3>' + table('tFlowers', fl, [['Flower', r=>`<b>${esc(r.name)}</b>${r.night?' <span class="tag">night</span>':''}${r.fk?` <span class="tag">${FK[r.fk]}</span>`:''}${r.of?`<br><span class="muted">${esc(r.of)}</span>`:''}`, r=>r.name], ['Days to bloom', r=>r.days], ['Seeds', r=>fmt(r.seed&&r.seed.buy)], ['Sells', r=>fmt(r.it.price)]]);
+    h += '<h3>Flowers</h3>' + table('tFlowers', fl, [['Flower', r=>`<b>${esc(r.name)}</b>${r.night?' <span class="tag">night</span>':''}${r.fk?` <span class="tag">${FK[r.fk]}</span>`:''}${r.of?`<br><span class="muted">${esc(r.of)}</span>`:''}`, r=>r.name], ['Days to bloom (watered)', r=>r.days], ['Seeds', r=>fmt(r.seed&&r.seed.buy)], ['Sells', r=>fmt(r.it.price)]]);
     const sap = Object.values(ITEMS).filter(i=>i.kind==='sapling' && i.buy).map(i=>({ ...i, p:PLANTS[i.plant] }));
-    h += '<h3>Saplings and shrubs</h3>' + table('tSap', sap, [['Plant', r=>`<b>${esc(r.name)}</b>`, r=>r.name], ['Type', r=>r.p?r.p.ptype:''], ['Days', r=>r.p?r.p.days:''],
+    h += '<h3>Saplings and shrubs</h3>' + table('tSap', sap, [['Plant', r=>`<b>${esc(r.name)}</b>`, r=>r.name], ['Type', r=>r.p?r.p.ptype:''], ['Days (watered)', r=>r.p?r.p.days:''],
       ['Blooms', r=>r.p&&r.p.bloom&&r.p.bloom.length?months(r.p.bloom):''], ['Buy', r=>fmt(r.buy), r=>r.buy]]);
     return h;
   },

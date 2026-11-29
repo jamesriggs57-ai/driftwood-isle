@@ -10250,25 +10250,34 @@ function setPlayerLook(code){ S.look=code; save(); player.obj=swapLook(player.ob
 /* ---------- Start screen ---------- */
 const isNew=!S.player || (BOOT.mode==='account' && !S.island);
 if (isNew && S.player) $('#inName').value=S.player;
-if (!isNew){ $('#newForm').classList.add('hide'); $('#backMsg').classList.remove('hide'); $('#backMsg').textContent= TRIP ? `You sailed to ${S.island}. ${(PLAN&&PLAN.blurb)||(TRIP_THEMES[TRIP_THEME]||{}).blurb||''} Talk to Skipper Wick on the dock to sail home.` : 'Welcome back to '+S.island+', '+S.player+'!'; $('#bStart').textContent='Continue'; }
+/* v1.99 the loading screen (index.html #loadView) stays up while the island builds. A new player then gets the name form;
+   everyone else (a returning player, or anyone arriving from a trip, a visit or home again) goes straight in, no Continue tap. */
+clearTimeout(window.__ldSlow);
+if (isNew) $('#start').classList.remove('loadingMode','travel');
+// the loading screen fades out over the island, then goes
+function closeStart(){ const el=$('#start'); if (!el) return; el.classList.add('out'); setTimeout(()=>el.remove(), 480); }
+// with no tap to start, sound wakes up on the first touch or key
+function wakeSound(){ const wake=()=>{ if (Snd.ctx && Snd.ctx.state==='suspended') Snd.ctx.resume().catch(()=>{}); }; addEventListener('pointerdown', wake, { once:true }); addEventListener('keydown', wake, { once:true }); }
 $('#loading').textContent='';
 $('#bStart').onclick=async()=>{
   if (!S.look && (MAGIC_RET||PORTAL_RET) && !isNew){ S.look=CH.lookCode(CH.defaultLook()); player.obj=swapLook(player.obj, buildPlayer({ look:S.look })); }
   if ((MAGIC_RET||PORTAL_RET) && !isNew){ $('#start').remove(); started=true; Snd.init(S.settings, World); updateHUD(); if (MAGIC_RET) magicArrive(MAGIC_RET); else portalArrive();
-    const wake=()=>{ if (Snd.ctx && Snd.ctx.state==='suspended') Snd.ctx.resume(); }; addEventListener('pointerdown', wake, { once:true }); addEventListener('keydown', wake, { once:true }); return; }
+    wakeSound(); return; }
   if (isNew){ S.player=($('#inName').value||'').trim()||'Sam'; S.island=($('#inIsle').value||'').trim()||'Pebblewick'; save(); }
   if (!S.look){ $('#start').style.visibility='hidden';
     const L=await openCreator({ look:CH.defaultLook(), owned:wardrobeOwned(), title: isNew ? 'Make your character' : 'Pick your new look', sub: isNew ? 'Welcome to '+S.island+', '+S.player+'!' : '', doneLabel: isNew ? 'Let\'s go!' : 'Done' });
     setPlayerLook(CH.lookCode(L)); }
-  Snd.init(S.settings, World); if(Snd.ctx && Snd.ctx.state==='suspended') Snd.ctx.resume();
-  $('#start').remove(); started=true; updateHUD();
+  Snd.init(S.settings, World); if(Snd.ctx && Snd.ctx.state==='suspended') Snd.ctx.resume().catch(()=>{});
+  if (!isNew) wakeSound();
+  closeStart(); started=true; updateHUD();
   const p=residents[0];
   if (isNew) setTimeout(()=>dialog(p.spec.name, p.spec.voice, [fill('Oh! Hi hi! You must be {p}! Welcome to {isle}, {c}!',{c:p.spec.catch}), 'Pemberton\'s shop by the plaza has tools. Come say hi to everyone, okay?']), 700);
   else if (S.migratedFrom1){ delete S.migratedFrom1; save(); setTimeout(()=>dialog(p.spec.name, p.spec.voice, [fill('{p}! Did you notice? The island got so much BIGGER overnight, {c}!',{c:p.spec.catch}), 'There\'s a river, a pond, and four new neighbors! And the stall sells tools now. You\'ll need them for bugs, fish and digging.', 'Your old furniture is safe. Anything that didn\'t fit went back in your bag.']), 700); }
-  else if (TRIP) toast(`Welcome to ${S.island}!`, null, 'new', 'Gather all you like. Skipper Wick will take you home when you\'re ready.');
+  else if (TRIP) toast(`Welcome to ${S.island}!`, null, 'new', esc(`${(PLAN&&PLAN.blurb)||(TRIP_THEMES[TRIP_THEME]||{}).blurb||''} Gather all you like. Skipper Wick on the dock will take you home when you're ready.`.trim()));
+  else if (VISIT && BOOT.host) toast(`Welcome to ${BOOT.host.name}'s island!`, null, 'new', esc(`${BOOT.host.island ? BOOT.host.island+'. ' : ''}${BOOT.role==='resident' ? 'You are a resident here: you can change things like the owner can.' : 'Look around, pick fruit and shop. Your bag and clams are your own.'}`));
   else { toast('Welcome back, '+S.player+'!'); setTimeout(tripRecap, 900); }
 };
-if ((MAGIC_RET||PORTAL_RET) && !isNew) $('#bStart').onclick();
+if (!isNew) $('#bStart').onclick();
 /* ---------- Bicycle ---------- */
 const BIKE_COST=60000;
 let riding=false, bikeObj=null;

@@ -31,6 +31,15 @@ function screen(html) {
   return el;
 }
 const hideScreen = () => { const el = $('#bootUI'); if (el) el.remove(); };
+// v1.99 the loading screen's line ("Signing in...", "Building your island..."). Each new step restarts the "Still working on it" timer.
+function loading(text) {
+  const l = $('#loading'); if (l) l.textContent = text;
+  const slow = $('#ldSlow'); if (slow) slow.classList.add('hide');
+  clearTimeout(window.__ldSlow); window.__ldSlow = setTimeout(() => { const el = $('#ldSlow'); if (el && $('#start.loadingMode')) el.classList.remove('hide'); }, 25000);
+}
+const travelling = () => !!$('#start.travel');
+function sailTo(name, head = 'Sailing to') { const st = $('#start'); if (!st) return; st.classList.add('travel'); const h = $('#ldHead'), t = $('#ldTo'); if (h) h.textContent = head; if (t) t.textContent = name; }
+function signedInHint(on) { try { if (on) localStorage.setItem('dw-signedin', '1'); else localStorage.removeItem('dw-signedin'); } catch {} }
 const wait = () => new Promise(() => {});
 
 function layoutPicker(title) {
@@ -121,6 +130,7 @@ async function start() {
   if (h.startsWith('#invite=') || h === '#signedin') history.replaceState(null, '', location.pathname);
 
   const me = B.online ? await api('/api/me') : { ok: false };
+  if (B.online) signedInHint(me.ok);
   const local = (() => { try { return JSON.parse(localStorage.getItem(SAVE_KEY)); } catch { return null; } })();
 
   // Invite link
@@ -132,7 +142,7 @@ async function start() {
       const el = screen(`<h2 style="margin:0 0 6px">${esc(inv.owner)} invited you!</h2><div style="margin-bottom:10px">${inviteText(inv)}</div><div class="muted">You need an account to visit friends.</div>
         <button class="btn" id="go">Sign up or sign in</button> <button class="btn alt" id="no">Not now</button>`);
       const choice = await new Promise(r => { el.querySelector('#go').onclick = () => r('go'); el.querySelector('#no').onclick = () => r('no'); });
-      if (choice === 'go') { await signUpScreen({ title: 'Sign up to visit ' + esc(inv.owner), sub: 'We email you a 6-digit code, no password needed. Your invite is saved.' }); return start(); }
+      if (choice === 'go') { if (await signUpScreen({ title: 'Sign up to visit ' + esc(inv.owner), sub: 'We email you a 6-digit code, no password needed. Your invite is saved.' })) loading('Signing in...'); return start(); }
       sessionStorage.removeItem('dw-invite');
     } else {
       const el = screen(`<h2 style="margin:0 0 6px">${esc(inv.owner)} invited you!</h2><div style="margin-bottom:12px">${inviteText(inv)}</div>
@@ -151,6 +161,7 @@ async function start() {
 
   if (me.ok) {
     B.mode = 'account'; B.user = me.user;
+    if (!travelling()) loading('Loading your island...');
     const mine = await api('/api/save');
     let data = mine.data, version = mine.version || 0;
     // Menu > Start a new island: make a new one in the island maker and replace the saved island right away
@@ -184,8 +195,9 @@ async function start() {
     if (visitId) {
       sessionStorage.removeItem('dw-visit');
       const v = await api('/api/visit/' + visitId, { method: 'POST', body: { pass: sessionStorage.getItem('dw-pass-' + visitId) || '' } });
-      if (!v.ok) { document.documentElement.classList.remove('magicret'); await info('Could not visit', v.error || 'Try again later.'); }
+      if (!v.ok) { document.documentElement.classList.remove('magicret'); await info('Could not visit', v.error || 'Try again later.'); sailTo('Home', 'Sailing back'); }
       else {
+        sailTo(`${v.host.name}'s island`);
         sessionStorage.setItem('dw-pass-' + visitId, v.pass);
         const own = data; if (!own.player) own.player = me.user.displayName;
         const S = {}; for (const k of PLAYER_KEYS) if (own[k] !== undefined) S[k] = own[k];
@@ -193,7 +205,7 @@ async function start() {
         if (!S.player) S.player = me.user.displayName;
         Object.assign(B, { mode: 'visit', save: S, own, ownVersion: version, host: v.host, role: v.role, pass: v.pass, hostVersion: v.version,
           startMsg: `Visiting ${v.host.name}'s island${v.host.island ? ', ' + v.host.island : ''}.` + (v.role === 'resident' ? ' You are a resident here.' : '') });
-        hideScreen(); return launch(B);
+        hideScreen(); return build(B);
       }
     }
     // v1.26: on a boat trip? Your bag and clams come along; the island is made from the trip's seed and theme.
@@ -209,25 +221,25 @@ async function start() {
           island: trip.name || 'a little island', placed: [], ground: [], plants: [], cut: {}, stumps: [], home: null, house: 0, shops: {}, museum: {}, magic: {}, terra: { cells: {}, moved: {} },
           town: { res: [], next: null, last: null, hall: 0, fund: 0, met: {}, at: null, homes: {}, left: {} }, portalAt: false, nativeFruit: trip.fruit || data.nativeFruit, gardens: [] }, world || {});
         Object.assign(B, { mode: 'trip', save: S, own: data, ownVersion: version, trip, startMsg: `You sailed to ${trip.name || 'a little island'}.` });
-        hideScreen(); return launch(B);
+        hideScreen(); return build(B);
       }
       sessionStorage.removeItem('dw-trip');
     }
-    Object.assign(B, { save: data, version }); hideScreen(); return launch(B);
+    Object.assign(B, { save: data, version }); hideScreen(); return build(B);
   }
 
   // Signed out
-  if (local && local.player) { B.save = null; hideScreen(); return launch(B); }
+  if (local && local.player) { B.save = null; hideScreen(); return build(B); }
   if (!local || !local.layout) {
     const el = screen(`<h1 style="margin:0">Driftwood Isle</h1><div class="muted" style="margin:2px 0 14px">a cozy little island life</div>
       <button class="btn" id="g">Play as a guest</button><div class="muted" style="margin:6px 0 12px;font-size:13px">Saved in this browser only. Smaller wallet, common finds, small house.</div>
       ${B.online ? '<button class="btn alt" id="a">Sign up or sign in</button><div class="muted" style="margin-top:6px;font-size:13px">Saved online. Invite friends to visit.</div>' : '<div class="muted">Accounts are not available on this copy of the game.</div>'}`);
     const c = await new Promise(r => { el.querySelector('#g').onclick = () => r('g'); const a = el.querySelector('#a'); if (a) a.onclick = () => r('a'); });
-    if (c === 'a') { await signUpScreen(); return start(); }
+    if (c === 'a') { if (await signUpScreen()) loading('Signing in...'); return start(); }
     const layout = await layoutPicker('Choose your island');
     localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 2, layout, player: '' }));
   }
-  hideScreen(); return launch(B);
+  hideScreen(); return build(B);
 }
 
 function inviteText(inv) {
@@ -237,6 +249,11 @@ function inviteText(inv) {
 }
 function info(title, text) { return new Promise(r => { const el = screen(`<h2 style="margin:0 0 6px">${esc(title)}</h2><div style="margin-bottom:12px">${esc(text)}</div><button class="btn" id="ok">OK</button>`); el.querySelector('#ok').onclick = () => r(); }); }
 
+// v1.99 the last line on the loading screen before the game code takes over
+function build(B) {
+  loading(B.mode === 'visit' || B.mode === 'trip' ? 'Building the island...' : 'Building your island...');
+  return launch(B);
+}
 async function launch(B) {
   window.__BOOT = B;
   const net = await import('./online.js');

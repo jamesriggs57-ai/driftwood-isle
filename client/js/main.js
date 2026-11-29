@@ -7080,6 +7080,12 @@ const WICONS = {
   snow:'<svg viewBox="0 0 32 32"><path d="M9 19a6 6 0 0 1 0-12 8 8 0 0 1 15 2 5 5 0 0 1 0 10z" fill="#fff" stroke="#9ab0c4" stroke-width="2"/><g fill="#9ac4e8"><circle cx="11" cy="25" r="1.8"/><circle cx="17" cy="27" r="1.8"/><circle cx="23" cy="25" r="1.8"/></g></svg>',
 };
 let lastWIcon='';
+// v1.96 a minigame scoreboard sits at the top while you play; keep --mgH at its height so the map button slides in under it
+(()=>{ const hud=document.querySelector('#hud'); if (!hud || !window.ResizeObserver) return;
+  const seen=new Set(), ro=new ResizeObserver(()=>{ const b=hud.querySelector(':scope>.mgMine.show'); if (b) hud.style.setProperty('--mgH', b.offsetHeight+'px'); });
+  const watch=()=>{ for (const el of hud.children) if (/^(partyBox|catchBox|coopBox|raceBox)$/.test(el.id) && !seen.has(el)){ seen.add(el); ro.observe(el);
+    new MutationObserver(()=>{ const b=hud.querySelector(':scope>.mgMine.show'); if (b) hud.style.setProperty('--mgH', b.offsetHeight+'px'); }).observe(el, { attributes:true, attributeFilter:['class'] }); } };
+  new MutationObserver(watch).observe(hud, { childList:true }); watch(); })();
 function updateHUD(){
   const d=Time.now(); let hh=d.getHours(), mm=d.getMinutes(); const ap=hh>=12?'PM':'AM'; hh=hh%12||12;
   $('#tTime').textContent=`${hh}:${String(mm).padStart(2,'0')} ${ap}`;
@@ -9945,6 +9951,8 @@ function handleTap(cx,cy){
     if (p.water){ const w=p.water; if(!isFishWater(w.x,w.z)) return; if(!hasTool('rod')){ toast('Needs a fishing rod.'); Snd.fail(); return; }
       if (Math.hypot(w.x-player.pos.x, w.z-player.pos.z)<8){ const tgt=w.clone(); castAt(tgt); } else farClickHint(); }
     return; }
+  if (p.ground){ const g=PARTY.tapAt(p.ground); if (g){ const go=()=>{ player.face=g.face(); player.obj.rotation.y=player.face; g.go(); };   // v1.96 tap a crop in Harvest Rush
+    if (g.near){ stopMove(); go(); } else goTo(g.to, null, go); return; } }
   if (p.ent){ const e=p.ent; goTo(e.pos, e, ()=>interact(e)); return; }
   if (p.ground){ if(CT().move==='joystick' && !CT().tapWalk) return; goTo(p.ground); return; }
   if (p.water){ const w=p.water; if(!isFishWater(w.x,w.z)) return; if(!hasTool('rod')){ toast('Needs a fishing rod.'); Snd.fail(); return; }
@@ -10184,7 +10192,7 @@ function updateActButton(){
   { const now=performance.now(); if (!(now<updateActButton.gt)){ updateActButton.gt=now+500;   // v1.71 the Garden button: near anything you planted, outdoors on your own island
     const ng = CAN_EDIT && !VISIT && !TRIP && !World.inside && GE.near(player.pos.x, player.pos.z); if (ng!==updateActButton.ng){ updateActButton.ng=ng; $('#bGarden').style.display=ng?'':'none'; } } }
   if (layoutMode) return;
-  let lab=''; if(!dlgState && !placing && !buildMode && !scrim.classList.contains('show')){ if(CatchMeter.bug) lab='Swing!'; else if(Fishing.state!=='idle') lab='Reel';  else { const e=nearestEnt(); if(e) lab=e.label(); else if(facingWater()) lab='Fish'; } }
+  let lab=''; if(!dlgState && !placing && !buildMode && !scrim.classList.contains('show')){ if(CatchMeter.bug) lab='Swing!'; else if(Fishing.state!=='idle') lab='Reel';  else { const pl=PARTY.actLabel(); const e=pl?null:nearestEnt(); if(pl) lab=pl; else if(e) lab=e.label(); else if(facingWater()) lab='Fish'; } }
   if(lab!==actLabel){ actLabel=lab; if(lab){ actBtn.textContent=lab; actBtn.classList.add('show'); } else actBtn.classList.remove('show'); }
   // v1.19: the swing button says what the tool in your hand does
   const tl = CatchMeter.bug ? 'Catch!' : Fishing.state!=='idle' ? 'Reel' : (TOOL_LABEL[S.equip] || 'Swing');

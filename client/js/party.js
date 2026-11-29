@@ -615,6 +615,7 @@ body.partyOn #hud.magic #swingBtn{display:none}`;
   function bigText(s, dur = 1.2, small) { ensureUI(); ui.big.textContent = s; ui.big.classList.toggle('small', !!small || s.length > 8); ui.big.classList.remove('show'); void ui.big.offsetWidth; ui.big.classList.add('show'); bigT = dur; }
   function renderUI() {
     ensureUI(); const b = ui.box;
+    b.classList.toggle('mgMine', !!(P && P.joined));   // v1.96 in the game: scoreboard goes to the very top, clock and clams hide
     if (!P) { b.classList.remove('show'); ui.key = ''; return; }
     const G0 = GAMES[P.game], me = myId();
     if (!P.joined && (dismissed === P.id || P.ph !== 'lobby')) {   // spectating, or said no thanks
@@ -667,5 +668,9 @@ body.partyOn #hud.magic #swingBtn{display:none}`;
 
   // Act (E / green button) during an add-on game (called from main.js before the usual Act)
   function tryAct() { return !!(P && P.ext && P.ext.act && inGame() && P.ph === 'play' && !C.World.inside && !C.knockedDown() && P.ext.act()); }
-  return { practice: (g, o) => hostOpen(g, o || {}), host: g => hostOpen(g), get coop() { return COOP; }, update, trySwing, tryAct, onNet, onLeave, open, get active() { return !!P; }, get state() { return P; }, inGame, findArena, startGame, join, leave, GAMES };
+  // v1.96 phones: add-on games can put a word on the big Act button, and a tap on the ground can walk you to a spot and do the thing there
+  const extLive = () => !!(P && P.ext && inGame() && P.ph === 'play' && !C.World.inside && !C.knockedDown());
+  function actLabel() { return extLive() && P.ext.label ? P.ext.label() || '' : ''; }
+  function tapAt(pt) { return extLive() && P.ext.tap ? P.ext.tap(pt) || null : null; }
+  return { actLabel, tapAt, practice: (g, o) => hostOpen(g, o || {}), host: g => hostOpen(g), get coop() { return COOP; }, update, trySwing, tryAct, onNet, onLeave, open, get active() { return !!P; }, get state() { return P; }, inGame, findArena, startGame, join, leave, GAMES };
 }

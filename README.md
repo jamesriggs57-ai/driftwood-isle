@@ -696,3 +696,8 @@ Code: `client/index.html` (`#loadView`, the small inline script after `#start`, 
 - **Slow load.** After 25 s on one step, "Still working on it." and a Reload button show. Each boot step restarts the timer; main.js clears it.
 - Tests: `/mnt/project-files/driftwood-plans/tests/loading` (`inline.test.mjs`, `main.test.mjs` with MODE=new|home|trip|visit|magic, `boot.test.mjs` with FLOW=signedin|visit|visitfail).
 - Save: nothing new.
+
+## v1.102: Hot spring steam you can see
+The five steaming vents in Tobin's hot spring story, and the real spring once it's dug, now send up tall plumes of soft steam with a low mist at the base, bubbles popping in the crack and rings rippling out. The real spring is bigger, with a patch of hot water. All five vents look the same, so the dig still decides. Steam dims at night, taps go through it, and there's a quiet bubbling sound right next to a vent.
+Code: new `ventsteam.js` (`buildSteam`); main.js (search `v1.102`): `ventSteam`, the vent and found stages in `refreshBath`; audio.js `blub`. Wiki: Tobin's bathhouse steps.
+

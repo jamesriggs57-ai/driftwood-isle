@@ -227,7 +227,11 @@ ${note('If the islander a story favor was written for doesn\'t live on your isla
 <tr><td>1</td><td>100,000</td><td>Corner Shop: 5% off, +3% selling</td><td>Pay 130%</td></tr>
 <tr><td>2</td><td>200,000</td><td>General Store: 10% off, +6%</td><td>Pay 140%</td></tr>
 <tr><td>3</td><td>400,000</td><td>Grand Emporium: 15% off, +10%</td><td>Pay 150%</td></tr></table>
-<p>Backing a shop also counts toward the Grand Town Hall, Wendell's spells and isles, and brings Quill the bookkeeper (see Passive income). After investing, the keeper offers to move the shop for free.</p>
+<h3>Your share of the takings</h3>
+<p>Every tier you invest in a shop buys you <b>10% of its daily takings</b>: 10% after one investment, 20% after two, 30% after three. Each shop is counted separately, so backing all three shops to the top is nine shares.</p>
+<p>A 10% share is between 2,000 and 5,000 clams a day, most days around 3,300, so the first 100,000 pays for itself in about a month. As your town grows the shops get more orders, and the range rises to 4,000 to 10,000 (about two weeks to earn back 100,000). Five things count, each for a fifth: friends' islands you visit (once a day per friend, up to 15), pen pals you make on trip islands (up to 6), islanders beyond the first three (up to 10 in all), the town hall (Town Hall, then Grand Town Hall) and museum pieces donated (up to 150).</p>
+<p>Your share starts the day after you invest. Like the other passive income it piles up for <b>3 days</b>, then waits. Talk to the keeper and pick <b>Collect my share</b>. The Invest tab shows your share, today's range and what's waiting.</p>
+<p>Backing a shop also counts toward the Grand Town Hall and Wendell's spells and isles. After investing, the keeper offers to move the shop for free.</p>
 <h3>The top two tiers</h3>
 <p>At tier 2 and tier 3 each shop opens up things you can't get anywhere else. Guests and visitors don't see them.</p>
 <p><b>Pemberton's back room</b> (General Store and up): a <b>Back room</b> tab in his shop, or ask him about it. It holds one piece a week, from eight pieces that are sold nowhere else: the Seashell Jukebox, Treadle Sewing Machine, Cuckoo Clock, Steamer Trunk, Penny-Farthing, Marble Chess Table, Old Typewriter and Grand Hourglass. A new piece comes in every 7 days, and ones you haven't bought there yet come first. They get his usual discount. Sometimes a rare woodworking plan is under a dust sheet too (45,000 clams, you still need the rare ingredients): about a 25% chance a week at the General Store and 50% at the Grand Emporium.</p>
@@ -767,14 +771,14 @@ ${note('Relics can\'t be sold, gifted, mailed or traded. A storage chest holds t
 
 /* ============================== MONEY ============================== */
 { id:'income', group:'money', title:'Passive income', html:`
-<p>Four characters turn up once you've progressed. Fund them and they work while you're away. Each fills over <b>3 days</b> and then waits for you to collect. Upgrades are offered after a tier has run a week.</p>
+<p>Three characters turn up once you've progressed. Fund them and they work while you're away. Each fills over <b>3 days</b> and then waits for you to collect. Upgrades are offered after a tier has run a week.</p>
 <table class="t"><tr><th>Who</th><th>Appears when</th><th>Tiers (cost, per day)</th></tr>
 <tr><td>Gill the fisherman, on a beach</td><td>Town Hall built and 40 fish caught (part of the reef story).</td><td>Dinghy 25,000; Trawler 125,000 + 40 planks; Driftwood Queen 300,000 + 60 planks + 10 iron fittings. Catch scales with the reef.</td></tr>
 <tr><td>Hollis the beekeeper, in a meadow</td><td>Town Hall and 5 planted flowers (or 45 things discovered)</td><td>Beehive 13,000 (2 honey); Three Hives 35,000 (5); Apiary 60,000 (9); Grand Apiary 185,000 (14) after his story</td></tr>
-<tr><td>Russet the orchard keeper</td><td>Town Hall, 10 days on the island, a fruit tree</td><td>Fruit Ladder 14,000 (4 fruit); Pony Cart 30,000 (8); Cider Shed 50,000 (14)</td></tr>
-<tr><td>Quill the bookkeeper, by the general store</td><td>One shop backed</td><td>Ledger 24,000 (800 clams per shop backed); Counting House 60,000 (2,000); Trading Office 135,000 (4,500)</td></tr></table>
+<tr><td>Russet the orchard keeper</td><td>Town Hall, 10 days on the island, a fruit tree</td><td>Fruit Ladder 14,000 (4 fruit); Pony Cart 30,000 (8); Cider Shed 50,000 (14)</td></tr></table>
 <p>Keepers turn up one at a time: at least 3 days after anyone new arrived (an islander or another keeper), and never while someone is about to move in. If two are ready, the second waits.</p>
-<p>Every tier, here and in the thank-you stakes, costs about a month of what it brings in, so each one pays for itself in roughly 30 days. More flowers near Hollis's hives give a little more honey. Hollis, Russet and Quill offer to move their spot for free after you fund or upgrade them.</p>
+<p>Shop investments also pay you a share of each shop's takings (see Shops and investing).</p>
+<p>Every tier here and in the thank-you stakes costs about a month of what it brings in, so each one pays for itself in roughly 30 days. More flowers near Hollis's hives give a little more honey. Hollis and Russet offer to move their spot for free after you fund or upgrade them.</p>
 `},
 
 { id:'stakes', group:'money', title:'Thank-you stakes', html:`
@@ -1056,7 +1060,7 @@ export const SUMS = {
   islanders: "Who can move in, gifts and friendship",
   favors: "Errands islanders ask for, picking what to give, the Stories tab and the Island Board",
   museum: "Donating to Professor Thistle and how the museum grows",
-  shops: "Every shop, what it sells and backing shopkeepers",
+  shops: "Every shop, what it sells, backing shopkeepers and your share of the takings",
   tools: "Tool tiers, how long they last, bags and the bike",
   rowboat: "Rowing round the island up to 100 m from land, getting out anywhere",
   enchanting: "Every enchantment, its cost and what it does",
@@ -1081,7 +1085,7 @@ export const SUMS = {
   races: "Rowboat, bike and leaky boat races on a little race island",
   teamgames: "Harvest, critter, fossil, firefly and workshop games: beat the clock together",
   catchcontests: "Fishing and bug tournaments, and co-op catch goals",
-  income: "Gill, Hollis, Russet and Quill: costs and daily returns",
+  income: "Gill, Hollis and Russet: costs and daily returns",
   stakes: "A share in each island-story business",
   stories: "How dreams open and how stories move along",
   reef: "Growing the reef and Cay Bay, step by step",

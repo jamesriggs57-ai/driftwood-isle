@@ -227,6 +227,10 @@ ${note('If the islander a story favor was written for doesn\'t live on your isla
 <tr><td>1</td><td>100,000</td><td>Corner Shop: 5% off, +3% selling</td><td>Pay 130%</td></tr>
 <tr><td>2</td><td>200,000</td><td>General Store: 10% off, +6%</td><td>Pay 140%</td></tr>
 <tr><td>3</td><td>400,000</td><td>Grand Emporium: 15% off, +10%</td><td>Pay 150%</td></tr></table>
+<h3>Your share of the takings</h3>
+<p>Every tier you invest in a shop buys you <b>10% of its daily takings</b>: 10% after one investment, 20% after two, 30% after three. Each shop is counted separately, so backing all three shops to the top is nine shares.</p>
+<p>A 10% share is between 500 and 3,000 clams a day, most days around 1,200. As your town grows the shops get more orders, and the range rises to 1,000 to 6,000. Five things count, each for a fifth: friends' islands you visit (once a day per friend, up to 15), pen pals you make on trip islands (up to 6), islanders beyond the first three (up to 10 in all), the town hall (Town Hall, then Grand Town Hall) and museum pieces donated (up to 150).</p>
+<p>Your share starts the day after you invest. Like the other passive income it piles up for <b>3 days</b>, then waits. Talk to the keeper and pick <b>Collect my share</b>. The Invest tab shows your share, today's range and what's waiting.</p>
 <p>Backing a shop also counts toward the Grand Town Hall, Wendell's spells and isles, and brings Quill the bookkeeper (see Passive income). After investing, the keeper offers to move the shop for free.</p>
 <h3>The top two tiers</h3>
 <p>At tier 2 and tier 3 each shop opens up things you can't get anywhere else. Guests and visitors don't see them.</p>
@@ -774,6 +778,7 @@ ${note('Relics can\'t be sold, gifted, mailed or traded. A storage chest holds t
 <tr><td>Russet the orchard keeper</td><td>Town Hall, 10 days on the island, a fruit tree</td><td>Fruit Ladder 14,000 (4 fruit); Pony Cart 30,000 (8); Cider Shed 50,000 (14)</td></tr>
 <tr><td>Quill the bookkeeper, by the general store</td><td>One shop backed</td><td>Ledger 24,000 (800 clams per shop backed); Counting House 60,000 (2,000); Trading Office 135,000 (4,500)</td></tr></table>
 <p>Keepers turn up one at a time: at least 3 days after anyone new arrived (an islander or another keeper), and never while someone is about to move in. If two are ready, the second waits.</p>
+<p>Shop investments also pay you a share of each shop's takings (see Shops and investing).</p>
 <p>Every tier, here and in the thank-you stakes, costs about a month of what it brings in, so each one pays for itself in roughly 30 days. More flowers near Hollis's hives give a little more honey. Hollis, Russet and Quill offer to move their spot for free after you fund or upgrade them.</p>
 `},
 
@@ -1056,7 +1061,7 @@ export const SUMS = {
   islanders: "Who can move in, gifts and friendship",
   favors: "Errands islanders ask for, picking what to give, the Stories tab and the Island Board",
   museum: "Donating to Professor Thistle and how the museum grows",
-  shops: "Every shop, what it sells and backing shopkeepers",
+  shops: "Every shop, what it sells, backing shopkeepers and your share of the takings",
   tools: "Tool tiers, how long they last, bags and the bike",
   rowboat: "Rowing round the island up to 100 m from land, getting out anywhere",
   enchanting: "Every enchantment, its cost and what it does",

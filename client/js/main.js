@@ -2492,7 +2492,7 @@ function townNewDay(key){
     if (id){ const R=RESIDENTS.find(x=>x.id===id);
       if (!R.home){ const spot=findHomeSpot(id); if (spot) claimHomeSpot(R, spot); else id=null; }   // no room anywhere: try again another day
       if (id) T.next={ id, day:dayKeyOf(now+1) }; } }
-  anonDonation(mulberry32(hashStr(key+':anon:'+S.seed))); museumGrowCheck(); incomeNewDay(now); storyNewDay();
+  anonDonation(mulberry32(hashStr(key+':anon:'+S.seed))); museumGrowCheck(); incomeNewDay(now); sharesNewDay(now); storyNewDay();
 }
 // Make the world match S.town: new houses and neighbors, plots, the hall and museum after overnight work
 function applyTown(){
@@ -2613,6 +2613,34 @@ function incPerDay(k){ const I=incOf(k), D=INCOME[k]; if (I.tier<0) return 0; le
 function incomeNewDay(now){
   for (const k of INC_IDS){ const I=incOf(k); if (I.tier<0) continue; if (I.last===undefined){ I.last=now; continue; }
     const days=now-I.last; if (days<=0) continue; const per=incPerDay(k); I.acc=Math.min(per*INC_DAYS, (I.acc||0)+per*days); I.last=now; } }
+/* v1.98 SHOP SHARES. Every tier you invest in a shop is a 10% share of its daily takings, so 3 tiers is 30%.
+   10% of a day is 500 to 3,000 clams, most days around 1,200. As the town grows the shops get more orders, up to
+   1,000 to 6,000 per 10%: friends' islands you visit, pen pals you make on trip islands, more islanders, a bigger
+   town hall and a fuller museum. Like the other passive income it piles up for 3 days, then waits with the keeper. */
+const SHARE = { lo:[500,1000], hi:[3000,6000], curve:1.84, days:3 }, SHARE_IDS=['general','aquarium','garden'];
+const SHARE_PARTS = [   // [label, how far along 0..1, the full mark] each worth a fifth of the growth
+  ['Friends\' islands visited', ()=>(S.stats&&S.stats.t_visit)||0, 15],
+  ['Pen pals from trip islands', ()=>Object.values(S.contacts||{}).filter(C=>C.kind==='trip' && C.penpal).length, 6],
+  ['Islanders', ()=>Math.max(0,(S.town.res||[]).length-START_RES.length), TOWN_MAX-START_RES.length],
+  ['Town hall', ()=>Math.min(2,S.town.hall||0), 2],
+  ['Museum pieces', ()=>donatedCount(), 150] ];
+const townGrowth = () => SHARE_PARTS.reduce((a,[,f,full])=>a+Math.min(1,f()/full),0)/SHARE_PARTS.length;
+const shareRange = (g=townGrowth()) => [Math.round(SHARE.lo[0]+(SHARE.lo[1]-SHARE.lo[0])*g), Math.round(SHARE.hi[0]+(SHARE.hi[1]-SHARE.hi[0])*g)];
+// one 10% share of a shop's takings on a given day: same all day, piles toward the low-middle of the range
+function shareRoll(id, n){ const r=mulberry32(hashStr(id+':share:'+n+':'+S.seed)), a=(r()+r())/2, [lo,hi]=shareRange();
+  return Math.round((lo+(hi-lo)*Math.pow(a,SHARE.curve))/10)*10; }
+function sharesNewDay(now){
+  for (const id of SHARE_IDS){ const st=S.shops[id]; if (!st || (st.tier||0)<1) continue;
+    if (st.shLast===undefined){ st.shLast=now; continue; }
+    const days=Math.min(now-st.shLast, SHARE.days-(st.shDays||0)); st.shLast=Math.max(st.shLast, now);
+    for (let i=0;i<days;i++){ st.shAcc=(st.shAcc||0)+shareRoll(id, now-i)*st.tier; st.shDays=(st.shDays||0)+1; } } }
+const shareWaiting = id => (!VISIT && S.shops[id] && S.shops[id].shAcc) || 0;
+function shareChoices(id, k, back){ const n=shareWaiting(id); if (!n) return [];
+  return [{ label:`Collect my share (${fmt(n)})`, fn:()=>{ const st=S.shops[id], d=st.shDays||1; st.shAcc=0; st.shDays=0; addClams(n); track('earned', n); Snd.coin(); save();
+    dialog(k.name, k.voice, [`Your ${st.tier*10}% of the takings${d>1?`, ${d} days' worth`:''}. ${fmt(n)} clams.`, d>=SHARE.days ? 'I kept it safe, but come by more often! Three days is all the till holds.' : 'Pleasure doing business, partner.'], back); } }]; }
+// v1.98 a friend's island you visit counts once a day per friend, for the shop shares
+if (VISIT && BOOT.host && S.stats){ const vk=Time.dayKey(); if (!S.stats.vseen || S.stats.vseen.d!==vk) S.stats.vseen={ d:vk, ids:[] };
+  if (!S.stats.vseen.ids.includes(BOOT.host.id)){ S.stats.vseen.ids.push(BOOT.host.id); track('visit'); } }   // saved with the next save
 // spots: each person has a place of their own, picked the same way every time on this island
 function incSpot(k){
   const r=mulberry32(hashStr(k+':inc:'+S.seed)), far=(x,z,m)=>!Object.entries(PLACES).some(([kk,p])=>p && kk!=='board' && Math.hypot(x-p[0],z-p[1])<(kk==='plaza'?8:m))
@@ -7667,7 +7695,7 @@ function talkShop(id){
 function talkShopRest(id, k, shop){
   // v1.36: a shopkeeper greets you and asks what you're after, instead of opening the shop straight away
   const story0=m=> id==='garden' ? sprigReefChoices(k, m) : id==='aquarium' ? [...marloReefChoices(k, m), ...lightChoicesMarlo(k, m), ...reefHallMarlo(k, m)] : id==='general' ? [...forgeChoices(k, m), ...EN.keeperChoices(k, m), ...SX.keeperChoices(k, m)] : [];   // v1.37, v1.38, v1.64 sewing machine
-  const story=m=>[...story0(m), ...SR.keeperChoices(id, k, m), ...keeper3(id, k, m)];   // v1.39; v1.44 back room and what's biting
+  const story=m=>[...shareChoices(id, k, m), ...story0(m), ...SR.keeperChoices(id, k, m), ...keeper3(id, k, m)];   // v1.98 your share first   // v1.39; v1.44 back room and what's biting
   keeperMenu(k, { first:[{ label:'Let\'s shop', fn:shop }], story, greet:keeperLine(k.id,'greet') });
 }
 /* v1.36 shopkeepers chat too (talk.js KEEPER_CHAT / KEEPER_ASK). The first chat each day is worth a little goodwill. */
@@ -7690,16 +7718,18 @@ function keeperAsk(k, back){ const A=TALK.KEEPER_ASK[k.id], again=()=>keeperAsk(
 function investBox(id){
   const sh=SHOPS[id], st=S.shops[id], t=st.tier, k=KEEPERS[sh.keeper];
   let h=`<div class="notice"><b>${sh.tiers[t]}</b> <span class="muted">· tier ${t+1} of 4</span><br><span class="muted">${id==='general'?`Sells to you at ${Math.round(sh.discount[t]*100)}% off and pays ${Math.round(sh.sell[t]*100)}% for anything.`:`Sells to you at ${Math.round(sh.discount[t]*100)}% off and pays ${Math.round(sh.sell[t]*100)}% for ${buysText(sh)}.`} ${sh.slots[t]} items in stock a day.</span></div>`;
+  if (t>=1 && !VISIT){ const [lo,hi]=shareRange(), w=shareWaiting(id);
+    h+=`<div class="notice"><b>Your share: ${t*10}% of the takings</b><br><span class="muted">About ${fmt(lo*t)} to ${fmt(hi*t)} clams a day right now. It piles up for 3 days, then waits. ${w?`${fmt(w)} clams waiting: talk to ${k.name} to collect.`:'Nothing waiting yet.'} More friends visited, pen pals from trip islands, islanders, a bigger town hall and a fuller museum bring the shops more orders.</span></div>`; }
   if (t>=3) return h+`<div class="notice">${k.name}'s shop is as grand as it gets. Thank you, partner!</div>`;
   const cost=INVEST.cost[t+1], houseOk=S.home.built, tradeOk=st.trade>=INVEST.trade;
   if (!houseOk || !tradeOk) return h+`<div class="notice"><span class="muted">${k.lock}</span></div>`;   // v1.24: no checklist, just a hint
-  h+=`<div class="notice"><b>Invest in ${sh.tiers[t+1]}</b><br><span class="muted">${sh.perks[t+1]}. The building grows too.</span><div style="margin-top:6px"><b>${fmt(cost)} clams</b></div>`;
+  h+=`<div class="notice"><b>Invest in ${sh.tiers[t+1]}</b><br><span class="muted">${sh.perks[t+1]}. Another 10% of the shop's daily takings is yours (${(t+1)*10}% in all). The building grows too.</span><div style="margin-top:6px"><b>${fmt(cost)} clams</b></div>`;
   h+=`<button class="btn" data-invest="${id}" style="margin-top:8px" ${S.clams<cost?'disabled':''}>Invest ${fmt(cost)}</button>`;
   return h+'</div>';
 }
 function doInvest(id){ if (noEdit()) return false;
   const st=S.shops[id], cost=INVEST.cost[st.tier+1]; if (st.tier>=3 || S.clams<cost || !S.home.built || st.trade<INVEST.trade) return false;
-  S.clams-=cost; st.tier++; save(); updateHUD(); Snd.fanfare();
+  S.clams-=cost; st.tier++; if (st.shLast===undefined) st.shLast=dayNum(today()); save(); updateHUD(); Snd.fanfare();   // v1.98 the first share lands tomorrow
   rebuildPlace(id);
   const k=KEEPERS[SHOPS[id].keeper], pk=id==='general'?'shop':id; closePanel(); dialog(k.name, k.voice, [k.invest[st.tier-1]], ()=>offerMove(pk, k, fill(MOVE_OFFER[pk], { c:(FAVOR_THEMES[k.id]||{}).c||'friend' }))); toast(`${SHOPS[id].tiers[st.tier]}!`, null, 'new', SHOPS[id].perks[st.tier]);
   return true;
@@ -10680,6 +10710,7 @@ window.__game.v177 = { countItem, removeItem, craftFits, craftMax, doCraft, sitO
 window.__game.gardenEdit = { GE, start:o=>startGardenEdit(o) };   // v1.71 garden editor tests
 window.__game.sewMachine = { open:()=>SX.open(), choices:()=>SX.keeperChoices({ name:'Pemberton', voice:1 }, ()=>{}).map(c=>c.label), buy:()=>SX.keeperChoices({ name:'Pemberton', voice:1 }, ()=>{})[0].fn(), place:()=>{ const P=player.pos, rec={ id:'sewmachine', x:P.x+1.6, z:P.z, rot:0 }; S.placed.push(rec); const f=new Furniture(rec); return f.label(); } };   // v1.64 tests   // v1.64 sewing tests   // v1.63 custom furniture tests
 // v1.26 test hooks
+window.__game.v198 = { sharesNewDay, shareRoll, shareRange, townGrowth, shareWaiting, shareChoices, investBox, doInvest, talkShop };
 window.__game.v126 = { townNewDay, applyTown, findHomeSpot, claimHomeSpot, townCap, incomeNewDay, refreshIncome, talkIncome, incCollect, incOf, INCOME, incEnts, openMap, talkSkipperHome, talkSkipperTrip, tripGoHome, tripRecap, storyWho, askToLeave, canAskToLeave, pitchOnBuy, merchantDay, get peddler(){ return peddler; }, get skipper(){ return skipper; }, newSquares, LOAN_MAX_SQ, TRIP, TRIP_THEME, residents, residentHomes, plotEnts, KEEPOUT, Q, PATHS, camTarget, updateCamera, set camDist(v){ camDist=v; }, get camDist(){ return camDist; }, set camYaw(v){ camYaw=v; } };
 window.__game.LETTERS = LETTERS;
 window.__game.v147 = { makeTowerRooms, towerFloor, towerRoof, get balcony(){ return TB; }, towerHello, openEyepiece, refreshTowerLook, outdoors, get towerL(){ return towerL; }, get topL(){ return topL; }, get wizard(){ return wizard; }, get tower(){ return towerEnt; }, TW };   // v1.47 test hooks

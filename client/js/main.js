@@ -7575,8 +7575,8 @@ function storyLogHTML(){
   h+=L.active.length ? L.active.map(e=>logRow(e)).join('') : '<div class="muted">Nothing going yet. Talk to people around the island to hear what they hope for.</div>';
   if (L.done.length){ h+=`<div class="achGrp">Done <span>· ${L.done.length}</span></div><button class="btn alt" id="slDone">${logDoneOpen?'Hide':'Show'} finished stories</button>`; if (logDoneOpen) h+=L.done.map(e=>logRow(e, true)).join(''); }
   return h; }
-function openBook(tab='fish'){
-  const tabs=[['fish','Fish'],['bug','Bugs'],['fossil','Fossils'],['shell','Beach'],['flower','Flowers'],['furniture','Furniture'],['story','Stories']];
+function openBook(tab='story'){   // the book opens on Stories, its first tab
+  const tabs=[['story','Stories'],['fish','Fish'],['bug','Bugs'],['fossil','Fossils'],['shell','Beach'],['flower','Flowers'],['furniture','Furniture']];
   const render=()=>{
     if (tab==='story'){ pBody.innerHTML='<div class="tabs">'+tabs.map(([k,n])=>`<button class="tab${k===tab?' on':''}" data-t="${k}">${n}</button>`).join('')+'</div>'+storyLogHTML();   // v1.83
       pBody.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{ tab=b.dataset.t; Snd.click(); render(); pBody.scrollTop=0; });

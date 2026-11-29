@@ -2648,7 +2648,7 @@ function shareChoices(id, k, back){ const n=shareWaiting(id); if (!n) return [];
     dialog(k.name, k.voice, [`Your ${st.tier*10}% of the takings${d>1?`, ${d} days' worth`:''}. ${fmt(n)} clams.`, d>=SHARE.days ? 'I kept it safe, but come by more often! Three days is all the till holds.' : 'Pleasure doing business, partner.'], back); } }]; }
 // v1.98 a friend's island you visit counts once a day per friend, for the shop shares
 if (VISIT && BOOT.host && S.stats){ const vk=Time.dayKey(); if (!S.stats.vseen || S.stats.vseen.d!==vk) S.stats.vseen={ d:vk, ids:[] };
-  if (!S.stats.vseen.ids.includes(BOOT.host.id)){ S.stats.vseen.ids.push(BOOT.host.id); track('visit'); } }   // saved with the next save
+  if (!S.stats.vseen.ids.includes(BOOT.host.id)){ S.stats.vseen.ids.push(BOOT.host.id); setTimeout(()=>track('visit'), 0); } }   // saved with the next save; track() waits until the rest of the game has loaded (achievements are set up further down)
 // spots: each person has a place of their own, picked the same way every time on this island
 function incSpot(k){
   const r=mulberry32(hashStr(k+':inc:'+S.seed)), far=(x,z,m)=>!Object.entries(PLACES).some(([kk,p])=>p && kk!=='board' && Math.hypot(x-p[0],z-p[1])<(kk==='plaza'?8:m))

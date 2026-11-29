@@ -674,7 +674,7 @@ Code: new `party-coop.js` (a shared lobby, buddies and sync for team games that 
 - Only one party game, team game or catch contest at a time.
 - Save: nothing new.
 
-## Races: the Rowboat Race, the Bike Race and Leaky Rowboat (version number set at merge)
+## v1.93: Races (the Rowboat Race, the Bike Race and Leaky Rowboat)
 Code: `client/js/race-core.js` (rules, courses, timing and buddies, no three.js or DOM, testable in Node), `client/js/party-race.js` (the race island scene, screen, lobby and net), hooks in main.js (search `RACE`: `createRaces`, the frame loop, `doAction`, `swing`, `handleTap`, the keydown handler, `net.party`, `remoteLeave`, Menu > Party games), one menu line in `party.js` (`Races`), three cups in `content.js` and `furn.js`. Wiki: Races.
 - **Where.** Each race builds its own small race island from a seed (`RC.makeCourse`), drawn in a separate scene like Cay Bay. Everyone who joins fades over together and comes back to where they stood. The home island is untouched. Starting needs you outdoors with no party game, bay, rowboat, perch or trip going.
 - **Inputs.** Act and Swing only. Keys are judged from the keydown time and taps from the pointerdown time, so phones and computers get the same windows. A tap anywhere on the race screen is Act. No mashing: one stroke per needle sweep, and presses between bike beats wobble you.

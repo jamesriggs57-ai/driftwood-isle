@@ -230,14 +230,14 @@ async function renderPanel() {
       body.innerHTML = `<div class="notice">Visiting <b>${esc(B.host.name)}</b>'s island${B.host.island ? ', ' + esc(B.host.island) : ''}, as a <b>${B.role}</b>.<br><span class="muted">${B.role === 'resident' ? 'You can change things here like the owner can.' : 'You can look around, pick fruit, dig fossils and shop. Your bag and clams are your own.'}</span></div>
         <button class="btn" id="giftHost">Leave a gift in ${esc(B.host.name)}'s mailbox</button> <button class="btn alt" id="goHome">Go home</button>`;
       $('#giftHost').onclick = () => pickGift(B.host.id, B.host.name, false);
-      $('#goHome').onclick = async () => { await flush(); location.href = location.pathname; };
+      $('#goHome').onclick = async () => { await flush(); travelNote('home'); location.href = location.pathname; };
     } else {
       body.innerHTML = `<div class="notice">Signed in as <b>${esc(B.user.displayName)}</b> <span class="muted">(${esc(B.user.email)})</span><br><span class="muted">Your island is saved online.</span></div>
         <button class="btn alt" id="logout">Sign out</button>
         <div style="margin-top:18px"><button class="btn sm alt" id="delAcct">Delete my account</button></div>`;
       $('#delAcct').onclick = async () => { const t = window.prompt ? window.prompt('This deletes your island, friends and mail for good. Type DELETE to confirm.') : null; if (t !== 'DELETE') return;
         const r = await api('/api/me', { method: 'DELETE', body: { confirm: 'DELETE' } }); if (r.ok) { blocked = true; location.href = location.pathname; } else G().net.toast(r.error || 'Could not delete.'); };
-      $('#logout').onclick = async () => { await flush(); await api('/api/auth/logout', { method: 'POST' }); location.href = location.pathname; };
+      $('#logout').onclick = async () => { await flush(); await api('/api/auth/logout', { method: 'POST' }); try { localStorage.removeItem('dw-signedin'); } catch {} location.href = location.pathname; };
     }
   }
   if (panelTab === 'friends') {
@@ -255,7 +255,7 @@ async function renderPanel() {
         <div class="copyRow" style="margin-top:4px"><input id="invName" maxlength="16" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Their name, exactly"><button class="btn sm" id="invByName">Send invite</button></div>
         <div style="margin-top:8px"><span class="muted">Or send a link:</span> <button class="btn" id="mkInv">Make invite link</button></div><div id="invOut"></div></div>` : ''}
       <b>Islands you can visit</b>${(f.canVisit || []).length ? f.canVisit.map(v => `<div class="row"><span><b>${esc(v.name)}</b>${v.island ? ' · ' + esc(v.island) : ''}<br><span class="muted">${v.role}${v.standing ? ', any time' : ', ' + v.visitsLeft + ' visit left'}</span></span>
-        <span><button class="btn sm" data-visit="${v.ownerId}" ${!v.standing && v.visitsLeft <= 0 ? 'disabled' : ''}>Visit</button> <button class="btn sm alt" data-gift="${v.ownerId}" data-name="${esc(v.name)}">Gift</button> <button class="btn sm alt" data-leave="${v.ownerId}">Remove</button></span></div>`).join('') : '<div class="muted">None yet. Ask a friend for an invite link.</div>'}
+        <span><button class="btn sm" data-visit="${v.ownerId}" data-name="${esc(v.name)}" ${!v.standing && v.visitsLeft <= 0 ? 'disabled' : ''}>Visit</button> <button class="btn sm alt" data-gift="${v.ownerId}" data-name="${esc(v.name)}">Gift</button> <button class="btn sm alt" data-leave="${v.ownerId}">Remove</button></span></div>`).join('') : '<div class="muted">None yet. Ask a friend for an invite link.</div>'}
       ${canInvite ? `<b style="display:block;margin-top:12px">Who can visit you</b>${(f.visitors || []).length ? f.visitors.map(v => `<div class="row"><span><b>${esc(v.name)}</b><br><span class="muted">${v.role}${v.standing ? ', any time' : v.visitsLeft > 0 ? ', ' + v.visitsLeft + ' visit left' : ', visit used'}</span></span>
         <span><button class="btn sm alt" data-role="${v.friendId}" data-r="${v.role}" data-s="${v.standing ? 1 : 0}">${v.role === 'resident' ? 'Make visitor' : 'Make resident'}</button> <button class="btn sm alt" data-gift="${v.friendId}" data-name="${esc(v.name)}">Gift</button> <button class="btn sm alt" data-revoke="${v.friendId}">Remove</button></span></div>`).join('') : '<div class="muted">Nobody yet.</div>'}` : ''}`;
     const role = $('#invRole'); if (role) role.onchange = () => $('#resWarn').style.display = role.value === 'resident' ? '' : 'none';
@@ -280,7 +280,7 @@ async function renderPanel() {
       if (!r.ok) { G().net.toast(r.error || 'Could not invite. Try again.'); b.disabled = false; return; }
       G().net.toast(`Invited ${b.dataset.name}.${r.letter ? ' A letter is on its way to them.' : ''}`); renderPanel();
     });
-    body.querySelectorAll('[data-visit]').forEach(b => b.onclick = async () => { await flush(); sessionStorage.setItem('dw-visit', b.dataset.visit); location.reload(); });
+    body.querySelectorAll('[data-visit]').forEach(b => b.onclick = async () => { await flush(); sessionStorage.setItem('dw-visit', b.dataset.visit); travelNote('visit', b.dataset.name); location.reload(); });
     body.querySelectorAll('[data-gift]').forEach(b => b.onclick = () => pickGift(b.dataset.gift, b.dataset.name, false));
     body.querySelectorAll('[data-leave]').forEach(b => b.onclick = async () => { if (!confirmBox('Remove this island from your list? You would need a new invite to visit again.')) return; await api(`/api/links/${b.dataset.leave}/${B.user.id}`, { method: 'DELETE' }); renderPanel(); });
     body.querySelectorAll('[data-revoke]').forEach(b => b.onclick = async () => { if (!confirmBox('Stop this friend from visiting your island?')) return; await api(`/api/links/${B.user.id}/${b.dataset.revoke}`, { method: 'DELETE' }); renderPanel(); });
@@ -370,6 +370,9 @@ async function openMail(directOnly, fromName) {
   for (const m of list) { const ok = await claim(m.id); if (!ok) { G().net.toast(`${fromName || 'A friend'} sent you something. It's in your mailbox.`); break; } }
 }
 
+// v1.100 tells the next page's loading screen where you're going ("Sailing back / Home", "Sailing to Sam's island")
+function travelNote(kind, name) { try { sessionStorage.setItem('dw-travel', kind); if (name) sessionStorage.setItem('dw-travel-name', String(name).slice(0, 40)); } catch {} }
+
 /* ---------- after the game has loaded ---------- */
 export function afterGame() {
   // panel markup
@@ -391,7 +394,7 @@ export function afterGame() {
   B.portal = { online: online(),
     list: () => api('/api/friends'),
     visit: async id => { await flush(); sessionStorage.setItem('dw-visit', id); location.reload(); },
-    home: async () => { await flush(); location.href = location.pathname; },
+    home: async () => { await flush(); travelNote('home'); location.href = location.pathname; },
     invite: () => openPanel('friends'), friends: () => openPanel('friends'), account: () => openPanel('island'),
     // v1.27: a template letter (and maybe a gift from the bag) to a friend's mailbox
     letter: async (to, letter, slot) => { await flush(); const S = G().S, it = slot !== null && slot !== undefined ? S.inv[slot] : null;

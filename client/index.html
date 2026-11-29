@@ -205,7 +205,33 @@ select{font-family:inherit;font-size:16px;padding:6px;border-radius:10px;border:
 #start h1{margin:4px 0 0;font-size:40px;color:var(--brown);letter-spacing:.5px}
 #start .tag{color:var(--brown2);margin:2px 0 14px}
 #start .btn{font-size:20px;padding:12px 28px;margin-top:16px}
-#loading{font-size:14px;color:var(--brown2);margin-top:10px}
+/* v1.100 loading screen: a clean "Signing in / Building your island" screen on start, and a "Sailing to ..." screen when you travel.
+   The name and island form only shows once the game knows you're new (main.js takes off .loadingMode). */
+#start.loadingMode{background:linear-gradient(180deg,#9fdcec 0%,#c9ecf2 48%,#ffe2b5 100%);backdrop-filter:none;-webkit-backdrop-filter:none}
+#start.loadingMode .panel{display:none}
+#start:not(.loadingMode) #loadView{display:none}
+#start.out{opacity:0;transition:opacity .45s ease;pointer-events:none}
+#loadView{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;max-width:min(420px,92vw)}
+#loadView svg{width:min(190px,46vw);height:auto;overflow:visible}
+#ldHead{font-size:15px;font-weight:500;color:var(--brown2);min-height:18px;margin-top:6px}
+#ldTo{font-size:clamp(28px,8vw,40px);font-weight:700;color:var(--brown);line-height:1.1;letter-spacing:.5px;word-break:break-word}
+#loading{font-size:16px;font-weight:500;color:var(--brown2);margin-top:4px;min-height:20px}
+.ldDots{display:flex;gap:7px;margin-top:6px}
+.ldDots i{width:9px;height:9px;border-radius:50%;background:var(--brown2);opacity:.25;animation:ldDot 1.2s ease-in-out infinite}
+.ldDots i:nth-child(2){animation-delay:.2s}.ldDots i:nth-child(3){animation-delay:.4s}
+@keyframes ldDot{0%,100%{opacity:.25;transform:translateY(0)}40%{opacity:1;transform:translateY(-5px)}}
+#ldSlow{font-size:13px;color:var(--brown2);margin-top:10px}
+#ldSlow button{font:inherit;font-weight:600;color:var(--brown);background:var(--cream);border:3px solid var(--line);border-radius:14px;padding:4px 12px;margin-left:6px;cursor:pointer}
+.ldIsle,.ldBoat{display:none}
+#start:not(.travel) .ldIsle,#start.travel .ldBoat{display:inline}
+.ldBob{animation:ldBob 2.4s ease-in-out infinite;transform-origin:50% 80%}
+@keyframes ldBob{0%,100%{transform:translateY(0) rotate(-3deg)}50%{transform:translateY(-6px) rotate(3deg)}}
+.ldWave{animation:ldWave 3s linear infinite}
+@keyframes ldWave{from{transform:translateX(0)}to{transform:translateX(-40px)}}
+#start.travel.loadingMode{background:linear-gradient(180deg,#8fd3ea 0%,#5fb6d8 60%,#3f93bf 100%)}
+#start.travel #ldTo,#start.travel #ldHead,#start.travel #loading,#start.travel #ldSlow{color:#fff;text-shadow:0 2px 0 rgba(30,70,100,.35)}
+#start.travel .ldDots i{background:#fff}
+@media (prefers-reduced-motion:reduce){.ldBob,.ldWave,.ldDots i{animation:none}}
 .hide{display:none!important}
 
 /* online: boot screens, friends panel, banner */
@@ -341,7 +367,27 @@ body.compact #bMore{display:flex;position:relative}
   <div class="bbody" id="bBody"></div>
   <div class="bfoot"><span id="bMsg" class="muted"></span><button class="btn alt" id="bCancel">Cancel</button><button class="btn" id="bDone">Done</button></div></div>
 
-<div id="start"><div class="panel"><div class="pb">
+<div id="start" class="loadingMode">
+<div id="loadView" role="status" aria-live="polite">
+  <svg viewBox="0 0 200 120" aria-hidden="true">
+    <defs><clipPath id="ldSea"><rect x="0" y="60" width="200" height="60"/></clipPath></defs>
+    <g class="ldIsle"><g class="ldBob" style="animation-duration:3.6s"><ellipse cx="100" cy="84" rx="62" ry="15" fill="#f3d79c"/><ellipse cx="100" cy="80" rx="46" ry="11" fill="#8fcf63"/>
+      <path d="M104 80c-2-14 0-28 4-38" stroke="#8b6b50" stroke-width="5" fill="none" stroke-linecap="round"/>
+      <path d="M108 42c-12-6-24-2-30 6M108 42c10-8 24-6 30 2M108 42c-4-10-14-14-22-12M108 42c6-10 18-12 26-6" stroke="#4f9a3a" stroke-width="6" fill="none" stroke-linecap="round"/>
+      <circle cx="72" cy="78" r="5" fill="#a9845f"/><path d="M68 79l8-1" stroke="#7a5b40" stroke-width="2"/></g></g>
+    <g class="ldBoat"><g class="ldBob"><path d="M66 78h70l-10 16H76z" fill="#d8604a" stroke="#8b3f30" stroke-width="3" stroke-linejoin="round"/>
+      <path d="M100 76V26" stroke="#8b6b50" stroke-width="4" stroke-linecap="round"/><path d="M104 30l28 40h-28z" fill="#fff8ea" stroke="#e7d1a6" stroke-width="3" stroke-linejoin="round"/>
+      <path d="M96 34l-22 34h22z" fill="#fff" stroke="#e7d1a6" stroke-width="3" stroke-linejoin="round"/><path d="M100 26l12 4-12 4z" fill="#f3a072"/></g></g>
+    <g clip-path="url(#ldSea)"><g class="ldWave"><path d="M-40 96q10-6 20 0t20 0 20 0 20 0 20 0 20 0 20 0 20 0 20 0 20 0 20 0 20 0 20 0v30h-280z" fill="#5fb6d8" opacity=".55"/>
+      <path d="M-40 104q10-6 20 0t20 0 20 0 20 0 20 0 20 0 20 0 20 0 20 0 20 0 20 0 20 0 20 0v30h-280z" fill="#3f93bf" opacity=".5"/></g></g>
+  </svg>
+  <div id="ldHead"></div>
+  <div id="ldTo">Driftwood Isle</div>
+  <div id="loading">Loading...</div>
+  <div class="ldDots"><i></i><i></i><i></i></div>
+  <div id="ldSlow" class="hide">Still working on it.<button id="ldReload" type="button">Reload</button></div>
+</div>
+<div class="panel"><div class="pb">
   <h1>Driftwood Isle</h1>
   <div class="tag">a cozy little island life</div>
   <div id="newForm">
@@ -350,8 +396,27 @@ body.compact #bMore{display:flex;position:relative}
   </div>
   <div id="backMsg" class="hide" style="font-size:18px"></div>
   <button class="btn" id="bStart">Begin</button>
-  <div id="loading">Building the island...</div>
 </div></div></div>
+<script>
+/* v1.100: pick the loading screen before any game code loads. Travel pages show "Sailing to ...", a cold start shows
+   "Signing in..." when this browser was signed in last time, and a wizard's spell or a portal keeps its lilac veil up. */
+(function(){
+  var get=function(k){ try { return sessionStorage.getItem(k); } catch(e){ return null; } };
+  var st=document.getElementById('start'), head=document.getElementById('ldHead'), to=document.getElementById('ldTo'), ld=document.getElementById('loading');
+  var travel=function(h, name, line){ st.classList.add('travel'); head.textContent=h; to.textContent=name; ld.textContent=line||'Setting sail...'; };
+  var go=get('dw-travel'), goName=get('dw-travel-name');
+  try { sessionStorage.removeItem('dw-travel'); sessionStorage.removeItem('dw-travel-name'); } catch(e){}
+  var trip=null; try { trip=JSON.parse(get('dw-trip')||'null'); } catch(e){}
+  if (get('dw-magic') || get('dw-portal')) document.documentElement.classList.add('magicret');
+  if (get('dw-visit')) travel('Sailing to', goName ? goName+"'s island" : "a friend's island");
+  else if (trip && trip.seed) travel('Sailing to', String((trip.theme==='starfall' && trip.name==='Starfall Isle') ? 'Stardrift Isle' : (trip.name || 'a little island')).slice(0,60));
+  else if (get('dw-trip-recap') || go==='home') travel('Sailing back', 'Home', 'Heading back...');
+  else { var signed=false; try { signed=localStorage.getItem('dw-signedin')==='1'; } catch(e){} ld.textContent=signed ? 'Signing in...' : 'Loading...'; }
+  var slow=setTimeout(function(){ var el=document.getElementById('ldSlow'); if (el && document.getElementById('loadView')) el.classList.remove('hide'); }, 25000);
+  window.__ldSlow=slow;
+  var rb=document.getElementById('ldReload'); if (rb) rb.onclick=function(){ location.reload(); };
+})();
+</script>
 
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
 <script type="module" src="js/boot.js"></script>

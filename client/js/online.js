@@ -370,7 +370,7 @@ async function openMail(directOnly, fromName) {
   for (const m of list) { const ok = await claim(m.id); if (!ok) { G().net.toast(`${fromName || 'A friend'} sent you something. It's in your mailbox.`); break; } }
 }
 
-// v1.99 tells the next page's loading screen where you're going ("Sailing back / Home", "Sailing to Sam's island")
+// v1.100 tells the next page's loading screen where you're going ("Sailing back / Home", "Sailing to Sam's island")
 function travelNote(kind, name) { try { sessionStorage.setItem('dw-travel', kind); if (name) sessionStorage.setItem('dw-travel-name', String(name).slice(0, 40)); } catch {} }
 
 /* ---------- after the game has loaded ---------- */

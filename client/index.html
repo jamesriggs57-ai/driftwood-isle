@@ -205,7 +205,7 @@ select{font-family:inherit;font-size:16px;padding:6px;border-radius:10px;border:
 #start h1{margin:4px 0 0;font-size:40px;color:var(--brown);letter-spacing:.5px}
 #start .tag{color:var(--brown2);margin:2px 0 14px}
 #start .btn{font-size:20px;padding:12px 28px;margin-top:16px}
-/* v1.99 loading screen: a clean "Signing in / Building your island" screen on start, and a "Sailing to ..." screen when you travel.
+/* v1.100 loading screen: a clean "Signing in / Building your island" screen on start, and a "Sailing to ..." screen when you travel.
    The name and island form only shows once the game knows you're new (main.js takes off .loadingMode). */
 #start.loadingMode{background:linear-gradient(180deg,#9fdcec 0%,#c9ecf2 48%,#ffe2b5 100%);backdrop-filter:none;-webkit-backdrop-filter:none}
 #start.loadingMode .panel{display:none}
@@ -398,7 +398,7 @@ body.compact #bMore{display:flex;position:relative}
   <button class="btn" id="bStart">Begin</button>
 </div></div></div>
 <script>
-/* v1.99: pick the loading screen before any game code loads. Travel pages show "Sailing to ...", a cold start shows
+/* v1.100: pick the loading screen before any game code loads. Travel pages show "Sailing to ...", a cold start shows
    "Signing in..." when this browser was signed in last time, and a wizard's spell or a portal keeps its lilac veil up. */
 (function(){
   var get=function(k){ try { return sessionStorage.getItem(k); } catch(e){ return null; } };

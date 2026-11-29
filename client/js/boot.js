@@ -31,7 +31,7 @@ function screen(html) {
   return el;
 }
 const hideScreen = () => { const el = $('#bootUI'); if (el) el.remove(); };
-// v1.99 the loading screen's line ("Signing in...", "Building your island..."). Each new step restarts the "Still working on it" timer.
+// v1.100 the loading screen's line ("Signing in...", "Building your island..."). Each new step restarts the "Still working on it" timer.
 function loading(text) {
   const l = $('#loading'); if (l) l.textContent = text;
   const slow = $('#ldSlow'); if (slow) slow.classList.add('hide');
@@ -249,7 +249,7 @@ function inviteText(inv) {
 }
 function info(title, text) { return new Promise(r => { const el = screen(`<h2 style="margin:0 0 6px">${esc(title)}</h2><div style="margin-bottom:12px">${esc(text)}</div><button class="btn" id="ok">OK</button>`); el.querySelector('#ok').onclick = () => r(); }); }
 
-// v1.99 the last line on the loading screen before the game code takes over
+// v1.100 the last line on the loading screen before the game code takes over
 function build(B) {
   loading(B.mode === 'visit' || B.mode === 'trip' ? 'Building the island...' : 'Building your island...');
   return launch(B);

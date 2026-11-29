@@ -10288,7 +10288,7 @@ function setPlayerLook(code){ S.look=code; save(); player.obj=swapLook(player.ob
 /* ---------- Start screen ---------- */
 const isNew=!S.player || (BOOT.mode==='account' && !S.island);
 if (isNew && S.player) $('#inName').value=S.player;
-/* v1.99 the loading screen (index.html #loadView) stays up while the island builds. A new player then gets the name form;
+/* v1.100 the loading screen (index.html #loadView) stays up while the island builds. A new player then gets the name form;
    everyone else (a returning player, or anyone arriving from a trip, a visit or home again) goes straight in, no Continue tap. */
 clearTimeout(window.__ldSlow);
 if (isNew) $('#start').classList.remove('loadingMode','travel');

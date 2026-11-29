@@ -1229,6 +1229,40 @@ furn('mailsorter','Mail Sorting Shelf',3400,0.6,{shop:'favor',rarity:FR.r});
 furn('curiocabinet','Curiosity Cabinet',9000,0.6,{shop:'favor',rarity:FR.v});
 furn('cauldron','Bubbling Cauldron',8000,0.6,{shop:'favor',glow:true,rarity:FR.v});
 
+/* ---------- v1.97 kitchen and living room furniture (Pemberton's daily stock, rolled by rarity like the rest) ---------- */
+// kitchen
+furn('kcounter','Butcher Block Counter',1200,0.62,C);
+furn('kcabinet','Tiled Kitchen Counter',1100,0.62,C);
+furn('ksink','Farmhouse Sink',2400,0.66,U);
+furn('pumpsink','Copper Pump Sink',5800,0.6,R);
+furn('range','Enamel Cook Range',3800,0.55,{glow:true,...U});
+furn('breadoven','Brick Bread Oven',7400,0.7,{glow:true,...R});
+furn('icebox','Retro Icebox',2900,0.45,U);
+furn('pantry','Pantry Cupboard',2600,0.55,U);
+furn('hutch','Dish Hutch',3200,0.62,U);
+furn('potrack','Copper Pot Rack',2800,0.68,U);
+furn('spicerack','Spice Shelf',750,0.38,C);
+furn('kisland','Kitchen Island',3400,0.9,U);
+furn('kstool','Counter Stool',650,0.28,C);
+furn('kitchentable','Farmhouse Table',2600,0.95,U);
+furn('kchair','Spindle Chair',750,0.32,C);
+furn('churn','Butter Churn',950,0.3,C);
+// living room and lounging
+furn('sofa','Plush Sofa',3800,1.0,U);
+furn('loveseat','Floral Loveseat',2200,0.75,C);
+furn('chesterfield','Chesterfield Sofa',8800,1.0,R);
+furn('recliner','Cozy Recliner',3400,0.6,U);
+furn('wingback','Wingback Chair',2900,0.48,U);
+furn('clubchair','Leather Club Chair',3100,0.52,U);
+furn('chaise','Velvet Chaise Lounge',6200,0.9,R);
+furn('daybed','Rattan Daybed',6800,1.05,R);
+furn('sunlounger','Striped Sun Lounger',1400,0.95,C);
+furn('deckchair','Canvas Deck Chair',900,0.4,C);
+furn('adirondack','Adirondack Chair',1300,0.48,C);
+furn('beanbag','Corduroy Beanbag',1100,0.5,C);
+furn('pouf','Leather Pouf',700,0.32,C);
+furn('coffeetable','Coffee Table',1200,0.62,C);
+
 /* ---------- Themed favors (v1.19) ----------
    Every islander, shopkeeper, Clementine, Professor Thistle and Wendell asks for things that fit who they are, and pays you
    back with something on theme. A favor is put together from: an opener, one of their asks, and a gift from their list.

@@ -47,6 +47,7 @@ import { buildBike, MODEL, M, mk, G, outline, windowMat, glowMats, glowMat, glow
   buildTree, buildStump, buildShrub, buildFlower, buildWildFlower, buildTool, buildAnimal, buildPlayer, buildHouse, buildStall, buildBoard, buildPlankDeck, buildRoom, buildBird, buildGull, buildDuck, buildWeedClump, ITEM_BUILDERS } from './models.js';
 import './furn.js';
 import './decor2.js';
+import './decor3.js';   // v1.97 kitchen and living room furniture
 import './shoprare-models.js';   // v1.44 shop rewards: models
 import { createShopRare } from './shoprare.js';   // v1.44 back room, rare shelves, what's biting
 import { addAura, buildBottle } from './rare.js';
@@ -1469,9 +1470,10 @@ class Furniture extends Ent {
    Tap a table to sit on the closest seat beside it. Walking, tapping somewhere else, Swing or the action button stands you up.
    Where to sit is read off the model itself: a ray down finds the seat (or mattress), rays out from just above it find the back,
    and you face away from the back (or away from where you stood, on a stool or a beanbag). */
-const SEAT_IDS=new Set(['stool','bench','armchair','ottoman','rocker','driftchair','stumpstool','stumpbench','carvebench','cloudbag','eggchair','porchswing','blanket']);
-const BED_IDS=new Set(['bed','fourposter','hammock']);
-const TABLE_IDS=new Set(['table','desk','sidetable','longtable','captaindesk','stumptable','vanity','chesstable']);
+const SEAT_IDS=new Set(['stool','bench','armchair','ottoman','rocker','driftchair','stumpstool','stumpbench','carvebench','cloudbag','eggchair','porchswing','blanket',
+  'kstool','kchair','sofa','loveseat','chesterfield','recliner','wingback','clubchair','deckchair','adirondack','beanbag','pouf']);   // v1.97
+const BED_IDS=new Set(['bed','fourposter','hammock','chaise','daybed','sunlounger']);
+const TABLE_IDS=new Set(['table','desk','sidetable','longtable','captaindesk','stumptable','vanity','chesstable','kisland','kitchentable','coffeetable']);
 function seatKind(id){ id=String(id||''); if (SEAT_IDS.has(id)) return 'sit'; if (BED_IDS.has(id)) return 'lie'; if (TABLE_IDS.has(id)) return 'table';
   if (id.startsWith('cf_')) return id[3]==='c' ? 'sit' : id[3]==='b' ? 'lie' : id[3]==='t' ? 'table' : null; return null; }
 const SIT_DY=0.27, LIE_DY=0.44, LIE_LEN=2.0, BACK_GAP=0.3;   // seat top to your feet, mattress to your back, feet to the top of your head, how far your back sits from the middle

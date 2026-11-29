@@ -2589,14 +2589,22 @@ const INCOME = {
     meet:['Hello! Just admiring these trees. Somebody ought to be picking them properly.','I used to run an orchard back home. All I need is a good ladder.',
       'Get me one and I\'ll pick fruit while you\'re busy, and keep it in baskets for you.'],
     up:['These trees could give a lot more, you know.','With a {name}, I could get through twice the orchard.'] },
-  books:{ who:'Quill', voice:640, acc:['glasses'], accC:0x2a2a2a, unit:['clam','clams'], hint:'a bookkeeper by the general store',
-    tiers:[{ name:'Ledger', cost:24000, per:800 }, { name:'Counting House', cost:60000, per:2000 }, { name:'Trading Office', cost:135000, per:4500 }],
-    meet:['Ah! You\'re the one who\'s been backing the shops. I\'ve been watching the numbers.','Nobody is collecting your share of the profits! It\'s a scandal.',
-      'Buy me a proper ledger and I\'ll keep the books. Your cut piles up here every day, for each shop you\'ve backed.'],
-    up:['The shops are doing well, and the paperwork is piling up.','A {name} and I could squeeze a lot more out of every shop you back.'] },
 };
 const INC_IDS=Object.keys(INCOME);
 if (!S.income) S.income={};
+/* v1.99 Quill is parked: shop shares (below) pay you for backing shops now, so his bookkeeping income is gone.
+   The character stays for later (maybe a librarian). Nothing reads QUILL yet. */
+const QUILL = {
+  who:'Quill', voice:640, acc:['glasses'], accC:0x2a2a2a, unit:['clam','clams'], hint:'a bookkeeper by the general store',
+    tiers:[{ name:'Ledger', cost:24000, per:800 }, { name:'Counting House', cost:60000, per:2000 }, { name:'Trading Office', cost:135000, per:4500 }],
+    meet:['Ah! You\'re the one who\'s been backing the shops. I\'ve been watching the numbers.','Nobody is collecting your share of the profits! It\'s a scandal.',
+      'Buy me a proper ledger and I\'ll keep the books. Your cut piles up here every day, for each shop you\'ve backed.'],
+    up:['The shops are doing well, and the paperwork is piling up.','A {name} and I could squeeze a lot more out of every shop you back.'],
+};
+// anyone who funded Quill's ledger gets back what they paid plus what was waiting
+if (!VISIT && S.income.books){ const I=S.income.books; let back=I.acc||0; for (let t=0;t<=(I.tier??-1);t++) back+=(QUILL.tiers[t]||{}).cost||0;
+  delete S.income.books; if (back>0){ S.clams=(S.clams||0)+back; setTimeout(()=>{ try{ toast(`Quill has closed his counting house and sent back the ${fmt(back)} clams you put in. Your shops pay you a share of their takings now.`); updateHUD(); save(); }catch(e){} }, 4000); } }
+
 const incOf = k => S.income[k] || (S.income[k]={ tier:-1 });
 // when each one first turns up
 function incUnlocked(k){ if (GUEST || VISIT) return false; const T=S.town, hall=(T.hall||0)>=1;
@@ -2614,10 +2622,10 @@ function incomeNewDay(now){
   for (const k of INC_IDS){ const I=incOf(k); if (I.tier<0) continue; if (I.last===undefined){ I.last=now; continue; }
     const days=now-I.last; if (days<=0) continue; const per=incPerDay(k); I.acc=Math.min(per*INC_DAYS, (I.acc||0)+per*days); I.last=now; } }
 /* v1.98 SHOP SHARES. Every tier you invest in a shop is a 10% share of its daily takings, so 3 tiers is 30%.
-   10% of a day is 500 to 3,000 clams, most days around 1,200. As the town grows the shops get more orders, up to
-   1,000 to 6,000 per 10%: friends' islands you visit, pen pals you make on trip islands, more islanders, a bigger
+   10% of a day is 2,000 to 5,000 clams, most days around 3,300 (a tier pays for itself in about a month). As the town
+   grows the shops get more orders, up to 4,000 to 10,000 per 10% (about two weeks): friends' islands you visit, pen pals you make on trip islands, more islanders, a bigger
    town hall and a fuller museum. Like the other passive income it piles up for 3 days, then waits with the keeper. */
-const SHARE = { lo:[500,1000], hi:[3000,6000], curve:1.84, days:3 }, SHARE_IDS=['general','aquarium','garden'];
+const SHARE = { lo:[2000,4000], hi:[5000,10000], curve:1.2, days:3 }, SHARE_IDS=['general','aquarium','garden'];
 const SHARE_PARTS = [   // [label, how far along 0..1, the full mark] each worth a fifth of the growth
   ['Friends\' islands visited', ()=>(S.stats&&S.stats.t_visit)||0, 15],
   ['Pen pals from trip islands', ()=>Object.values(S.contacts||{}).filter(C=>C.kind==='trip' && C.penpal).length, 6],
@@ -2626,7 +2634,7 @@ const SHARE_PARTS = [   // [label, how far along 0..1, the full mark] each worth
   ['Museum pieces', ()=>donatedCount(), 150] ];
 const townGrowth = () => SHARE_PARTS.reduce((a,[,f,full])=>a+Math.min(1,f()/full),0)/SHARE_PARTS.length;
 const shareRange = (g=townGrowth()) => [Math.round(SHARE.lo[0]+(SHARE.lo[1]-SHARE.lo[0])*g), Math.round(SHARE.hi[0]+(SHARE.hi[1]-SHARE.hi[0])*g)];
-// one 10% share of a shop's takings on a given day: same all day, piles toward the low-middle of the range
+// one 10% share of a shop's takings on a given day: same all day, most days near the middle of the range
 function shareRoll(id, n){ const r=mulberry32(hashStr(id+':share:'+n+':'+S.seed)), a=(r()+r())/2, [lo,hi]=shareRange();
   return Math.round((lo+(hi-lo)*Math.pow(a,SHARE.curve))/10)*10; }
 function sharesNewDay(now){
@@ -7719,7 +7727,7 @@ function investBox(id){
   const sh=SHOPS[id], st=S.shops[id], t=st.tier, k=KEEPERS[sh.keeper];
   let h=`<div class="notice"><b>${sh.tiers[t]}</b> <span class="muted">· tier ${t+1} of 4</span><br><span class="muted">${id==='general'?`Sells to you at ${Math.round(sh.discount[t]*100)}% off and pays ${Math.round(sh.sell[t]*100)}% for anything.`:`Sells to you at ${Math.round(sh.discount[t]*100)}% off and pays ${Math.round(sh.sell[t]*100)}% for ${buysText(sh)}.`} ${sh.slots[t]} items in stock a day.</span></div>`;
   if (t>=1 && !VISIT){ const [lo,hi]=shareRange(), w=shareWaiting(id);
-    h+=`<div class="notice"><b>Your share: ${t*10}% of the takings</b><br><span class="muted">About ${fmt(lo*t)} to ${fmt(hi*t)} clams a day right now. It piles up for 3 days, then waits. ${w?`${fmt(w)} clams waiting: talk to ${k.name} to collect.`:'Nothing waiting yet.'} More friends visited, pen pals from trip islands, islanders, a bigger town hall and a fuller museum bring the shops more orders.</span></div>`; }
+    h+=`<div class="notice"><b>Your share: ${t*10}% of the takings</b><br><span class="muted">About ${fmt(lo*t)} to ${fmt(hi*t)} clams a day right now${t>1?` (${fmt(lo)} to ${fmt(hi)} per 10%)`:''}. It piles up for 3 days, then waits. ${w?`${fmt(w)} clams waiting: talk to ${k.name} to collect.`:'Nothing waiting yet.'} More friends visited, pen pals from trip islands, islanders, a bigger town hall and a fuller museum bring the shops more orders.</span></div>`; }
   if (t>=3) return h+`<div class="notice">${k.name}'s shop is as grand as it gets. Thank you, partner!</div>`;
   const cost=INVEST.cost[t+1], houseOk=S.home.built, tradeOk=st.trade>=INVEST.trade;
   if (!houseOk || !tradeOk) return h+`<div class="notice"><span class="muted">${k.lock}</span></div>`;   // v1.24: no checklist, just a hint

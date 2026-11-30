@@ -14,7 +14,7 @@
      Move takes the squares and the plants of yours on them to a new spot; they join any garden they touch, or start one.
      Take out clears the squares back to grass, and plants of yours on them come out as above. A garden cut in two
      becomes two gardens. Picking every square of one garden moves or takes out that garden whole, fence and all.
-   v1.107 The garden you're working on (the one you tapped, or the nearest when you opened the editor) shows in the bar:
+   v1.108 The garden you're working on (the one you tapped, or the nearest when you opened the editor) shows in the bar:
      its plant name, squares, planted, ready and how many need water, and a Garden button that opens or hides the
      same menu its stake or sign gives (harvest, water, plant, fence, gate, decorations, take out) in a box that scrolls.
      The box stays open or shut the way you left it. While it's open, that garden's squares are lightly outlined.
@@ -45,7 +45,7 @@ export function createGardenEdit(C){
     if (o.g){ const cs=o.g.cells.map(parseCell), [ci,cj]=centerCell(cs); at.set(ci*CELL, 0, cj*CELL); const span=Math.max(...cs.map(([i,j])=>Math.max(Math.abs(i-ci),Math.abs(j-cj))))*2*CELL; dist=Math.max(11, Math.min(30, span*1.5+9)); }
     at.y=C.groundY(at.x, at.z);
     E={ kind:'garden', camT:at, dist, minD:7, phase:'pick', mode:'plants', sel:new Set(), whole:null, squares:new Set(), sqOn:false, ctx, marks:new THREE.Group(), ghost:null, ask:false, msg:'',
-      info:(C.settings()||{}).geMenu!==false };   // v1.107 the garden's menu box: open unless you shut it last time
+      info:(C.settings()||{}).geMenu!==false };   // v1.108 the garden's menu box: open unless you shut it last time
     C.scene.add(E.marks);
     if (o.g) pickWhole(o.g); else if (o.rec && isMine(o.rec)) E.sel.add(o.rec);
     drawMarks(); return E; }
@@ -88,7 +88,7 @@ export function createGardenEdit(C){
   const sqWord = n => `${n} square${n===1?'':'s'}`;
 
   function drawMarks(){ const m=E.marks; while (m.children.length) m.remove(m.children[0]); if (E.phase!=='pick') return;
-    const cg=menuGarden();   // v1.107 the garden the menu is about, lightly outlined so you can tell which one it is
+    const cg=menuGarden();   // v1.108 the garden the menu is about, lightly outlined so you can tell which one it is
     if (cg && E.whole!==cg){ const tiles=new THREE.InstancedMesh(TILE_GEO, new THREE.MeshBasicMaterial({ color:0xffffff, transparent:true, opacity:0.18, depthWrite:false }), cg.cells.length), d=new THREE.Object3D();
       cg.cells.forEach((k,n)=>{ const [i,j]=parseCell(k), x=i*CELL, z=j*CELL; d.position.set(x, topY(x,z)+0.03, z); d.updateMatrix(); tiles.setMatrixAt(n, d.matrix); }); tiles.frustumCulled=false; m.add(tiles); }
     const mat=new THREE.MeshBasicMaterial({ color:SEL_C, transparent:true, opacity:0.9, depthWrite:false });
@@ -97,7 +97,7 @@ export function createGardenEdit(C){
     if (cs0 && cs0.length){ const cs=cs0, tiles=new THREE.InstancedMesh(TILE_GEO, new THREE.MeshBasicMaterial({ color:SEL_C, transparent:true, opacity:0.32, depthWrite:false }), cs.length), d=new THREE.Object3D();
       cs.forEach((k,n)=>{ const [i,j]=parseCell(k), x=i*CELL, z=j*CELL; d.position.set(x, topY(x,z)+0.05, z); d.updateMatrix(); tiles.setMatrixAt(n, d.matrix); }); tiles.frustumCulled=false; m.add(tiles); } }
   function redraw(){ if (!E) return; drawMarks(); C.renderBar(); }
-  /* ---------- v1.107 the garden's own menu, inside the editor ---------- */
+  /* ---------- v1.108 the garden's own menu, inside the editor ---------- */
   const ctxGarden = () => E && E.ctx && (S().gardens||[]).includes(E.ctx) ? E.ctx : null;
   const menuGarden = () => E && E.info && E.phase==='pick' && !E.ask ? ctxGarden() : null;
   // after the menu changes things (a harvest, a fence, taking the garden out), drop picks that are gone and draw again

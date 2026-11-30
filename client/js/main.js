@@ -6759,7 +6759,7 @@ const PETS = createPets({ Ent, GroundItem, ents, player, S:()=>S, save:()=>save(
 const GE = createGardenEdit({ S:()=>S, save:()=>save(), toast:(...a)=>toast(...a), Snd, scene, CELL, groundY, rawHeight, walkable, onDock, onBridge, visPathDist, blocked, SAND_H, trees, PLANTS, ITEMS,
   gardenAtXZ, gardenAtCell, gardenPlants, cellOf, indexGardens, rebuildGardens, addToGarden, addItem:(id,m)=>addItem(id,m), dropNear:(...a)=>dropNear(...a), harvestRec, isRipe, plantEntOf, player,
   pickAt, groundAtScreen, puff:(...a)=>puff(...a), renderBar:()=>renderMagicBar(), end:()=>endMagic(),
-  gardenFacts:g=>gardenFacts(g), gardenMenu:(g, el, o)=>fillGardenMenu(g, el, { ...o, editor:true, plant:id=>{ endMagic(); openPlantPanel(id, g); } }),   // v1.107 the garden sign's menu, inside the editor
+  gardenFacts:g=>gardenFacts(g), gardenMenu:(g, el, o)=>fillGardenMenu(g, el, { ...o, editor:true, plant:id=>{ endMagic(); openPlantPanel(id, g); } }),   // v1.108 the garden sign's menu, inside the editor
   settings:()=>S.settings });
 function startGardenEdit(o={}){ if (noEdit()) return; if (World.inside || VISIT || TRIP){ toast('The garden editor works outdoors on your own island.'); return; }
   if (placing) endPlacing(); if (magicMode) endMagic(); if (riding) setRiding(false); stopMove();
@@ -9901,7 +9901,7 @@ function plantOrchard(){ const P=placing; if (!checkOrchard()) return; const id=
   save(); endPlacing(); }
 
 /* ---------- The garden menu (tap the garden's stake or sign) ----------
-   v1.107 the garden editor shows the same menu for the garden you're working on (gardenFacts and fillGardenMenu are shared).
+   v1.108 the garden editor shows the same menu for the garden you're working on (gardenFacts and fillGardenMenu are shared).
    In the editor: the "Garden editor" row is left out, Move the gate goes to the side nearest the middle of the view,
    and Plant here closes the editor first, since planting starts from where you stand. */
 function gardenFacts(g){ const plants=gardenPlants(g), ripe=plants.filter(isRipe), dry=plants.filter(p=>p.stage<3 && p.watered!==today());
@@ -10790,7 +10790,7 @@ window.__game.v145 = { fishPool, bugPool, isleNear, isleAt, bayMore, bayTipIds, 
   openDonate:()=>openDonate(), museumExpand:()=>museumExpand(), buildMuseumAll:()=>buildMuseumAll(), enterRoom:id=>enterRoom(id), tanks:()=>ents.filter(e=>e instanceof MuseumTank), openTankView:e=>openTankView(e), closeTankView:()=>closeTankView(), get tankView(){ return tankView; } };
 window.__game.custom = CU.dev; window.__game.sew = SX.dev; window.__game.pets = PETS;   // v1.67 pet tests
 window.__game.v177 = { countItem, removeItem, craftFits, craftMax, doCraft, sitOn, standUp, seatInfo, seatKind, seatsBy, Furniture, doAction, get ents(){ return ents; } };   // v1.77 tests
-window.__game.gardenEdit = { GE, start:o=>startGardenEdit(o), openGarden, addToGarden, gardenFacts, end:()=>endMagic() };   // v1.71 garden editor tests (v1.107 the garden menu)
+window.__game.gardenEdit = { GE, start:o=>startGardenEdit(o), openGarden, addToGarden, gardenFacts, rebuildGardens:()=>rebuildGardens(), end:()=>endMagic(), get mode(){ return magicMode; } };   // v1.71 garden editor tests (v1.108 the garden menu)
 window.__game.sewMachine = { open:()=>SX.open(), choices:()=>SX.keeperChoices({ name:'Pemberton', voice:1 }, ()=>{}).map(c=>c.label), buy:()=>SX.keeperChoices({ name:'Pemberton', voice:1 }, ()=>{})[0].fn(), place:()=>{ const P=player.pos, rec={ id:'sewmachine', x:P.x+1.6, z:P.z, rot:0 }; S.placed.push(rec); const f=new Furniture(rec); return f.label(); } };   // v1.64 tests   // v1.64 sewing tests   // v1.63 custom furniture tests
 // v1.26 test hooks
 window.__game.v198 = { sharesNewDay, shareRoll, shareRange, townGrowth, shareWaiting, shareChoices, investBox, doInvest, talkShop };

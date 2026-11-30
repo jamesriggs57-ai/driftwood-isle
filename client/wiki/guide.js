@@ -423,10 +423,14 @@ ${tip('Making 14 <b>different</b> pieces is what starts Bramble\'s workshop stor
 <li>Only 2 new designs a day earn the bonus. Sell the rest another day and they still get it.</li></ul>
 <h3>Islanders' requests</h3>
 <p>An islander you're friends with (friendship 3+) sometimes asks you to make something and shows you a sketch of it, in a style that suits them (gruff: rustic, elegant: antique, dreamy: woodland, sporty and lazy: modern, cheerful and caring: cottage). Make it at a crafting table, then talk to them and hand it over.</p>
+<p>Open requests are listed in the Design tab. Press <b>Start</b> and the designer opens on their kind of piece with nothing picked. Their sketch sits next to your piece at the top, framed the same, and dragging either one turns both, so you can check the back and sides. Parts you haven't picked yet show see-through. Work out each part and color from the sketch and pick it yourself.</p>
+<ul><li>Make it and Save stay off until every part is picked. Surprise me isn't offered while you build a request.</li>
+<li>A match line under the pictures gives a rough word for how close you are: Not close enough yet, Close enough to hand over, Very close, or Spot on. It counts parts you haven't picked as wrong.</li>
+<li>Press Back any time; the row then says <b>Keep going</b> and your picks are still there, until you hand the piece over or close the game.</li></ul>
 <ul><li>The closer it is to the sketch, the more they pay. Shape counts most, then the wood, then the fabric.</li>
 <li>Get at least half of it right or they'll ask you to try again.</li>
 <li>A close match is +3 friendship, a looser one +2. They keep the piece.</li>
-<li>Each islander asks at most once every 2 weeks, and you can have 2 requests open at once. Open requests show in the Design tab, with a "Try it" button that loads the sketch into the designer.</li></ul>
+<li>Each islander asks at most once every 2 weeks, and you can have 2 requests open at once.</li></ul>
 ${tip('Your saved designs are kept, so making a matching set of chairs is quick: press Make on the saved design.')}
 `},
 { id:'pets', group:'island', title:'Pets: dogs and cats', html:`

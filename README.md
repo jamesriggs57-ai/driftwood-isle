@@ -741,3 +741,8 @@ In the editor the "Garden editor" row is left out, Move the gate uses the side n
 Code: main.js `gardenFacts`, `fillGardenMenu` (the old `openGarden` body, shared; `openGarden` now calls it), GE wiring (`gardenFacts`, `gardenMenu`, `settings`); gardenedit.js `gardenRow`, `refresh`, `menuGarden`, the outline in `drawMarks`. Wiki: Gardening, The garden editor.
 - Tests: `/mnt/project-files/driftwood-plans/tests/garden-info` (`t-info.mjs`, also with PHONE=1).
 - Save: `S.settings.geMenu` (true or false).
+
+## v1.109: Furniture requests start empty, with the sketch beside you
+An islander's furniture request no longer loads into the designer ready-made. **Start** (was "Try it") on a request row opens the Design tab on their kind of piece with no part picked; the islander's sketch and your piece sit side by side at the top, framed the same and turning together when you drag. Unpicked parts draw see-through. Make it and Save stay off until every part is picked, Surprise me is hidden, and a match line gives a coarse word (Not close enough yet under 50%, Close enough to hand over, Very close from 75%, Spot on from 95%; unpicked parts count as wrong). Delivery is unchanged: under 50% they ask you to try again, pay scales with the match, 90%+ is +3 friendship. Picks are kept per request in memory until it's handed over (Back shows **Keep going**); nothing new is saved.
+Code: `custom.js` (search `v1.109`: `reqDraft`, `startRequest`, `pickedLike`, `MATCH`, `preview(views)`, `data-creq`), `custom-models.js` (`buildCustom(g, id, ghost)`, `buildTagged`, `GHOST`, `c.as` for the bed quilt and dresser carcass). Wiki: Custom furniture, Islanders' requests.
+Tests: `/mnt/project-files/driftwood-plans/tests/furniture-requests/t-requests.mjs` (also with PHONE=1).

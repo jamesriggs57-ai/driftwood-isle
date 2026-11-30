@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { TAU, mulberry32, hashStr } from './util.js';
 import { mk, G, addGlow, glowMat, ITEM_BUILDERS } from './models.js';
 import { woodMat, brass } from './look.js';
-import { BASES, WOODS, METALS, FABRICS, PATTERNS, decode, glows } from './custom-core.js';
+import { BASES, WOODS, METALS, FABRICS, PATTERNS, decode, glows, partsOf } from './custom-core.js';
 
 const cache = new Map();
 const once = (k, fn) => { if (!cache.has(k)) cache.set(k, fn()); return cache.get(k); };
@@ -276,9 +276,10 @@ const BED = {
 };
 function bed(c){ const P=c.d.parts; BED.frame[P.frame](c); const F=BED.bedding[P.bedding](c, c.F);
   const top=c.mt+0.18; mk(slab(BW-0.08,BL-0.1,0.18,0.06), plain(0xfbf7ee,{roughness:0.9}), 0,c.mt,0,c.g);
-  if (P.bedding===6){ moss(c.g, 0, top, 0.25, BW-0.06, BL*0.62, c.r); } else { const q=mk(slab(BW-0.02,BL*0.66,0.05,0.05), F, 0,top-0.01,BL*0.17,c.g); for (const s of [-1,1]) mk(G.box(0.012,0.2,BL*0.66), F, s*(BW/2-0.004),top-0.1,BL*0.17,c.g); mk(G.box(BW-0.02,0.2,0.012), F, 0,top-0.1,BL*0.17+BL*0.33,c.g); }
+  const as = c.as || ((sl, fn) => fn());   // v1.109 the quilt is the bedding part, though it's laid here
+  as('bedding', ()=>{ if (P.bedding===6){ moss(c.g, 0, top, 0.25, BW-0.06, BL*0.62, c.r); } else { const q=mk(slab(BW-0.02,BL*0.66,0.05,0.05), F, 0,top-0.01,BL*0.17,c.g); for (const s of [-1,1]) mk(G.box(0.012,0.2,BL*0.66), F, s*(BW/2-0.004),top-0.1,BL*0.17,c.g); mk(G.box(BW-0.02,0.2,0.012), F, 0,top-0.1,BL*0.17+BL*0.33,c.g); } });
   for (const x of [-0.3,0.3]) pillow(0.48,0.14,0.32, plain(0xfffaf2,{roughness:0.95}), x,top+0.06,-BL/2+0.28,c.g);
-  if (P.bedding===2){ const t=mk(G.box(0.5,0.03,0.55), fabricOf((c.d.f+3)%FABRICS.length,1), 0.3,top+0.05,0.4,c.g); t.rotation.y=0.4; }
+  as('bedding', ()=>{ if (P.bedding===2){ const t=mk(G.box(0.5,0.03,0.55), fabricOf((c.d.f+3)%FABRICS.length,1), 0.3,top+0.05,0.4,c.g); t.rotation.y=0.4; } });
   c.hh=c.mt+0.6; BED.head[P.head](c); BED.foot[P.foot](c); BED.canopy[P.canopy](c); }
 
 /* =====================================================================
@@ -414,9 +415,9 @@ const DRESSER = {
     c=>{ const y=c.y0+c.box.h; for (const [x,h] of [[-0.25,0.2],[-0.17,0.14],[0.3,0.18]]){ mk(CYL(0.04,0.05,0.02,12), c.MT, x,y+0.01,0,c.g); mk(CYL(0.022,0.022,h,10), plain(0xfaf4e6), x,y+0.02+h/2,0,c.g); mk(G.sph(0.014,8,6), GLOW(0xffc860), x,y+0.04+h,0,c.g).scale.y=1.6; } c.lightY=y+0.3; } ],
 };
 function dresser(c){ const P=c.d.parts; DRESSER.feet[P.feet](c); DRESSER.body[P.body](c); const B=c.box, g=c.g; c.foot(g);
-  const y0=c.y0; if (B.log){ for (let k=0;k<5;k++){ const l=mk(CYL(0.085,0.085,B.w+0.1,10), BARK(), 0,y0+0.085+k*0.16,-0.02,g); l.rotation.z=Math.PI/2; } mk(slab(B.w+0.1,B.d+0.04,0.05,0.02), c.W, 0,y0+B.h,0,g); }
+  const y0=c.y0; (c.as || ((sl, fn) => fn()))('body', ()=>{ if (B.log){ for (let k=0;k<5;k++){ const l=mk(CYL(0.085,0.085,B.w+0.1,10), BARK(), 0,y0+0.085+k*0.16,-0.02,g); l.rotation.z=Math.PI/2; } mk(slab(B.w+0.1,B.d+0.04,0.05,0.02), c.W, 0,y0+B.h,0,g); }
   else if (B.bombe){ const bd=mk(G.sph(0.5,24,16), c.W, 0,y0+B.h/2,0,g); bd.scale.set(B.w*1.02,B.h*1.0,B.d*1.02); mk(G.box(B.w-0.06,B.h-0.04,B.d-0.1), c.W, 0,y0+B.h/2,0,g); mk(slab(B.w+0.06,B.d+0.04,0.04,0.02), c.W2, 0,y0+B.h,0,g); }
-  else { mk(slab(B.w,B.d,B.h,0.02), c.W, 0,y0,0,g); mk(slab(B.w+0.04,B.d+0.03,0.035,0.015), c.W2, 0,y0+B.h,0.01,g); }
+  else { mk(slab(B.w,B.d,B.h,0.02), c.W, 0,y0,0,g); mk(slab(B.w+0.04,B.d+0.03,0.035,0.015), c.W2, 0,y0+B.h,0.01,g); } });   // v1.109 the carcass is the body part
   c.z = B.d/2 + (B.bombe ? 0.03 : 0.005) + (B.log ? 0.03 : 0);
   for (const pn of c.panels){ const [x,y,w,h,k]=pn, ap=[x, y0+y, w-0.02, h-0.02, k]; DRESSER.fronts[P.fronts](c, ap);
     if (k==='drawer') DRESSER.pulls[P.pulls](c, x, y0+y+h/2, c.z+0.02, w); else DRESSER.pulls[P.pulls](c, x + (x<=0 ? w/2-0.07 : -w/2+0.07), y0+y+h/2, c.z+0.02, w); }
@@ -424,10 +425,30 @@ function dresser(c){ const P=c.d.parts; DRESSER.feet[P.feet](c); DRESSER.body[P.
 
 const BUILD = { chair, table, bed, shelf, lamp, dresser };
 
-export function buildCustom(g, id){
+// v1.109 placeholders: while a player rebuilds an islander's request, the parts they haven't picked yet are drawn see-through.
+// Each slot's builders are wrapped for the length of one build, and every object a builder adds to g is tagged with its slot.
+// Builders that leave a closure on c for later (the dresser's feet) keep their slot too.
+const TABLES = { chair:CHAIR, table:TABLE, bed:BED, shelf:SHELF, lamp:LAMP, dresser:DRESSER };
+const GHOST = () => once('ghost', ()=>new THREE.MeshStandardMaterial({ color:0xf6efe2, transparent:true, opacity:0.3, roughness:1, depthWrite:false }));
+function buildTagged(c, base){
+  const T=TABLES[base], g=c.g, keep={}; let cur=null;
+  const wrap = (sl, fn) => function(...a){ const prev=cur, before={ ...c }; cur=sl;
+    try { return fn.apply(this, a); } finally { for (const k in c) if (typeof c[k]==='function' && c[k]!==before[k] && !c[k].__slot){ const f=wrap(sl, c[k]); f.__slot=sl; c[k]=f; } cur=prev; } };
+  c.as = (sl, fn) => { const prev=cur; cur=sl; try { return fn(); } finally { cur=prev; } };   // for parts a base lays outside its slot builder
+  const own=Object.prototype.hasOwnProperty.call(g, 'add'), add=g.add;
+  g.add = function(...objs){ for (const o of objs) if (cur && o && o.userData) o.userData.slot=cur; return add.apply(this, objs); };
+  for (const sl of BASES[base].slots){ keep[sl]=T[sl]; T[sl]=T[sl].map(fn=>wrap(sl, fn)); }
+  try { BUILD[base](c); } finally { for (const sl in keep) T[sl]=keep[sl]; if (own) g.add=add; else delete g.add; }
+}
+export function buildCustom(g, id, ghost){
   const d=decode(id); if (!d){ mk(G.box(0.5,0.5,0.5), plain(0xcccccc), 0,0.25,0,g); return g; }
   const c={ g, d, r:mulberry32(hashStr(id)), W:woodOf(d.w), W2:woodOf(d.w2), MT:metalOf(d.m), F:fabricOf(d.f,d.p), F2:fabricOf(d.f,0,0.12), top:0 };
-  BUILD[d.base](c);
+  const gh = ghost && ghost.length ? new Set(ghost) : null;
+  if (!gh) BUILD[d.base](c);
+  else { buildTagged(c, d.base);
+    for (const ch of g.children) if (gh.has(ch.userData.slot)) ch.traverse(o=>{ if (o.isMesh){ o.material=GHOST(); o.castShadow=false; } if (o.isLight || o.isSprite) o.visible=false; });
+    if (BASES[d.base].glow || partsOf(d).some(([sl,o])=>o.glow && !gh.has(sl))) addGlow(g, d.base==='lamp' ? (c.lightY||1.3) : (c.lightY||0.8), d.base==='lamp'?2.6:1.2, 0xffd890);
+    g.traverse(o=>{ if (o.isMesh && o.material!==GHOST()){ o.castShadow=true; o.receiveShadow=true; } }); return g; }
   if (glows(d)) addGlow(g, d.base==='lamp' ? (c.lightY||1.3) : (c.lightY||0.8), d.base==='lamp'?2.6:1.2, 0xffd890);
   g.traverse(o=>{ if (o.isMesh){ o.castShadow=true; o.receiveShadow=true; } });
   return g;

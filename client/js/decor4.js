@@ -1,4 +1,4 @@
-// Bathroom furniture: a pull-chain toilet, pedestal sink, washstand vanity, porcelain bathtub, glass shower, towel rack, bath mat,
+// v1.106 bathroom furniture: a pull-chain toilet, pedestal sink, washstand vanity, porcelain bathtub, glass shower, towel rack, bath mat,
 // ladder shelf, wicker hamper, standing mirror and bath stool; the buy-only clawfoot tub and stained glass screen.
 // Builders push per-frame callbacks into g.userData.anims (t, dt), like furn.js and decor3.js. Pieces face +z, backs at -z.
 import * as THREE from 'three';

@@ -1262,7 +1262,7 @@ furn('adirondack','Adirondack Chair',1300,0.48,C);
 furn('beanbag','Corduroy Beanbag',1100,0.5,C);
 furn('pouf','Leather Pouf',700,0.32,C);
 furn('coffeetable','Coffee Table',1200,0.62,C);
-// bathroom
+// v1.106 bathroom
 furn('btoilet','Pull-Chain Toilet',1800,0.5,U);
 furn('pedsink','Pedestal Sink',1100,0.42,C);
 furn('bvanity','Washstand Vanity',2600,0.62,U);

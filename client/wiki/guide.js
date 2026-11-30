@@ -937,7 +937,7 @@ ${steps(['Clementine\'s project: <b>80,000 + 30 planks + 10 stone</b>. Opens nea
 
 { id:'bathhouse', group:'stories', title:'Tobin\'s Bathhouse', html:`
 <p><b>Starts:</b> once the Town Hall and wizard tower are up. Tobin's gran swore there was warm water under the island.</p>
-${steps(['Give Wendell <b>3 Diviner\'s Elixirs</b>. Five patches of steaming ground appear. Dig them: only one is real.',
+${steps(['Give Wendell <b>3 Diviner\'s Elixirs</b>. Five patches of steaming ground appear, each with a tall plume of steam and bubbles in the crack. They all look the same, so dig them: only one is real.',
  'Marlo pipes it: <b>15,000 + 6 iron fittings</b> (30 iron before the forge is built). The pool fills overnight.',
  'Clementine\'s project: <b>100,000 + 60 planks + 20 stone</b>.',
  'Sprig mixes <b>bath salts</b> (2 flowers + 1 weeds a jar). Stock the lounge with 10 (needs the tea room). Islanders soak from 6 to 10pm.',

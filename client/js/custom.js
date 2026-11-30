@@ -49,7 +49,7 @@ export function createCustom(C){
   function learnParts(d){ const c=st(); let n=0; for (const [sl,o] of partsOf(d)){ const k=d.base+'.'+sl+'.'+d.parts[sl]; if ((o.find || o.t>Math.max(1,tier())) && !c.found.includes(k)){ c.found.push(k); n++; } } return n; }
 
   /* ---------- making a piece ---------- */
-  function make(d){
+  function make(d, note=''){
     if (C.noEdit()) return false; const id=encode(d);
     if (!canBuildHere(d)) { C.toast(`You need a ${BENCH_NAME[needTier(d)]} for that.`); C.Snd.fail(); return false; }
     if (lacks(d).length) { C.toast('You\'re missing some materials.'); C.Snd.fail(); return false; }
@@ -58,35 +58,49 @@ export function createCustom(C){
     const c=st(); C.addItem(id); c.made++; saveDesign(id); if (!c.crafted.includes(id)) c.crafted.push(id);
     if (C.track) C.track('craft', 1); C.save(); C.Snd.chop(); setTimeout(()=>C.Snd.jingle(), 140);
     const first = !c.sold.includes(id) ? ` First sale pays a ${C.fmt(firstBonus(d))}-clam craftsmanship bonus.` : '';
-    C.toast(`You made the ${ITEMS[id].name}!`, C.thumb(id), 'new', `It's in your bag.${first}`); return true; }
+    C.toast(`You made the ${ITEMS[id].name}!`, C.thumb(id), 'new', `It's in your bag.${note||first}`); return true; }
 
   /* ---------- 3D preview in the panel ---------- */
   // v1.74: the piece no longer spins on its own. It holds still at a three-quarter view and turns only when you drag it.
-  let R=null, scene=null, cam=null, holder=null, yaw=-0.6, raf=0;
+  // v1.108: preview() takes a list of views ({ canvas, id, ghost }). A request shows two side by side, the islander's sketch and yours,
+  // framed the same and turning together, and the parts you haven't picked are drawn see-through (ghost = slots not picked yet).
+  let R=null, scene=null, cam=null, holders=[], yaw=-0.6, raf=0;
   function dragTurn(canvas){ let dn=null; canvas.style.touchAction='pan-y'; canvas.style.cursor='grab';
     canvas.onpointerdown=e=>{ dn={ x:e.clientX, y:yaw, id:e.pointerId }; try{ canvas.setPointerCapture(e.pointerId); }catch(_){} canvas.style.cursor='grabbing'; };
     canvas.onpointermove=e=>{ if (dn && e.pointerId===dn.id) yaw=dn.y+(e.clientX-dn.x)*0.012; };
     canvas.onpointerup=canvas.onpointercancel=()=>{ dn=null; canvas.style.cursor='grab'; }; }
-  function preview(canvas, id){
+  function preview(views){
     if (!R){ R=new THREE.WebGLRenderer({ antialias:true, alpha:true }); R.outputColorSpace=THREE.SRGBColorSpace; R.toneMapping=THREE.ACESFilmicToneMapping; R.shadowMap.enabled=true;
       scene=new THREE.Scene(); scene.add(new THREE.HemisphereLight(0xfff6e8,0x8a7a6a,1.5)); const sun=new THREE.DirectionalLight(0xffffff,2.1); sun.position.set(3,6,5); sun.castShadow=true; sun.shadow.mapSize.set(1024,1024); scene.add(sun);
       const fl=new THREE.Mesh(new THREE.CircleGeometry(2.4,40), new THREE.ShadowMaterial({ opacity:0.18 })); fl.rotation.x=-Math.PI/2; fl.receiveShadow=true; scene.add(fl);
       cam=new THREE.PerspectiveCamera(30, 1.4, 0.1, 40); }
-    const w=canvas.clientWidth||300, h=canvas.clientHeight||210, pr=Math.min(2, window.devicePixelRatio||1);
+    const c0=views[0].canvas, w=c0.clientWidth||300, h=c0.clientHeight||210, pr=Math.min(2, window.devicePixelRatio||1);
     R.setPixelRatio(pr); R.setSize(w, h, false); cam.aspect=w/h; cam.updateProjectionMatrix();
-    if (holder){ scene.remove(holder); holder.traverse(o=>{ if (o.isMesh && o.geometry) o.geometry.dispose(); }); }
-    holder=new THREE.Group(); buildCustom(holder, id); holder.traverse(o=>{ if (o.isSprite) o.visible=false; }); scene.add(holder);
-    const box=new THREE.Box3().setFromObject(holder), size=box.getSize(new THREE.Vector3()), r=Math.max(size.x, size.y*1.1, size.z)*0.5+0.15;
+    for (const hd of holders){ scene.remove(hd); hd.traverse(o=>{ if (o.isMesh && o.geometry) o.geometry.dispose(); }); }
+    holders=views.map(v=>{ const hd=new THREE.Group(); buildCustom(hd, v.id, v.ghost); hd.traverse(o=>{ if (o.isSprite) o.visible=false; }); hd.visible=false; scene.add(hd); return hd; });
+    const box=new THREE.Box3(); for (const hd of holders) box.expandByObject(hd); const size=box.getSize(new THREE.Vector3());
     const y=size.y*0.5, tf=Math.tan(cam.fov*Math.PI/360), hh=size.y*0.62+0.12, hw=Math.max(size.x,size.z)*0.62+0.12, dist=Math.max(hh/tf, hw/(tf*cam.aspect))*1.05; cam.position.set(0, y+dist*0.32, dist); cam.lookAt(0, y, 0);
-    const ctx=canvas.getContext('2d'); cancelAnimationFrame(raf); let last=performance.now();
-    dragTurn(canvas);
-    const loop=t=>{ if (!canvas.isConnected) return; if (t-last>33){ last=t; holder.rotation.y=yaw;
-        for (const a of holder.userData.anims||[]) a(t/1000, 0.033); R.render(scene, cam); canvas.width=R.domElement.width; canvas.height=R.domElement.height; ctx.drawImage(R.domElement,0,0); }
+    cancelAnimationFrame(raf); let last=performance.now();
+    for (const v of views) dragTurn(v.canvas);
+    const loop=t=>{ if (!c0.isConnected) return; if (t-last>33){ last=t;
+        views.forEach((v,i)=>{ const hd=holders[i]; holders.forEach(o=>o.visible=o===hd); hd.rotation.y=yaw; for (const a of hd.userData.anims||[]) a(t/1000, 0.033);
+          R.render(scene, cam); const cv=v.canvas, ctx=cv.getContext('2d'); cv.width=R.domElement.width; cv.height=R.domElement.height; ctx.drawImage(R.domElement,0,0); }); }
       raf=requestAnimationFrame(loop); };
     raf=requestAnimationFrame(loop); }
 
   /* ---------- the Design tab ---------- */
   let mode='list', draft=null, style='cottage', base='chair';
+  /* v1.108 building an islander's request: the designer opens on their kind of piece with no part picked and their sketch beside it.
+     draft.req = who asked, draft.todo = slots not picked yet. Unpicked slots hold option 0 only so the id can be built; they draw
+     see-through and count as wrong for the match. Progress on each request is kept until it's handed over (for this play session). */
+  const reqDraft = {};
+  const reqOpen = who => { const c=st(), r=c && c.req[who]; return r && r.want && !r.done ? r : null; };
+  function startRequest(who){ const r=reqOpen(who), want=r && decode(r.want); if (!want) return null;
+    let d=reqDraft[who]; if (!d || d.base!==want.base){ d=fresh(want.base); d.req=who; d.todo=[...BASES[want.base].slots]; reqDraft[who]=d; } return d; }
+  const pickedLike = (want, d) => { const got={ ...d, parts:{ ...d.parts } }; for (const sl of d.todo||[]) got.parts[sl]=-1; return likeness(want, got); };
+  // a word, not a number, so it nudges without turning into a hot-and-cold game. The bands line up with what the islander says on delivery.
+  const MATCH = [[0.95,'Spot on','#3f7a3f'],[0.75,'Very close','#4f7a2f'],[0.5,'Close enough to hand over','#8a6a1a'],[0,'Not close enough yet','#c0503a']];
+  const matchWord = like => MATCH.find(([m])=>like>=m);
   function chip(label, attrs, on, locked, title=''){ return `<button class="chip${on?' on':''}" ${attrs} ${locked?'disabled':''} title="${esc(title)}" style="font:inherit;font-size:12px;padding:4px 9px;border-radius:999px;border:2px solid ${on?'#5b4336':'#e7d1a6'};background:${on?'#5b4336':locked?'#f4ead8':'#fff'};color:${on?'#fff':locked?'#b0a090':'#5b4336'};margin:0 4px 4px 0;cursor:${locked?'default':'pointer'}">${label}</button>`; }
   function swatch(c, attrs, on, locked, title){ return `<button ${attrs} ${locked?'disabled':''} title="${esc(title)}" style="width:28px;height:28px;border-radius:50%;margin:0 5px 5px 0;background:${hex(c)};border:3px solid ${on?'#5b4336':'#fff'};box-shadow:0 0 0 1px #e7d1a6;opacity:${locked?0.3:1};cursor:${locked?'default':'pointer'}"></button>`; }
   function matsHTML(d){ return Object.entries(matsOf(d)).map(([m,n])=>{ const hv=have(m), okk=hv>=n; return `<span style="color:${okk?'inherit':'#c0503a'};font-weight:${okk?400:700}">${matName(m)} ${hv}/${n}</span>`; }).join(' · '); }
@@ -94,10 +108,12 @@ export function createCustom(C){
   function renderTab(tabsH='', bind){
     const pB=C.pBody(); if (C.pTitle()) C.pTitle().textContent='Design'; C.setFoot('');
     const c=st(); if (!c){ pB.innerHTML=tabsH; if (bind) bind(); return; }
+    if (mode==='edit' && draft && draft.req && (!reqOpen(draft.req) || reqDraft[draft.req]!==draft)){ mode='list'; draft=null; }   // handed over, or a newer request
     let h=tabsH;
     if (mode==='edit' && draft) h+=editHTML(); else h+=listHTML();
     pB.innerHTML=h; if (bind) bind(); bindTab(pB); bindSearch(pB);
-    if (mode==='edit' && draft){ const cv=pB.querySelector('#cuPrev'); if (cv) preview(cv, encode(draft)); }
+    if (mode==='edit' && draft){ const cv=pB.querySelector('#cuPrev'), ref=pB.querySelector('#cuRef');
+      if (cv) preview(ref ? [{ canvas:ref, id:reqOpen(draft.req).want }, { canvas:cv, id:encode(draft), ghost:draft.todo }] : [{ canvas:cv, id:encode(draft) }]); }
   }
   function listHTML(){
     const c=st(), t=tier();
@@ -107,7 +123,7 @@ export function createCustom(C){
     h+=`<div data-sgrp><div style="margin:6px 0 4px"><b>New design</b></div><div>${BASE_IDS.map(b=>chip(BASES[b].name, `data-cnew="${b}"${sk(BASES[b].name)}`, false, !t)).join('')}</div></div>`;
     const reqs=Object.entries(c.req).filter(([,r])=>r && r.want && !r.done);
     if (reqs.length){ h+='<div class="notice" data-sgrp style="margin-top:8px"><b>Requests</b>';
-      for (const [who,r] of reqs){ const d=decode(r.want); h+=`<div class="row"${sk(r.name||who, BASES[d.base].name, STYLE_NAME[styleOf(d)])} style="margin:8px 0 0"><img src="${C.thumb(r.want)}" style="width:64px;height:64px"><div class="grow"><div class="nm">${esc(r.name||who)} wants a ${BASES[d.base].name.toLowerCase()} like this</div><div class="sub">${STYLE_NAME[styleOf(d)]}. Match the shape, wood and fabric as closely as you can, then give it to them.</div></div><button class="btn alt" data-ccopy="${r.want}" ${t?'':'disabled'}>Try it</button></div>`; }
+      for (const [who,r] of reqs){ const d=decode(r.want); h+=`<div class="row"${sk(r.name||who, BASES[d.base].name, STYLE_NAME[styleOf(d)])} style="margin:8px 0 0"><img src="${C.thumb(r.want)}" style="width:64px;height:64px"><div class="grow"><div class="nm">${esc(r.name||who)} wants a ${BASES[d.base].name.toLowerCase()} like this</div><div class="sub">${STYLE_NAME[styleOf(d)]}. It starts empty: pick each part and color to match their sketch, make it, then give it to them.</div></div><button class="btn alt" data-creq="${esc(who)}" ${t?'':'disabled'}>${reqDraft[who] && reqDraft[who].todo.length<BASES[d.base].slots.length ? 'Keep going' : 'Start'}</button></div>`; }
       h+='</div>'; }
     if (c.designs.length){ h+='<div data-sgrp><div style="margin:10px 0 4px"><b>Your designs</b></div>';
       for (const id of c.designs){ const d=decode(id); if (!d) continue; const can=canBuildHere(d), miss=lacks(d);
@@ -120,18 +136,26 @@ export function createCustom(C){
   let section='shape';
   function editHTML(){
     const d=draft, B=BASES[d.base], t=Math.max(1,tier()), id=encode(d), it=ITEMS[id], can=canBuildHere(d), miss=lacks(d), c=st();
-    let h=`<div id="cuTop" style="position:sticky;top:-14px;z-index:2;background:var(--cream,#fdf6e8);margin:0 -16px 6px;padding:2px 16px 6px;border-bottom:2px solid #efe0c4">
-      <canvas id="cuPrev" style="width:100%;height:clamp(130px,24vh,200px);display:block;background:linear-gradient(#fbf3e4,#f1e4cc);border-radius:14px"></canvas>
+    const rq=d.req ? reqOpen(d.req) : null, todo=rq ? d.todo : [], done=!todo.length;
+    const cvCss='width:100%;display:block;background:linear-gradient(#fbf3e4,#f1e4cc);border-radius:14px';
+    let h=`<div id="cuTop" style="position:sticky;top:-14px;z-index:2;background:var(--cream,#fdf6e8);margin:0 -16px 6px;padding:2px 16px 6px;border-bottom:2px solid #efe0c4">`;
+    if (rq){ const lab='font-size:11px;text-align:center;margin-top:2px'; const like=pickedLike(decode(rq.want), d), [,word,col]=matchWord(like);
+      h+=`<div style="display:flex;gap:6px"><div style="flex:1;min-width:0"><canvas id="cuRef" style="${cvCss};height:clamp(110px,20vh,170px)"></canvas><div class="muted" style="${lab}">${esc(rq.name||d.req)}'s sketch</div></div>
+        <div style="flex:1;min-width:0"><canvas id="cuPrev" style="${cvCss};height:clamp(110px,20vh,170px)"></canvas><div class="muted" style="${lab}">Yours</div></div></div>
+      <div style="display:flex;align-items:baseline;gap:6px;margin-top:4px"><b style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${done?esc(it.name):'Pick every part'}</b><span class="muted" style="font-size:11px;white-space:nowrap">${B.slots.length-todo.length} of ${B.slots.length} parts · drag to turn</span></div>
+      <div class="sub" style="font-size:12px;margin-top:2px">${todo.length===B.slots.length?'Match their sketch part by part. Parts you haven\'t picked are see-through.':`Match: <b style="color:${col}">${word}</b>`}</div>`;
+      if (done) h+=`<div class="sub" style="font-size:12px;margin-top:2px">${matsHTML(d)}</div>`; }
+    else h+=`<canvas id="cuPrev" style="${cvCss};height:clamp(130px,24vh,200px)"></canvas>
       <div style="display:flex;align-items:baseline;gap:6px;margin-top:5px"><b style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(it.name)}</b><span class="muted" style="font-size:11px;white-space:nowrap">${STYLE_NAME[styleOf(d)]} · drag to turn</span></div>
-      <div class="sub" style="font-size:12px;margin-top:2px">${matsHTML(d)} · sells for ${C.fmt(copyPrice(d))}${c.sold.includes(id)?'':` (+${C.fmt(firstBonus(d))} first sale)`}</div>
-      ${!can?`<div class="sub" style="font-size:12px"><b>${foundAll(d)?`Needs a ${BENCH_NAME[needTier(d)]}.`:'Uses a part you haven\'t found a sketch for.'}</b></div>`:''}
-      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;align-items:center"><button class="btn" id="cuMake" ${!can||miss.length?'disabled':''}>Make it</button><button class="btn alt" id="cuSave">Save</button><button class="btn alt" id="cuBack">Back</button>
+      <div class="sub" style="font-size:12px;margin-top:2px">${matsHTML(d)} · sells for ${C.fmt(copyPrice(d))}${c.sold.includes(id)?'':` (+${C.fmt(firstBonus(d))} first sale)`}</div>`;
+    h+=`${!can&&done?`<div class="sub" style="font-size:12px"><b>${foundAll(d)?`Needs a ${BENCH_NAME[needTier(d)]}.`:'Uses a part you haven\'t found a sketch for.'}</b></div>`:''}
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;align-items:center"><button class="btn" id="cuMake" ${!done||!can||miss.length?'disabled':''}>Make it</button><button class="btn alt" id="cuSave" ${done?'':'disabled'}>Save</button><button class="btn alt" id="cuBack">Back</button>
         <span style="flex:1"></span>${[['shape','Shape'],['color','Colors']].map(([k,n])=>chip(n, `data-csec="${k}"`, section===k)).join('')}</div></div>`;
     if (section==='shape'){
-      h+=`<div style="margin:2px 0 2px"><b>Surprise me</b> <span class="muted" style="font-size:12px">· a matching set of parts in one style</span></div><div>${STYLES.map(s=>chip(STYLE_NAME[s], `data-csty="${s}"`, s===style)).join('')}</div>`;
-      for (const sl of B.slots){ h+=`<div style="margin:6px 0 2px"><b>${B.labels[sl]}</b> <span class="muted" style="font-size:12px">· ${esc(B[sl][d.parts[sl]].name)}</span></div><div>`;
+      if (!rq) h+=`<div style="margin:2px 0 2px"><b>Surprise me</b> <span class="muted" style="font-size:12px">· a matching set of parts in one style</span></div><div>${STYLES.map(s=>chip(STYLE_NAME[s], `data-csty="${s}"`, s===style)).join('')}</div>`;
+      for (const sl of B.slots){ const un=todo.includes(sl); h+=`<div style="margin:6px 0 2px"><b>${B.labels[sl]}</b> <span class="muted" style="font-size:12px">· ${un?'not picked yet':esc(B[sl][d.parts[sl]].name)}</span></div><div>`;
         B[sl].forEach((o,i)=>{ const op=open(d.base, sl, i, t); if (!op && o.find && !known().includes(d.base+'.'+sl+'.'+i)) return;
-          h+=chip(esc(o.name), `data-cpart="${sl}:${i}"`, d.parts[sl]===i, !op, op?'':`Needs a ${BENCH_NAME[o.t]}`); });
+          h+=chip(esc(o.name), `data-cpart="${sl}:${i}"`, !un && d.parts[sl]===i, !op, op?'':`Needs a ${BENCH_NAME[o.t]}`); });
         h+='</div>'; }
       return h; }
     // Colors: only what the table in reach can do. A locked color already on the design (a sketch or a copy) still shows, marked, so you can see what to swap.
@@ -148,18 +172,20 @@ export function createCustom(C){
     const re=()=>renderTab(...lastArgs);
     pB.querySelectorAll('[data-cnew]').forEach(b=>b.onclick=()=>{ base=b.dataset.cnew; const r=mulberry32((Date.now()^hashStr(base))>>>0);
       draft=generate(r, { base, style, open:(bb,sl,i)=>open(bb,sl,i), tier:Math.max(1,tier()) }); delete draft.style; mode='edit'; C.Snd.click(); re(); pB.scrollTop=0; });
-    pB.querySelectorAll('[data-cedit],[data-ccopy]').forEach(b=>b.onclick=()=>{ const d=decode(b.dataset.cedit||b.dataset.ccopy); if (!d) return; draft=d; mode='edit'; C.Snd.click(); re(); pB.scrollTop=0; });
+    pB.querySelectorAll('[data-cedit]').forEach(b=>b.onclick=()=>{ const d=decode(b.dataset.cedit); if (!d) return; draft=d; mode='edit'; C.Snd.click(); re(); pB.scrollTop=0; });
+    pB.querySelectorAll('[data-creq]').forEach(b=>b.onclick=()=>{ const d=startRequest(b.dataset.creq); if (!d) return; draft=d; section='shape'; mode='edit'; C.Snd.click(); re(); pB.scrollTop=0; });
     pB.querySelectorAll('[data-cmake]').forEach(b=>b.onclick=()=>{ const d=decode(b.dataset.cmake); if (d && make(d)) re(); });
     pB.querySelectorAll('[data-cdel]').forEach(b=>b.onclick=()=>{ const c=st(); c.designs=c.designs.filter(x=>x!==b.dataset.cdel); C.save(); C.Snd.click(); re(); });
-    pB.querySelectorAll('[data-cpart]').forEach(b=>b.onclick=()=>{ const [sl,i]=b.dataset.cpart.split(':'); draft.parts[sl]=+i; C.Snd.click(); re(); });
+    pB.querySelectorAll('[data-cpart]').forEach(b=>b.onclick=()=>{ const [sl,i]=b.dataset.cpart.split(':'); draft.parts[sl]=+i; if (draft.todo) draft.todo=draft.todo.filter(x=>x!==sl); C.Snd.click(); re(); });
     pB.querySelectorAll('[data-cmat]').forEach(b=>b.onclick=()=>{ const [k,i]=b.dataset.cmat.split(':'); draft[k]=+i; C.Snd.click(); re(); });
     pB.querySelectorAll('[data-csec]').forEach(b=>b.onclick=()=>{ if (section===b.dataset.csec) return; section=b.dataset.csec; C.Snd.click(); re(); const top=pB.querySelector('#cuTop'); if (top) pB.scrollTop=Math.min(pB.scrollTop, top.offsetTop); });
     pB.querySelectorAll('[data-csty]').forEach(b=>b.onclick=()=>{ style=b.dataset.csty; const r=mulberry32((Date.now()^hashStr(style))>>>0);
       draft=generate(r, { base:draft.base, style, open:(bb,sl,i)=>open(bb,sl,i), tier:Math.max(1,tier()) }); delete draft.style; C.Snd.click(); re(); });
     const q=s=>pB.querySelector(s);
     if (q('#cuBack')) q('#cuBack').onclick=()=>{ mode='list'; draft=null; C.Snd.click(); re(); };
-    if (q('#cuSave')) q('#cuSave').onclick=()=>{ saveDesign(encode(draft)); C.Snd.jingle(); C.toast('Design saved.', C.thumb(encode(draft))); };
-    if (q('#cuMake')) q('#cuMake').onclick=()=>{ if (make(draft)) re(); };
+    const unfinished = () => draft.req && reqOpen(draft.req) && draft.todo.length;
+    if (q('#cuSave')) q('#cuSave').onclick=()=>{ if (unfinished()) return; saveDesign(encode(draft)); C.Snd.jingle(); C.toast('Design saved.', C.thumb(encode(draft))); };
+    if (q('#cuMake')) q('#cuMake').onclick=()=>{ if (unfinished()) return; const r=draft.req && reqOpen(draft.req); if (make(draft, r ? ` Take it to ${r.name||draft.req}.` : '')) re(); };
   }
   let lastArgs=['', null];
   const renderTabKeep = (tabsH, bind) => { lastArgs=[tabsH, bind]; renderTab(tabsH, bind); };
@@ -175,7 +201,7 @@ export function createCustom(C){
   function showSketch(spec, id, lines, choices){
     C.openPanel(`${spec.name}'s sketch`); const d=decode(id);
     C.pBody().innerHTML=`<div style="text-align:center"><img src="${C.thumb(id)}" style="width:180px;height:180px;background:#fbf3e4;border-radius:16px"></div>
-      <div class="notice">${lines.map(esc).join('<br>')}</div><div class="muted">A ${STYLE_NAME[styleOf(d)].toLowerCase()} ${BASES[d.base].name.toLowerCase()}. Get the shape, the wood and the fabric as close as you can.</div>`;
+      <div class="notice">${lines.map(esc).join('<br>')}</div><div class="muted">A ${STYLE_NAME[styleOf(d)].toLowerCase()} ${BASES[d.base].name.toLowerCase()}. Build it in the Design tab at a crafting table: it starts empty, with this sketch beside it, so pick each part to match. Get the shape, the wood and the fabric as close as you can.</div>`;
     C.setFoot(choices.map((ch,i)=>`<button class="btn ${i?'alt':''}" data-cq="${i}">${esc(ch.label)}</button>`).join(' '));
     document.querySelectorAll('[data-cq]').forEach(b=>b.onclick=()=>{ const ch=choices[+b.dataset.cq]; C.closePanel(); ch.fn(); }); }
   const ASK = { cheerful:['Ooh, I saw your furniture! Could you make one for me? I drew what I mean!'], gruff:['That chair of yours. Not bad. Could you make me something. Here. Like this.'],
@@ -202,7 +228,7 @@ export function createCustom(C){
     if (C.noEdit()) return; const r=requestFor(spec); if (!r) return menu(); const want=decode(r.want), got=decode(id), like=likeness(want, got);
     if (like<0.5){ C.dialog(spec.name, spec.voice, ['Hmm. It\'s lovely, but it\'s not really what I drew.', 'Could you try again? Look at the sketch.'], menu); return; }
     const pay=Math.round((firstBonus(want)+copyPrice(want)*2+1500)*(0.5+like)/50)*50, fr = like>=0.9 ? 3 : 2;
-    C.removeItem(id, 1); C.addClams(pay); S().friend[spec.id]=(S().friend[spec.id]||0)+fr; r.done=true; r.next=C.dayNum()+REQ_GAP; C.save(); C.Snd.fanfare();
+    C.removeItem(id, 1); C.addClams(pay); S().friend[spec.id]=(S().friend[spec.id]||0)+fr; r.done=true; r.next=C.dayNum()+REQ_GAP; delete reqDraft[spec.id]; C.save(); C.Snd.fanfare();
     const line = like>=0.95 ? 'It\'s EXACTLY what I drew! How did you do that?!' : like>=0.75 ? 'Oh, that\'s so close to my sketch! I love it.' : 'It\'s not quite my sketch, but it\'s charming. I\'ll take it!';
     C.dialog(spec.name, spec.voice, [line, `Here, ${C.fmt(pay)} clams. You earned every one.`], menu); }
 
@@ -230,6 +256,6 @@ export function createCustom(C){
     dev:{ learnAll(){ const c=st(); for (const b of BASE_IDS) for (const sl of BASES[b].slots) BASES[b][sl].forEach((o,i)=>{ const k=b+'.'+sl+'.'+i; if (o.find && !c.found.includes(k)) c.found.push(k); }); C.save(); },
       sketch(kind='dig'){ const keep=FIND[kind]; FIND[kind]=1; const r=planRoll(kind, null); FIND[kind]=keep; return r; },
       request(spec){ const c=st(); delete c.req[spec.id]; const r=mulberry32(1); const want=generate(r,{ style:PERSONALITY_STYLE[spec.personality]||'cottage', open:(b,sl,i)=>open(b,sl,i,1), tier:1 }); delete want.style; c.req[spec.id]={ want:encode(want), since:C.dayNum(), name:spec.name }; C.save(); return c.req[spec.id]; },
-      choices:spec=>requestChoices(spec, ()=>{}), make:id=>make(decode(id)), deliver:(spec,id)=>deliver(spec,id,()=>{}), sold, shapes:shapeCount, decode, encode, generate, st },
+      reqDraft, startRequest, pickedLike, choices:spec=>requestChoices(spec, ()=>{}), make:id=>make(decode(id)), deliver:(spec,id)=>deliver(spec,id,()=>{}), sold, shapes:shapeCount, decode, encode, generate, st },
   };
 }

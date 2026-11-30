@@ -752,3 +752,9 @@ Code: `online.js` (search `v1.110`).
 - v1.103 recorded `pbase` (and the island `base`) from `S` after the server answered a push, but the game keeps changing `S` while the push is in flight (a step counted, something picked up). The record then didn't match what the server really had, so the next conflict (for example a resident changing the island) looked like another device playing and the tab reloaded for nothing.
 - Now the snapshots are taken at the moment the push is sent (`sentW`, `sentP`); trips and visits send a frozen copy (`mine`) and record that.
 - Save: nothing new.
+
+## v1.111: A check on bag icons for things already in the museum
+A fish, bug, fossil or beach find whose species is already in the museum gets a small plain brown check in the top-left corner of its icon, everywhere the bag grid shows: the bag, a shop's Sell tab (so you can tell what's safe to sell) and both sides of the storage chest. No check means Thistle doesn't have one yet. Other kinds of things never get one. The multi-select sell tick (green circle, v1.107) moves to the top-right corner so the two never sit on top of each other; the tea room's row ticks are unchanged (the tea room buys nothing the museum takes).
+Code: main.js `inMuseum`, `museumMark` (search `v1.111`), used in `invGrid` and the chest's `cell`; index.html `.slot .mu`, `.slot .ck`. Wiki: The museum, Clams and selling.
+- Tests: `/mnt/project-files/driftwood-plans/tests/museum-check/t-check.mjs`.
+- Save: nothing new.

@@ -119,6 +119,17 @@ html.magicret #start{visibility:hidden}
 .slot.sel{border:4px solid #3a2a22;box-shadow:0 0 0 3px rgba(58,42,34,.18);transform:scale(1.04)}
 .slot.unk img{filter:brightness(0);opacity:.18}
 .slot .nm{position:absolute;left:4px;right:4px;bottom:3px;font-size:10px;text-align:center;font-weight:600;line-height:1.1}
+/* v1.107 selling several at once: a tick on each picked slot or tea room row, and the picked things in the footer */
+.slot.pick{background:#eef8e4}
+.slot .ck,.row .ckb{position:absolute;left:4px;top:4px;width:20px;height:20px;border-radius:50%;background:var(--leaf);border:2px solid var(--leafd);box-sizing:border-box;pointer-events:none}
+.slot .ck::after,.row.on .ckb::after{content:'';position:absolute;left:5px;top:1px;width:5px;height:10px;border:solid #fff;border-width:0 3px 3px 0;transform:rotate(45deg)}
+.row.tpick{position:relative;cursor:pointer;padding-left:34px}
+.row.tpick .ckb{left:8px;top:50%;margin-top:-10px;background:#fff;border-color:var(--line)}
+.row.tpick.on{border-color:var(--leafd);background:#eef8e4}
+.row.tpick.on .ckb{background:var(--leaf);border-color:var(--leafd)}
+.detail .picks{display:flex;align-items:center;flex:none}
+.detail .picks img{width:40px;height:40px;margin-right:-8px;background:#fff;border:2px solid var(--line);border-radius:12px;padding:2px;box-sizing:border-box}
+.detail .picks span{margin-left:12px;font-weight:700;color:var(--brown2)}
 .row{display:flex;align-items:center;gap:12px;padding:8px;border:3px solid var(--line);background:#fff;border-radius:18px;margin-bottom:8px}
 .row img{width:56px;height:56px}
 .row .grow{flex:1;min-width:0}

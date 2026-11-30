@@ -746,3 +746,9 @@ Code: main.js `gardenFacts`, `fillGardenMenu` (the old `openGarden` body, shared
 An islander's furniture request no longer loads into the designer ready-made. **Start** (was "Try it") on a request row opens the Design tab on their kind of piece with no part picked; the islander's sketch and your piece sit side by side at the top, framed the same and turning together when you drag. Unpicked parts draw see-through. Make it and Save stay off until every part is picked, Surprise me is hidden, and a match line gives a coarse word (Not close enough yet under 50%, Close enough to hand over, Very close from 75%, Spot on from 95%; unpicked parts count as wrong). Delivery is unchanged: under 50% they ask you to try again, pay scales with the match, 90%+ is +3 friendship. Picks are kept per request in memory until it's handed over (Back shows **Keep going**); nothing new is saved.
 Code: `custom.js` (search `v1.109`: `reqDraft`, `startRequest`, `pickedLike`, `MATCH`, `preview(views)`, `data-creq`), `custom-models.js` (`buildCustom(g, id, ghost)`, `buildTagged`, `GHOST`, `c.as` for the bed quilt and dresser carcass). Wiki: Custom furniture, Islanders' requests.
 Tests: `/mnt/project-files/driftwood-plans/tests/furniture-requests/t-requests.mjs` (also with PHONE=1).
+
+## v1.110: no more false "played on another device" reloads
+Code: `online.js` (search `v1.110`).
+- v1.103 recorded `pbase` (and the island `base`) from `S` after the server answered a push, but the game keeps changing `S` while the push is in flight (a step counted, something picked up). The record then didn't match what the server really had, so the next conflict (for example a resident changing the island) looked like another device playing and the tab reloaded for nothing.
+- Now the snapshots are taken at the moment the push is sent (`sentW`, `sentP`); trips and visits send a frozen copy (`mine`) and record that.
+- Save: nothing new.

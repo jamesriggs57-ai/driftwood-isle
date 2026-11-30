@@ -97,8 +97,9 @@ async function doFlush() {
     const S = G().S;
     if (B.mode === 'account') {
       for (let tries = 0; tries < 3; tries++) {
+        const sentW = snap(S), sentP = psnap(S);   // v1.110 what this push sends; the game keeps changing S while it is in flight
         const r = await api('/api/save', { method: 'PUT', body: { data: S, baseVersion: ownVer } });
-        if (r.ok) { ownVer = r.version; base = snap(S); pbase = psnap(S); announce(r.version); return true; }
+        if (r.ok) { ownVer = r.version; base = sentW; pbase = sentP; announce(r.version); return true; }
         if (r.status !== 409) return false;
         // someone saved in between. A resident: merge the island and try again. You on another device: this tab is stale.
         const cur = await api('/api/save'); if (!cur.ok || !cur.data) return false;
@@ -111,7 +112,7 @@ async function doFlush() {
       // v1.33: a resident (or you on another device) changing your island while you're away used to stop all saving here,
       // and everything gathered on the trip after that was lost. Now: fetch the newer island and save your bag on top of it.
       for (let tries = 0; tries < 3; tries++) {
-        const mine = { ...B.own, ...pick(S, PLAYER_KEYS) };
+        const mine = JSON.parse(J({ ...B.own, ...pick(S, PLAYER_KEYS) }));   // v1.110 a copy, frozen as sent
         const r = await api('/api/save', { method: 'PUT', body: { data: mine, baseVersion: ownVer } });
         if (r.ok) { ownVer = r.version; B.own = mine; pbase = psnap(mine); return true; }
         if (r.status !== 409 || !(await refreshOwn())) return false;
@@ -121,7 +122,7 @@ async function doFlush() {
     // visiting: your bag/clams go to your own save; island changes (residents only) go to the host
     let ok = false;
     for (let tries = 0; tries < 3; tries++) {   // v1.33: same retry as trips (your own island may change while you visit)
-      const mine = { ...B.own, ...pick(S, PLAYER_KEYS) }; mine.visits = { ...(B.own.visits || {}), [B.host.id]: { day: S.day } };
+      const mine = JSON.parse(J({ ...B.own, ...pick(S, PLAYER_KEYS) })); mine.visits = { ...(B.own.visits || {}), [B.host.id]: { day: S.day } };   // v1.110 a copy, frozen as sent
       const r = await api('/api/save', { method: 'PUT', body: { data: mine, baseVersion: ownVer } });
       if (r.ok) { ownVer = r.version; B.own = mine; pbase = psnap(mine); ok = true; break; }
       if (r.status !== 409 || !(await refreshOwn())) break;

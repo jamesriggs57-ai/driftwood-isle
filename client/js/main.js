@@ -43,8 +43,9 @@ import { registerRug } from './textile-models.js';   // v1.64 sewing (rugs and t
 import { createPets, registerPetModels } from './pets.js';   // v1.67 pets
 import * as PETS_CORE from './pets-core.js';
 import { createGardenEdit } from './gardenedit.js';   // v1.71 the garden editor
-import { tidyGardens } from './gardenedit-core.js';   // v1.85 one fence per side, only on the outside edge
-import { fenceAxis, snapFenceAt, fenceClash } from './fence-core.js';   // v1.114 Wooden Fence placing
+import { tidyGardens, outsideEdges } from './gardenedit-core.js';   // v1.85 one fence per side, only on the outside edge
+import { segOf, keyAt, postKey, postsOf, runOf, blockedWhy, tidyFences, migrateFences, dirOf, isDiag, STYLES as FENCE_STYLES } from './fences-core.js';   // v1.116 one fence system on the garden grid
+import { fencePiece } from './models.js';
 import { buildBike, MODEL, M, mk, G, outline, windowMat, glowMats, glowMat, glowSprites, addGlow, textSprite, PALETTE, buildItemModel, thumb, hasThumb, toolThumb, FURN_BUILDERS, MF,
   buildTree, buildStump, buildShrub, buildFlower, buildWildFlower, buildTool, buildAnimal, buildPlayer, buildHouse, buildStall, buildBoard, buildPlankDeck, buildRoom, buildBird, buildGull, buildDuck, buildWeedClump, ITEM_BUILDERS } from './models.js';
 import './furn.js';
@@ -1367,7 +1368,7 @@ class Plant extends Ent {
 
 /* =====================================================================
    v1.9 GARDENS. Seeds go in on a grid (CELL squares). Planting next to a garden grows it; building one is free.
-   A garden: { id, cells:['i,j'], gate:edgeKey, fence:style|null, fenced:[edgeKey], decor:{ sign, scarecrow, lanterns, arch } }
+   A garden: { id, cells:['i,j'], gate:edgeKey, decor:{ sign, scarecrow, lanterns, arch } }. Its fence is ordinary fence pieces in S.fences (v1.116).
    Edge keys: 'i,j,E' is the side between squares (i,j) and (i+1,j); 'i,j,S' between (i,j) and (i,j+1).
    ===================================================================== */
 const ckey=(i,j)=>i+','+j;
@@ -1409,6 +1410,7 @@ function cellFree(i,j, near){ const x=i*CELL, z=j*CELL; if (World.inside) return
   for (const [ox,oz] of [[-0.4,-0.4],[0.4,-0.4],[-0.4,0.4],[0.4,0.4]]) if (!walkable(x+ox,z+oz)) return false;
   // v1.73 no limit on how steep: the soil tilts to fit the slope
   if (blocked(x,z,0.3)) return false;
+  if (FENCE_KEYS.has(i+','+j+',D') || FENCE_KEYS.has(i+','+j+',U')) return false;   // v1.116 a fence runs across this square
   for (const q of (near||S.plants)) if (Math.abs(q.x-x)<0.55 && Math.abs(q.z-z)<0.55) return false;
   for (const t of trees) if (!t.removed && Math.abs(t.pos.x-x)<1.0 && Math.abs(t.pos.z-z)<1.0 && Math.hypot(t.pos.x-x,t.pos.z-z)<1.0) return false;
   return true; }
@@ -1416,9 +1418,9 @@ function cellFree(i,j, near){ const x=i*CELL, z=j*CELL; if (World.inside) return
 // Add squares to the garden they touch (merging gardens they join), or start a new one.
 function addToGarden(cells){
   const touch=new Set(); for (const [i,j] of cells){ const g0=gardenAtCell(i,j); if (g0) touch.add(g0); for (const [di,dj] of NB){ const g=gardenAtCell(i+di,j+dj); if (g) touch.add(g); } }
-  let g; if (!touch.size){ g={ id:'g'+Date.now().toString(36)+Math.floor(Math.random()*1e3), cells:[], gate:null, fence:null, fenced:[], decor:{} }; S.gardens.push(g); }
-  else { const list=[...touch]; g=list[0]; for (const o of list.slice(1)){ g.cells.push(...o.cells); g.fenced=[...(g.fenced||[]), ...(o.fenced||[])]; if (!g.fence) g.fence=o.fence; g.decor=Object.assign({}, o.decor, g.decor); S.gardens.splice(S.gardens.indexOf(o),1); } }
-  const set=new Set(g.cells); for (const [i,j] of cells) set.add(ckey(i,j)); g.cells=[...set]; indexGardens(); gateOf(g); return g; }
+  let g; if (!touch.size){ g={ id:'g'+Date.now().toString(36)+Math.floor(Math.random()*1e3), cells:[], gate:null, decor:{} }; S.gardens.push(g); }
+  else { const list=[...touch]; g=list[0]; for (const o of list.slice(1)){ g.cells.push(...o.cells); g.decor=Object.assign({}, o.decor, g.decor); S.gardens.splice(S.gardens.indexOf(o),1); } }
+  const set=new Set(g.cells); for (const [i,j] of cells) set.add(ckey(i,j)); g.cells=[...set]; indexGardens(); gateOf(g); fencesOutOfGardens(); return g; }
 
 /* ---------- Drawing gardens: soil, fences, gate, decorations, the garden's stake (tap it for the garden menu) ---------- */
 let GARDEN_GFX=null; const gardenEnts=[], COVER=[];
@@ -1428,20 +1430,44 @@ class GardenSpot extends Ent {
   act(){ openGarden(this.g); }
   update(dt,t){ const b=this.obj.userData.bird; if (b) b.rotation.y=Math.sin(t*0.7)*0.6; }
 }
+/* v1.116 a fence piece you can walk up to: take it down (back in the bag), take down its whole run, or build on from it.
+   Pieces don't block you through this (fenceHit does that); they're only here to be tapped. */
+var FENCE_KEYS=new Set();
+class FencePiece extends Ent {
+  constructor(f, sg){ super('fence', sg.mid[0], sg.mid[1], 0.3); this.f=f; this.reach=1.1; this.attach(new THREE.Group()); this.hitSphere(0.32, 0.45); }
+  label(){ return CAN_EDIT && !TRIP ? 'Fence' : null; }
+  act(){ fenceMenu(this.f); }
+}
+const fenceItem = st => (GARDEN_FENCES[st]||GARDEN_FENCES.rustic).item;
+// fence pieces back to you: into the bag, or set down beside you when it's full
+function giveBackFences(recs){ let bag=0, ground=0; for (const f of recs){ const id=fenceItem(f.s); if (addItem(id)) bag++; else { dropNear(id, player.pos.clone(), 0.8); ground++; } } return { bag, ground }; }
+function backLine(r){ return r.ground ? ` ${r.bag?`${r.bag} went in your bag and `:''}${r.ground} ${r.ground>1?'are':'is'} on the ground beside you (your bag is full).` : r.bag ? ` ${r.bag>1?'They\'re':'It\'s'} back in your bag.` : ''; }
+function takeDownFences(recs){ if (noEdit() || !recs.length) return; const ks=new Set(recs.map(f=>f.k)), gone=S.fences.filter(f=>ks.has(f.k));
+  S.fences.splice(0, S.fences.length, ...S.fences.filter(f=>!ks.has(f.k))); const r=giveBackFences(gone);
+  Snd.pop(); rebuildGardens(); save(); toast(`Took down ${gone.length} piece${gone.length>1?'s':''} of fence.${backLine(r)}`, thumb(fenceItem(gone[0].s))); }
+// after a garden grows: fence that now runs through it comes down and goes back to you
+function fencesOutOfGardens(){ if (!Array.isArray(S.fences) || !S.fences.length) return; const t=tidyFences(S.fences, (i,j)=>!!gardenAtCell(i,j)); if (!t.removed.length) return;
+  S.fences.splice(0, S.fences.length, ...t.list); const r=giveBackFences(t.removed); toast(`The garden grew over ${t.removed.length} piece${t.removed.length>1?'s':''} of fence, so ${t.removed.length>1?'they came':'it came'} down.${backLine(r)}`); }
+function fenceMenu(f){ if (noEdit()) return; const F=GARDEN_FENCES[f.s]||GARDEN_FENCES.rustic, run=runOf(f.k, S.fences);
+  showChoices(F.name, [
+    { label:'Build on from here', fn:()=>startFencePlacing(F.item, f.k) },
+    { label:'Take this piece down', fn:()=>takeDownFences([f]) },
+    ...(run.length>1 ? [{ label:`Take down all ${run.length} joined pieces`, fn:()=>takeDownFences(run) }] : []),
+    { label:'Leave it', fn:()=>{} } ]); }
 // grass tufts, clover and wild flowers inside a garden are hidden so the soil shows
 function applyCover(){ for (const c of COVER){ const a=c.im.instanceMatrix.array; a.set(c.orig); for (let k=0;k<c.im.count;k++){ if (gardenAtXZ(a[k*16+12], a[k*16+14])) for (let q=0;q<16;q++) a[k*16+q]=0; } c.im.instanceMatrix.needsUpdate=true; } }
 function rebuildGardens(){
   if (S.gardens){ const t=tidyGardens(S.gardens); if (t.changed) S.gardens.splice(0, S.gardens.length, ...t.list); }
   indexGardens(); if (GARDEN_GFX) OUT.remove(GARDEN_GFX); GARDEN_GFX=new THREE.Group(); OUT.add(GARDEN_GFX);
   for (const e of gardenEnts) if (!e.removed) e.remove(); gardenEnts.length=0; FENCE_SEGS=[];
+  if (!Array.isArray(S.fences)) S.fences=[];
+  { const t=tidyFences(S.fences, (i,j)=>!!gardenAtCell(i,j)); if (t.removed.length) S.fences.splice(0, S.fences.length, ...t.list); }   // after a sync merge: one piece per spot
+  FENCE_KEYS=new Set(S.fences.map(f=>f.k));
   GARDEN_GFX.add(buildSoil([...GCELLS.keys()].map(k=>{ const [i,j]=k.split(',').map(Number); return [i*CELL,j*CELL]; }), (x,z)=>groundY(x,z)));
-  const byStyle={};
-  for (const g of S.gardens){ if (!g.cells.length) continue; const per=perimeter(g), gate=gateOf(g), fenced=new Set(g.fenced||[]);
-    if (g.fence){ const L=(byStyle[g.fence]=byStyle[g.fence]||{ edges:[], posts:new Map(), gates:[] });
-      for (const e of per){ if (e.key===g.gate || !fenced.has(e.key)) continue; const l=edgeLine(e.key); const ya=groundY(l.p[0],l.p[1]), yb=groundY(l.p[2],l.p[3]), up=l.rot?ya-yb:yb-ya;   // the rail follows the slope from post to post
-        L.edges.push({ x:l.x, y:(ya+yb)/2, z:l.z, rot:l.rot, tilt:Math.atan2(up, CELL), len:Math.hypot(up, CELL)/CELL }); FENCE_SEGS.push(l.p);
-        for (const [px,pz] of [[l.p[0],l.p[1]],[l.p[2],l.p[3]]]) L.posts.set(px.toFixed(2)+','+pz.toFixed(2), { x:px, y:groundY(px,pz), z:pz }); }
-      if (gate){ const l=edgeLine(gate.key); for (const [px,pz] of [[l.p[0],l.p[1]],[l.p[2],l.p[3]]]){ L.posts.delete(px.toFixed(2)+','+pz.toFixed(2)); L.gates.push({ x:px, y:groundY(px,pz), z:pz }); } } }
+  const byStyle={}, bucket=st=>(byStyle[st]=byStyle[st]||{ edges:[], posts:[], gates:[] }), posts=postsOf(S.fences), gatePosts=new Set();
+  for (const g of S.gardens){ if (!g.cells.length) continue; const gate=gateOf(g);
+    if (gate && !FENCE_KEYS.has(gate.key)){ const l=edgeLine(gate.key), ends=[[l.p[0],l.p[1]],[l.p[2],l.p[3]]], st=ends.map(pt=>posts.get(postKey(pt))).find(Boolean);   // a gap left for the gate gets gate posts
+      if (st) for (const pt of ends){ const pk=postKey(pt); if (gatePosts.has(pk)) continue; gatePosts.add(pk); bucket(st.s).gates.push({ x:pt[0], y:groundY(pt[0],pt[1]), z:pt[1] }); } }
     if (!gate) continue; const [sx,sz]=edgeOut(gate, 0.55), face=Math.atan2(gate.di, gate.dj), D=g.decor||{};
     // what grows here most, for the sign
     const counts={}; for (const p of gardenPlants(g)) counts[p.sp]=(counts[p.sp]||0)+1; const top=Object.entries(counts).sort((a,b)=>b[1]-a[1])[0], TP=top&&PLANTS[top[0]];
@@ -1456,7 +1482,13 @@ function rebuildGardens(){
       const far=corners.slice().sort((a,b)=>Math.hypot(b[0]*CELL-sx,b[1]*CELL-sz)-Math.hypot(a[0]*CELL-sx,a[1]*CELL-sz));
       for (const [ci,cj,si,sj] of far){ const x=(ci+si*1.1)*CELL, z=(cj+sj*1.1)*CELL; if (!walkable(x,z) || gardenAtXZ(x,z)) continue; const sc=buildScarecrow(); sc.position.set(x, groundY(x,z), z); sc.rotation.y=Math.atan2(sx-x, sz-z); GARDEN_GFX.add(sc); break; } }
   }
-  for (const [st,L] of Object.entries(byStyle)) GARDEN_GFX.add(buildFences(st, L.edges, [...L.posts.values()], L.gates));
+  // v1.116 every fence piece on the island, garden or not
+  for (const f of S.fences){ const sg=segOf(f.k), L=bucket(f.s), [a,b]=[sg.a,sg.b], ya=groundY(a[0],a[1]), yb=groundY(b[0],b[1]);
+    const plusB=(b[0]-a[0])*Math.cos(sg.rot)-(b[1]-a[1])*Math.sin(sg.rot)>0, up=plusB?yb-ya:ya-yb;   // the rail follows the slope from post to post
+    L.edges.push({ x:sg.mid[0], y:(ya+yb)/2, z:sg.mid[1], rot:sg.rot, tilt:Math.atan2(up, sg.len), len:Math.hypot(up, sg.len)/CELL });
+    FENCE_SEGS.push([a[0],a[1],b[0],b[1]]); gardenEnts.push(new FencePiece(f, sg)); }
+  for (const [pk,pt] of posts) if (!gatePosts.has(pk)) bucket(pt.s).posts.push({ x:pt.x, y:groundY(pt.x,pt.z), z:pt.z });
+  for (const [st,L] of Object.entries(byStyle)) GARDEN_GFX.add(buildFences(st, L.edges, L.posts, L.gates));
   applyCover();
 }
 
@@ -6860,6 +6892,10 @@ const PETS = createPets({ Ent, GroundItem, ents, player, S:()=>S, save:()=>save(
   takeGround:e=>{ const i=S.ground.indexOf(e.rec); if (i>=0) S.ground.splice(i,1); e.remove(); }, started:()=>started, riding:()=>riding, rowing:()=>ROW.on });
 // v1.71 the garden editor (gardenedit.js): move plants you planted, or a whole garden, and take plants out
 const GE = createGardenEdit({ S:()=>S, save:()=>save(), toast:(...a)=>toast(...a), Snd, scene, CELL, groundY, rawHeight, walkable, onDock, onBridge, visPathDist, blocked, SAND_H, trees, PLANTS, ITEMS,
+  fencesOf:g=>{ const e=new Set(outsideEdges(g.cells)); return (S.fences||[]).filter(f=>e.has(f.k)); },
+  moveFences:(own, keys)=>{ const set=new Set(own); S.fences.splice(0, S.fences.length, ...S.fences.filter(f=>!set.has(f))); indexGardens();
+    const have=new Map(S.fences.map(f=>[f.k,f])), back=[]; own.forEach((f,i)=>{ const k=keys[i]; if (blockedWhy(k, have, (a,b)=>!!gardenAtCell(a,b))) back.push(f); else { const n={ k, s:f.s }; S.fences.push(n); have.set(k,n); } });
+    if (back.length) toast(`${back.length} piece${back.length>1?'s':''} of fence had no room at the new spot.${backLine(giveBackFences(back))}`); fencesOutOfGardens(); },
   gardenAtXZ, gardenAtCell, gardenPlants, cellOf, indexGardens, rebuildGardens, addToGarden, addItem:(id,m)=>addItem(id,m), dropNear:(...a)=>dropNear(...a), harvestRec, isRipe, plantEntOf, player,
   pickAt, groundAtScreen, puff:(...a)=>puff(...a), renderBar:()=>renderMagicBar(), end:()=>endMagic(),
   gardenFacts:g=>gardenFacts(g), gardenMenu:(g, el, o)=>fillGardenMenu(g, el, { ...o, editor:true, plant:id=>{ endMagic(); openPlantPanel(id, g); } }),   // v1.108 the garden sign's menu, inside the editor
@@ -6871,6 +6907,10 @@ setTimeout(()=>{ try { refreshNurseryTank(); spawnRowboat(); pinesRegrow(); } ca
 function ensureFavors(){ if (VISIT || TRIP || Q.rolledFor===S.day.key) return; rollFavors(mulberry32(hashStr(S.day.key+':favors:'+S.seed))); Q.rolledFor=S.day.key;
   for (const [k,v] of Object.entries(S.fruitPicked||{})) if (dayNum(S.day.key)-v >= FRUIT_REGROW_DAYS) delete S.fruitPicked[k]; save(); }
 ensureFavors();
+// v1.116 fences moved onto the garden grid: a garden's own fence and placed Wooden Fences become fence pieces.
+// One that has nowhere to go goes in the bag (or stays as it was if the bag is full, so nothing is lost).
+if (!TRIP){ S.gardens=S.gardens||[]; const mf=migrateFences(S); for (const r of mf.back){ if (VISIT || !addItem('fence')) S.placed.push(r); } if (mf.changed) save(); }   // a visiting resident moves them over the same way, but nothing goes in their bag
+else if (!Array.isArray(S.fences)) S.fences=[];
 // furniture: validate saved positions (the island changed shape in v2)
 /* v1.32: furniture in a bad spot is nudged to the nearest free spot instead of going to the bag. Before this, a chest's contents
    were thrown away when it went to the bag, and anything that didn't fit a full bag was deleted outright. */
@@ -7940,6 +7980,9 @@ function openShop(which, startTab){
   // v1.8: this island's own seeds, always in stock, cheap, by the handful
   const islandRows=()=>`<div class="notice" style="margin-bottom:10px"><b>Grows wild here</b> <span class="muted">· always in stock</span>`+islandSeeds().map(id=>{ const it=ITEMS[id];
     return `<div class="row" style="margin:8px 0 0"><img src="${thumb(id)}"><div class="grow"><div class="nm">${it.name}</div><div class="sub">${fmt(ISLAND_SEED_BUY)} clams each${countItem(id)?` · you have ${countItem(id)}`:''}</div></div><button class="btn alt" data-is="${id}:1" ${S.clams<ISLAND_SEED_BUY?'disabled':''}>1</button><button class="btn" data-is="${id}:10" ${S.clams<ISLAND_SEED_BUY*10?'disabled':''}>10</button></div>`; }).join('')+'</div>';
+  // v1.116 fence pieces, always in stock at Pemberton's
+  const fenceRows=()=>`<div class="notice" style="margin-bottom:10px"><b>Fences</b> <span class="muted">· always in stock · one piece fills one side of a garden square</span>`+Object.values(GARDEN_FENCES).map(F=>{ const it=ITEMS[F.item];
+    return `<div class="row" style="margin:8px 0 0"><img src="${thumb(F.item)}"><div class="grow"><div class="nm">${it.name}</div><div class="sub">${fmt(it.buy)} clams each${countItem(F.item)?` · you have ${countItem(F.item)}`:''}</div></div><button class="btn alt" data-fb="${F.item}:1" ${S.clams<it.buy?'disabled':''}>1</button><button class="btn" data-fb="${F.item}:10" ${S.clams<it.buy*10?'disabled':''}>10</button></div>`; }).join('')+'</div>';
   const render=()=>{
     let h='<div class="tabs">'+tabs.map(([k,n])=>`<button class="tab${k===tab?' on':''}" data-t="${k}">${n}</button>`).join('')+'</div>'; setFoot('');
     if (tab==='buy'){ list=shopStock(which);
@@ -7951,7 +7994,7 @@ function openShop(which, startTab){
         h+=`<div class="notice" style="margin-bottom:10px"><b>Something special</b> <span class="muted">· a plan, wrapped in oilcloth</span><div class="row" style="margin:8px 0 0"><img src="${thumb(pl.learns)}"><div class="grow"><div class="nm">${pl.name} ${rarityTag(pl)}</div><div class="sub">${fmt(PLAN_PRICE)} clams · teaches you to make it. You still need the rare ingredients.</div></div><button class="btn" id="buyPlan" ${known||S.clams<PLAN_PRICE?'disabled':''}>${known?'Known':'Buy'}</button></div></div>`; }
       if (which==='rare' && S.day.pscroll && ITEMS[S.day.pscroll]){ const sc=S.day.pscroll, pr=EN.scrollPrice(sc), known=EN.knowsScroll(sc);   // v1.40
         h+=`<div class="notice" style="margin-bottom:10px"><b>Something special</b> <span class="muted">· an enchanting scroll, sealed with wax</span><div class="row" style="margin:8px 0 0"><img src="${thumb(sc)}"><div class="grow"><div class="nm">${ITEMS[sc].name}</div><div class="sub">${fmt(pr)} clams · teaches you the enchantment</div></div><button class="btn" id="buyScroll" ${known||S.clams<pr?'disabled':''}>${known?'Known':'Buy'}</button></div></div>`; } list.forEach((id,i)=>h+=buyRow(id,i,isSold(which,id,i),buyPrice(which,ITEMS[id]),ITEMS[id].buy)); }
-    if (tab==='garden'){ list=S.day.garden; h+=islandRows()+'<div class="muted" style="margin-bottom:8px">Other seeds and plants change daily.</div>'; list.forEach((id,i)=>h+=buyRow(id,i,S.day.gsold[i],buyPrice(which,ITEMS[id]),ITEMS[id].buy)); }
+    if (tab==='garden'){ list=S.day.garden; h+=islandRows()+(which==='stall'?fenceRows():'')+'<div class="muted" style="margin-bottom:8px">Other seeds and plants change daily.</div>'; list.forEach((id,i)=>h+=buyRow(id,i,S.day.gsold[i],buyPrice(which,ITEMS[id]),ITEMS[id].buy)); }
     if (tab==='tools'){
       const outT=toolOutToday();
       for (const [t,T] of Object.entries(TOOLS)){ const own=S.tools[t];
@@ -8022,6 +8065,8 @@ function openShop(which, startTab){
       else { pick.clear(); pick.set(i,s.id); }
       render(); });
     const sAll=pBody.querySelector('#sAllShop'); if(sAll) sAll.onclick=()=>{ let tot=0, cnt=0; for(let i=S.inv.length-1;i>=0;i--){ const x=S.inv[i], p=sellPrice(x,which); if(p===null) continue; if(GUEST && S.clams+tot+p*x.n>GUEST_CAP.clams) continue; tot+=p*x.n; cnt+=x.n; CU.sold(x.id); SX.sold(x.id); S.inv.splice(i,1); } addClams(tot); addTrade(which,tot); track('sold',cnt); track('earned',tot); Snd.coin(); save(); pick.clear(); render(); };
+    pBody.querySelectorAll('[data-fb]').forEach(b=>b.onclick=()=>{ const [id,k0]=b.dataset.fb.split(':'), k=+k0, price=ITEMS[id].buy*k; if (S.clams<price) return; if (!roomFor([[id,k]])){ toast('Your bag is full.'); return; }
+      S.clams-=price; addTrade(which,price); let isNew=false; for (let q=0;q<k;q++) if (addItem(id)==='new') isNew=true; Snd.coin(); updateHUD(); toast(`${isNew?'New! ':''}Bought ${k} ${ITEMS[id].name.toLowerCase()} piece${k>1?'s':''}.`, thumb(id), isNew?'new':''); save(); render(); });
     pBody.querySelectorAll('[data-is]').forEach(b=>b.onclick=()=>{ const [id,k0]=b.dataset.is.split(':'), k=+k0, price=ISLAND_SEED_BUY*k; if (S.clams<price) return; if (!roomFor([[id,k]])){ toast('Your bag is full.'); return; }
       S.clams-=price; addTrade(which,price); let isNew=false; for (let q=0;q<k;q++) if (addItem(id)==='new') isNew=true; Snd.coin(); updateHUD(); toast(`${isNew?'New! ':''}Bought ${k} ${ITEMS[id].name.toLowerCase()}.`, thumb(id), isNew?'new':''); save(); render(); });
     pBody.querySelectorAll('[data-b]').forEach(b=>b.onclick=()=>{ const i=+b.dataset.b; const id=list[i], it=ITEMS[id], price=buyPrice(which,it);
@@ -9871,6 +9916,7 @@ function placementModel(id, mode){
 }
 // moving = an already placed Furniture entity (Arrange > Move). Otherwise the item comes out of your bag.
 function startPlacing(id, mode, moving){ if (noEdit()) return;
+  if (mode==='furn' && !moving && ITEMS[id] && ITEMS[id].fence) return startFencePlacing(id);   // v1.116
   if (placing) endPlacing();
   const m=placementModel(id, mode); m.traverse(c=>{ if(c.material && !c.userData.outline){ const mm=(Array.isArray(c.material)?c.material:[c.material]).map(x=>{ const y=x.clone(); y.transparent=true; y.opacity=0.65; return y; }); c.material=Array.isArray(c.material)?mm:mm[0]; } });
   let p; if (moving){ p=moving.pos.clone(); moving.obj.visible=false; moving.solid=false; }
@@ -9880,41 +9926,74 @@ function startPlacing(id, mode, moving){ if (noEdit()) return;
   const ring=new THREE.Mesh(new THREE.RingGeometry(0.62,0.78,32).rotateX(-Math.PI/2), new THREE.MeshBasicMaterial({ color:0xffffff, transparent:true, opacity:0.75, depthWrite:false })); ring.position.y=0.04; m.add(ring); placing.ring=ring;
   checkPlace();
 }
-/* Fences: they snap end to end with fences already placed, sit right next to each other, turn in 45 degree steps,
-   and after each one the next fence is ready at the end of the line until you tap Done. */
-const isFence = id => id==='fence';
-// v1.114 snapping and overlap checks live in fence-core.js: only free ends snap, and a piece can't stack on, cross or double up another
-const placedFences = skip => ents.filter(e=>e instanceof Furniture && !e.removed && isFence(e.rec.id) && e!==skip && entVisible(e)).map(e=>({ x:e.pos.x, z:e.pos.z, rot:e.rec.rot||0 }));
-function snapFence(){ const p=placing.m.position, at=snapFenceAt([p.x,p.z], placing.rot, placedFences(placing.moving));
-  if (at){ p.set(at[0], World.inside?0:groundY(at[0],at[1]), at[1]); } }
-function blockedFence(x,z,self){ if (inRects(x,z,0.3)) return true; if (fenceClash({ x, z, rot:placing?placing.rot:0 }, placedFences(self))) return true;
-  for (const e of ents){ if (!e.solid||e.removed||e===self) continue; if (e instanceof Furniture && isFence(e.rec.id)) continue; if (Math.hypot(x-e.pos.x,z-e.pos.z)<e.r+0.3) return true; } return false; }
+/* v1.116 FENCES on the garden grid. A piece fills one side of one square, or crosses one square corner to corner (45 degrees).
+   The ghost snaps to the nearest piece of the way it's turned; the arrows turn it 45 degrees at a time. After each piece the next
+   one waits at the end of the line, and turning swings it round the last post, so corners join up. With no pieces left in the bag,
+   the next one is bought on the spot. Overlaps can't happen: see fences-core.js. */
+const fenceLenOf = rot => dirOf(rot)%2 ? CELL*Math.SQRT2 : CELL;
+const fenceDirOf = rot => [Math.cos(rot), -Math.sin(rot)];
+function fenceGhost(P){ const len=fenceLenOf(P.rot); if (P.piece && P.len===len) return; if (P.piece) P.m.remove(P.piece);
+  const g=fencePiece(P.style, new THREE.Group(), len); g.traverse(c=>{ if (c.material){ const y=c.material.clone(); y.transparent=true; y.opacity=0.7; c.material=y; } }); P.piece=g; P.len=len; P.m.add(g); }
+function startFencePlacing(id, fromKey){ if (noEdit()) return; if (World.inside){ toast('Fences go outdoors.'); return; } if (TRIP){ toast('Fences go on your own island.'); return; }
+  if (placing) endPlacing(); stopMove();
+  const st=ITEMS[id].fence, m=new THREE.Group(); scene.add(m);
+  placing={ id, mode:'fence', m, style:st, rot:Math.round((player.face-Math.PI/2)/(Math.PI/4))*(Math.PI/4), tip:null };
+  const P=placing; P.rot=((P.rot%TAU)+TAU)%TAU;
+  if (fromKey){ const sg=segOf(fromKey), ends=[sg.a, sg.b], free=ends.filter(pt=>{ const o=postsOf(S.fences).get(postKey(pt)); return !o || o.n<2; });
+    const tip=(free.length===1 ? free : ends).slice().sort((u,v)=>Math.hypot(v[0]-player.pos.x,v[1]-player.pos.z)-Math.hypot(u[0]-player.pos.x,u[1]-player.pos.z))[0];
+    P.rot=Math.atan2(-(tip[1]-sg.mid[1]), tip[0]-sg.mid[0]); P.rot=((Math.round(P.rot/(Math.PI/4))*(Math.PI/4))%TAU+TAU)%TAU; P.tip=tip; fenceFromTip(P); }
+  else { const x=player.pos.x+Math.sin(player.face)*1.6, z=player.pos.z+Math.cos(player.face)*1.6; m.position.set(x, groundY(x,z), z); }
+  $('#placeBar').classList.add('show'); $('#pNo').textContent='Cancel'; checkFence(); }
+// the next piece starts at the end post of the line and runs the way the ghost is turned
+function fenceFromTip(P){ const d=fenceDirOf(P.rot), h=fenceLenOf(P.rot)/2, x=P.tip[0]+d[0]*h, z=P.tip[1]+d[1]*h; P.m.position.set(x, groundY(x,z), z); }
+function fenceWhy(k){ const why=blockedWhy(k, FENCE_KEYS, (i,j)=>!!gardenAtCell(i,j)); if (why) return why;
+  const sg=segOf(k), pts=[sg.a, sg.b, sg.mid, [(sg.a[0]+sg.mid[0])/2,(sg.a[1]+sg.mid[1])/2], [(sg.b[0]+sg.mid[0])/2,(sg.b[1]+sg.mid[1])/2]];
+  for (const [x,z] of pts){ if (!walkable(x,z) || onDock(x,z) || onBridge(x,z) || x>=500) return 'ground'; if (inRects(x,z,0.15)) return 'building'; }
+  for (const e of ents){ if (!e.solid || e.removed || e===player) continue; if (Math.abs(e.pos.x-sg.mid[0])>3 || Math.abs(e.pos.z-sg.mid[1])>3) continue;
+    if (fenceDist(e.pos.x, e.pos.z, [sg.a[0],sg.a[1],sg.b[0],sg.b[1]]) < e.r*0.8+0.1) return 'thing'; }
+  if (fenceDist(player.pos.x, player.pos.z, [sg.a[0],sg.a[1],sg.b[0],sg.b[1]]) < 0.45) return 'you';
+  return null; }
+const FENCE_WHY = { taken:'There\'s already a fence there', garden:'Fences go around gardens, not through them', cross:'That would cross the fence in this square', ground:'Not on water, docks or bridges', building:'Too close to a building', thing:'Something is in the way', you:'You\'re standing there' };
+function checkFence(){ const P=placing, p=P.m.position; fenceGhost(P);
+  const k=keyAt(p.x, p.z, P.rot), sg=segOf(k); P.key=k;
+  if (P.tip && !(Math.hypot(sg.a[0]-P.tip[0],sg.a[1]-P.tip[1])<0.01 || Math.hypot(sg.b[0]-P.tip[0],sg.b[1]-P.tip[1])<0.01)) P.tip=null;   // moved away from the end of the line
+  p.set(sg.mid[0], groundY(sg.mid[0],sg.mid[1]), sg.mid[1]); P.m.rotation.y=sg.rot;
+  const why=fenceWhy(k), have=countItem(P.id), price=ITEMS[P.id].buy, ok=!why && (have>0 || S.clams>=price);
+  P.ok=ok; P.why=why;
+  P.m.traverse(c=>{ if (c.material && c.material.emissive) c.material.emissive.setHex(ok?0x000000:0x882020); });
+  $('#pOk').textContent = why ? FENCE_WHY[why] : have>0 ? `Place (${have} left)` : `Buy one · ${fmt(price)}`; $('#pOk').disabled=!ok;
+  return ok; }
+function placeFence(){ const P=placing; if (!checkFence()) return; const k=P.key, sg=segOf(k);
+  if (countItem(P.id)>0) removeItem(P.id, 1); else { if (S.clams<ITEMS[P.id].buy) return; S.clams-=ITEMS[P.id].buy; updateHUD(); Snd.coin(); }
+  S.fences.push({ k, s:P.style }); track('place'); rebuildGardens(); save(); Snd.pop();
+  puff(new THREE.Vector3(sg.mid[0], groundY(sg.mid[0],sg.mid[1])+0.3, sg.mid[1]), 0xffffff, 6, 0.5, 1.2, 0.8, 0.5);
+  // the next piece waits at the end of the line, the way this one was going
+  const d=fenceDirOf(P.rot), tip=((sg.b[0]-sg.a[0])*d[0]+(sg.b[1]-sg.a[1])*d[1])>=0 ? sg.b : sg.a;
+  P.tip=tip; fenceFromTip(P); $('#pNo').textContent='Done'; checkFence(); }
 // v1.34: one place that decides whether a tree, shrub or flower can go in the ground here (single planting and orchards)
 function plantSpotOk(x,z,it,skip){ const P=PLANTS[it.plant], h=rawHeight(x,z); if (!walkable(x,z) || onDock(x,z) || onBridge(x,z) || x>=500) return false;
   if (!(P.sand ? (h>0.15&&h<SAND_H) : h>SAND_H+0.05) || blocked(x,z,P.ptype==='flower'||P.ptype==='crop'?0.3:0.8)) return false;
   const gap = P.ptype==='flower'||P.ptype==='crop'?0.55:1.6;
   return !S.plants.some(q=>Math.hypot(q.x-x,q.z-z)<gap) && !trees.some(t=>!t.removed&&Math.hypot(t.pos.x-x,t.pos.z-z)<(P.ptype==='tree'?2.2:1.0)) && !(skip||[]).some(q=>Math.hypot(q[0]-x,q[1]-z)<gap); }
 function checkPlace(){
+  if (placing.mode==='fence') return checkFence();
   if (placing.mode==='grid') return checkGrid();
   if (placing.mode==='orchard') return checkOrchard();
-  if (placing.mode==='furn' && isFence(placing.id)) snapFence();
   const p=placing.m.position, it=ITEMS[placing.id]; let ok=walkable(p.x,p.z) && Math.hypot(p.x-player.pos.x,p.z-player.pos.z)>0.6 && !onDock(p.x,p.z) && !onBridge(p.x,p.z);
-  if (placing.mode==='furn') ok = ok && (isFence(placing.id) ? !blockedFence(p.x,p.z,placing.moving) : it.flat ? !blockedFlat(p.x,p.z,it.r) : !blocked(p.x,p.z,it.r));
+  if (placing.mode==='furn') ok = ok && (it.flat ? !blockedFlat(p.x,p.z,it.r) : !blocked(p.x,p.z,it.r));
   else ok = ok && plantSpotOk(p.x,p.z,it);
   placing.ok=ok; placing.m.traverse(c=>{ for(const mt of (Array.isArray(c.material)?c.material:[c.material])) if(mt&&mt.emissive&&!c.userData.outline) mt.emissive.setHex(ok?0x000000:0x882020); }); if(placing.ring) placing.ring.material.color.setHex(ok?0xffffff:0xe2604d); $('#pOk').disabled=!ok;
   if (placing.mode==='furn') TQ.showLines(placing.id, p.x, p.z, placing.moving && placing.moving.rec);   // faint tether lines: chest to crafting spot
   return ok;
 }
 function endPlacing(){ TQ.clearLines(); TQ.fresh(); const mv=placing.moving; if (mv && !placing.done){ mv.obj.visible=true; mv.solid=!ITEMS[mv.rec.id].flat; } scene.remove(placing.m); placing=null; $('#placeBar').classList.remove('show'); }
-const turnBy = a => { if(!placing) return; if (placing.mode==='orchard'){ placing.orient^=1; Snd.click(); checkOrchard(); return; } if (placing.mode==='grid'){ placing.orient^=1; Snd.click(); checkGrid(); return; } if (isFence(placing.id)) a=Math.sign(a)*Math.PI/4; placing.rot=((placing.rot+a)%TAU+TAU)%TAU; placing.m.rotation.y=placing.rot; Snd.click(); checkPlace(); };
+const turnBy = a => { if(!placing) return; if (placing.mode==='fence'){ placing.rot=((placing.rot+Math.sign(a)*Math.PI/4)%TAU+TAU)%TAU; if (placing.tip) fenceFromTip(placing); Snd.click(); checkFence(); return; } if (placing.mode==='orchard'){ placing.orient^=1; Snd.click(); checkOrchard(); return; } if (placing.mode==='grid'){ placing.orient^=1; Snd.click(); checkGrid(); return; } placing.rot=((placing.rot+a)%TAU+TAU)%TAU; placing.m.rotation.y=placing.rot; Snd.click(); checkPlace(); };
 $('#pRotL').onclick=()=>turnBy(Math.PI/12); $('#pRotR').onclick=()=>turnBy(-Math.PI/12);
 $('#pNo').onclick=()=>{ endPlacing(); Snd.click(); };
-$('#pOk').onclick=()=>{ if (placing && placing.mode==='grid'){ plantGrid(); return; } if (placing && placing.mode==='orchard'){ plantOrchard(); return; } if(!checkPlace()) return; const p=placing.m.position, id=placing.id, it=ITEMS[id];
+$('#pOk').onclick=()=>{ if (placing && placing.mode==='fence'){ placeFence(); return; } if (placing && placing.mode==='grid'){ plantGrid(); return; } if (placing && placing.mode==='orchard'){ plantOrchard(); return; } if(!checkPlace()) return; const p=placing.m.position, id=placing.id, it=ITEMS[id];
   if (placing.moving){ const e=placing.moving, rec=e.rec; rec.x=p.x; rec.z=p.z; rec.rot=placing.rot; if (it.flat){ rec.ly=flatLift(p.x,p.z,it.r,rec); e.model.position.y=rec.ly; } e.pos.set(p.x, World.inside?0:groundY(p.x,p.z), p.z); e.obj.position.copy(e.pos); e.model.rotation.y=rec.rot; e.obj.visible=true; e.solid=!it.flat; placing.done=true; }
   else if (placing.mode==='furn'){ const rec={ id, x:p.x, z:p.z, rot:placing.rot }; if (it.flat){ const ly=flatLift(p.x,p.z,it.r); if (ly) rec.ly=ly; } removeItem(id,1); S.placed.push(rec); new Furniture(rec); track('place');
-    if (isFence(id) && countItem(id)>0){ const a=fenceAxis(placing.rot), nx=p.x+a[0], nz=p.z+a[1], rot=placing.rot;   // the next fence waits at the end of the line
-      puff(p.clone().add(new THREE.Vector3(0,0.3,0)),0xffffff,6,0.5,1.2,0.8,0.5); Snd.pop(); save(); endPlacing();
-      startPlacing(id,'furn'); if (placing){ placing.rot=rot; placing.m.rotation.y=rot; placing.m.position.set(nx, World.inside?0:groundY(nx,nz), nz); checkPlace(); $('#pNo').textContent='Done'; } return; } }
+  }
   else { const P=PLANTS[it.plant], soft=P.ptype==='flower'||P.ptype==='crop'; if (!soft && !needTool('shovel')) return; if (!soft) useTool('shovel');
     const rec={ id:'p'+Date.now().toString(36)+Math.floor(Math.random()*1e4), sp:it.plant, x:p.x, z:p.z, stage:0, rot:placing.rot, color:(P.colors&&P.colors.length)?P.colors[Math.floor(Math.random()*P.colors.length)]:undefined, lastGrow:today() };
     if (it.kind==='fruit') rec.fruit=id; removeItem(id,1); S.plants.push(rec); track('plant'); if (P.ptype==='tree') onReplant(p.clone()); const pe=P.ptype==='tree' ? new Tree(rec.id,rec.x,rec.z,rec.sp,rec.fruit||(rec.sp==='palm'?'coconut':null),rec) : new Plant(rec); plantEnts.push(pe); FX.sprout(pe); Snd.dig(); toast(`Planted! ${P.ptype==='tree'?'Trees take a few days to grow.':P.ptype==='crop'?`Ready in about ${P.days} days. Water it every day to speed it up.`:'Water it to help it grow.'}`);
@@ -9993,7 +10072,7 @@ function plantGrid(){ const P=placing; if (!checkGrid()) return; const id=P.id, 
   // pop up row by row
   let t=0; FX.add(dt=>{ t+=dt; let busy=false; made.forEach((pe,k)=>{ if (pe.removed) return; const q=Math.max(0,(t-k*0.015)/0.3); if (q<1) busy=true; pe.obj.scale.setScalar(q>=1?1:Math.max(0.001,easeOut(q)*(1+Math.sin(q*Math.PI)*0.25))); }); return busy; });
   if (made[0]) FX.hole(made[0].pos, 0.32, 1.1);
-  removeItem(id, n); const g=addToGarden(cells); if (g.fence) g.fenced=[...new Set([...(g.fenced||[])])]; rebuildGardens();
+  removeItem(id, n); addToGarden(cells); rebuildGardens();
   Snd.dig(); toast(`Planted ${n} ${it.name.replace(/ (Seeds|Starts)$/,'').toLowerCase()}${PL.ptype==='crop'?`. Ready in ${PL.days} days if you water ${n>1?'them':'it'} every day`:''}.`, thumb(id));
   save(); endPlacing(); }
 
@@ -10059,8 +10138,8 @@ function gardenFacts(g){ const plants=gardenPlants(g), ripe=plants.filter(isRipe
   const counts={}; for (const p of plants) counts[p.sp]=(counts[p.sp]||0)+1; const top=Object.entries(counts).sort((a,b)=>b[1]-a[1])[0], TP=top&&PLANTS[top[0]];
   return { plants, ripe, dry, name:TP?TP.name:'', line:`${g.cells.length} square${g.cells.length>1?'s':''} · ${plants.length} planted · ${ripe.length} ready` }; }
 function fillGardenMenu(g, el, o){
-  const { plants, ripe, dry, line }=gardenFacts(g), per=perimeter(g), fenced=new Set(g.fenced||[]), ed=!!o.editor;
-  const sides=per.filter(e=>e.key!==g.gate), gaps=sides.filter(e=>!fenced.has(e.key)), seedStacks=[...new Set(S.inv.filter(x=>ITEMS[x.id].kind==='seed').map(x=>x.id))];
+  const { plants, ripe, dry, line }=gardenFacts(g), per=perimeter(g), ed=!!o.editor, FM=new Map((S.fences||[]).map(f=>[f.k,f]));
+  const sides=per.filter(e=>e.key!==g.gate), onSides=per.map(e=>FM.get(e.key)).filter(Boolean), gaps=sides.filter(e=>!FM.has(e.key)), seedStacks=[...new Set(S.inv.filter(x=>ITEMS[x.id].kind==='seed').map(x=>x.id))];
   let h=`<div class="muted" style="margin-bottom:8px">${line}</div>`;
   h+=`<div class="row"><div class="grow"><div class="nm">Harvest everything ready</div><div class="sub">${ripe.length ? `${ripe.length} plant${ripe.length>1?'s':''}` : 'Nothing is ready yet'}</div></div><button class="btn" id="gHv" ${ripe.length?'':'disabled'}>Harvest</button></div>`;
   h+=`<div class="row"><div class="grow"><div class="nm">Water everything</div><div class="sub">${!hasTool('can') ? 'Needs a watering can' : dry.length ? `${dry.length} plant${dry.length>1?'s':''} need water` : 'All watered today'}</div></div><button class="btn" id="gWa" ${hasTool('can')&&dry.length&&CAN_EDIT?'':'disabled'}>Water</button></div>`;
@@ -10070,14 +10149,19 @@ function fillGardenMenu(g, el, o){
     if (ed && seedStacks.length) h+=`<div class="muted" style="margin-bottom:6px">Picking seeds closes the editor so you can plant from where you stand.</div>`;
     h+= seedStacks.length ? `<div style="display:flex;flex-wrap:wrap;gap:6px">${seedStacks.map(id=>`<button class="btn alt" data-gs="${id}" style="display:flex;align-items:center;gap:6px;padding:4px 10px"><img src="${thumb(id)}" style="width:28px;height:28px">${ITEMS[id].name} x${countItem(id)}</button>`).join('')}</div>` : `<div class="muted">No seeds in your bag.</div>`;
     h+=`<div class="f" style="margin-top:14px;font-weight:700">Fence</div>`;
-    if (g.fence && gaps.length) h+=`<div class="row"><div class="grow"><div class="nm">Close the gaps</div><div class="sub">${gaps.length} piece${gaps.length>1?'s':''} of ${GARDEN_FENCES[g.fence].name.toLowerCase()} · ${fmt(gaps.length*GARDEN_FENCES[g.fence].per)} clams</div></div><button class="btn" id="gGap" ${S.clams<gaps.length*GARDEN_FENCES[g.fence].per?'disabled':''}>Build</button></div>`;
-    for (const [st,F] of Object.entries(GARDEN_FENCES)){ const cost=sides.length*F.per, cur=g.fence===st;
-      h+=`<div class="row"><div class="grow"><div class="nm">${F.name}${cur?' <span class="muted">(yours)</span>':''}</div><div class="sub">${fmt(F.per)} clams a piece · ${sides.length} pieces · ${fmt(cost)} clams</div></div>${cur?'':`<button class="btn" data-gf="${st}" ${S.clams<cost?'disabled':''}>${g.fence?'Switch':'Build'}</button>`}</div>`; }
+    // v1.116 a garden's fence is ordinary fence pieces: from your bag first, the rest bought here at Pemberton's price
+    const cnt={}; for (const f of onSides) cnt[f.s]=(cnt[f.s]||0)+1; const cur=Object.entries(cnt).sort((x,y)=>y[1]-x[1])[0], curSt=cur&&cur[0];
+    const plan=(st, list)=>{ const id=GARDEN_FENCES[st].item, need=list.filter(e=>{ const f=FM.get(e.key); return !f || f.s!==st; }).length, have=countItem(id), buy=Math.max(0,need-have)*ITEMS[id].buy; return { id, need, have, buy }; };
+    const costLine=q=>q.need===0?'Done':`${q.need} piece${q.need>1?'s':''} · ${q.have>=q.need?'from your bag':`${q.have?`${q.have} from your bag, `:''}${q.need-q.have} bought for ${fmt(q.buy)} clams`}`;
+    if (curSt && gaps.length){ const q=plan(curSt, gaps); h+=`<div class="row"><div class="grow"><div class="nm">Close the gaps</div><div class="sub">${GARDEN_FENCES[curSt].name} · ${costLine(q)}</div></div><button class="btn" id="gGap" ${S.clams<q.buy?'disabled':''}>Build</button></div>`; }
+    for (const [st,F] of Object.entries(GARDEN_FENCES)){ const q=plan(st, sides), done=q.need===0;
+      h+=`<div class="row"><img src="${thumb(F.item)}" style="width:34px;height:34px"><div class="grow"><div class="nm">${F.name}${done?' <span class="muted">(yours)</span>':''}</div><div class="sub">${done?'All the way round':costLine(q)}</div></div>${done?'':`<button class="btn" data-gf="${st}" ${S.clams<q.buy?'disabled':''}>${onSides.length?'Switch':'Build'}</button>`}</div>`; }
+    if (onSides.length) h+=`<div class="row"><div class="grow"><div class="nm">Take the fence down</div><div class="sub">${onSides.length} piece${onSides.length>1?'s':''} go back in your bag</div></div><button class="btn alt" id="gFd">Take down</button></div>`;
     h+=`<div class="row"><div class="grow"><div class="nm">Move the gate</div><div class="sub">${ed ? 'To the side nearest the middle of the view.' : 'To the side nearest where you\'re standing.'} Free.</div></div><button class="btn alt" id="gGate">Move</button></div>`;
     h+=`<div class="f" style="margin-top:14px;font-weight:700">Decorations</div>`;
     for (const [k,Dc] of Object.entries(GARDEN_DECOR)){ const own=g.decor&&g.decor[k], on=own&&own!=='off';
       h+=`<div class="row"><div class="grow"><div class="nm">${Dc.name}</div><div class="sub">${Dc.blurb}${own?'':` · ${fmt(Dc.price)} clams`}</div></div>${own?`<button class="btn alt" data-gd="${k}">${on?'Put away':'Put out'}</button>`:`<button class="btn" data-gd="${k}" ${S.clams<Dc.price?'disabled':''}>Buy</button>`}</div>`; }
-    if (!plants.length) h+=`<div class="row" style="margin-top:12px"><div class="grow"><div class="nm">Take out this garden</div><div class="sub">The grass grows back. Fences and decorations aren't refunded.</div></div><button class="btn warn" id="gDel">Take out</button></div>`;
+    if (!plants.length) h+=`<div class="row" style="margin-top:12px"><div class="grow"><div class="nm">Take out this garden</div><div class="sub">The grass grows back. Its fence stays up; decorations aren't refunded.</div></div><button class="btn warn" id="gDel">Take out</button></div>`;
   }
   el.innerHTML=h;
   const render=o.refresh;
@@ -10092,9 +10176,21 @@ function fillGardenMenu(g, el, o){
   on('#gWa', ()=>{ if (noEdit() || !needTool('can')) return; let n=0; for (const p of dry){ if (!S.tools.can) break; p.watered=today(); S.stats.watered++; track('water'); useTool('can'); n++; }
     Snd.water(); for (const p of dry.slice(0,16)) puff(new THREE.Vector3(p.x,groundY(p.x,p.z)+0.8,p.z),0x7fc8f0,2,0.2,-1,0.4,0.5); toast(`Watered ${n} plant${n>1?'s':''}. They'll grow faster tomorrow.`); save(); render(); });
   el.querySelectorAll('[data-gs]').forEach(b=>b.onclick=()=>o.plant(b.dataset.gs));
-  on('#gGap', ()=>{ if (!pay(gaps.length*GARDEN_FENCES[g.fence].per)) return; g.fenced=[...new Set([...(g.fenced||[]), ...gaps.map(e=>e.key)])]; rebuildGardens(); save(); render(); });
-  el.querySelectorAll('[data-gf]').forEach(b=>b.onclick=()=>{ const st=b.dataset.gf; if (!pay(sides.length*GARDEN_FENCES[st].per)) return; g.fence=st; g.fenced=sides.map(e=>e.key); rebuildGardens(); save(); toast(`${GARDEN_FENCES[st].name} it is.`); render(); });
-  on('#gGate', ()=>{ const [px,pz]=o.gateNear(), e=nearestSide(g, px, pz); if (!e) return; const old=g.gate; g.gate=e.key; if (g.fence && old && !(g.fenced||[]).includes(old)) g.fenced=[...(g.fenced||[]), old]; Snd.click(); rebuildGardens(); save(); render(); });
+  // fence these sides in style st: pieces of another style come down (back to the bag), the rest come from the bag, then clams
+  const fenceSides=(st, list)=>{ if (noEdit()) return; const id=GARDEN_FENCES[st].item, todo=list.filter(e=>{ const f=FM.get(e.key); return !f || f.s!==st; });
+    const have=countItem(id), cost=Math.max(0, todo.length-have)*ITEMS[id].buy; if (cost && !pay(cost)) return;
+    const off=todo.map(e=>FM.get(e.key)).filter(Boolean), ks=new Set(todo.map(e=>e.key));
+    S.fences.splice(0, S.fences.length, ...S.fences.filter(f=>!ks.has(f.k)));
+    const fromBag=Math.min(have, todo.length); if (fromBag) removeItem(id, fromBag);
+    for (const e of todo) S.fences.push({ k:e.key, s:st }); const r=giveBackFences(off);
+    track('place'); rebuildGardens(); save(); Snd.pop(); toast(`${GARDEN_FENCES[st].name}: ${todo.length} piece${todo.length>1?'s':''} up.${off.length?backLine(r).replace('back in','the old ones are in'):''}`, thumb(id)); render(); };
+  on('#gGap', ()=>curSt && fenceSides(curSt, gaps));
+  el.querySelectorAll('[data-gf]').forEach(b=>b.onclick=()=>fenceSides(b.dataset.gf, sides));
+  on('#gFd', ()=>{ takeDownFences(onSides); render(); });
+  // the gate moves: a fence piece on the new gate side moves over to the old gate side
+  on('#gGate', ()=>{ const [px,pz]=o.gateNear(), e=nearestSide(g, px, pz); if (!e) return; const old=g.gate; g.gate=e.key; const f=FM.get(e.key);
+    if (f && old && old!==e.key && !FM.has(old)) f.k=old; else if (f) { S.fences.splice(S.fences.indexOf(f),1); giveBackFences([f]); }
+    Snd.click(); rebuildGardens(); save(); render(); });
   el.querySelectorAll('[data-gd]').forEach(b=>b.onclick=()=>{ const k=b.dataset.gd; g.decor=g.decor||{}; if (g.decor[k]) g.decor[k] = g.decor[k]==='off' ? true : 'off'; else { if (!pay(GARDEN_DECOR[k].price)) return; g.decor[k]=true; } Snd.pop(); rebuildGardens(); save(); render(); });
   on('#gEd', ()=>o.edit && o.edit());
   on('#gDel', ()=>{ if (gardenPlants(g).length) return; S.gardens.splice(S.gardens.indexOf(g),1); rebuildGardens(); save(); toast('The garden is gone. The grass will grow back.'); o.gone(); });
@@ -10919,7 +11015,7 @@ function runWorldSync(){
     done('plants'); }
   if (has('cut')){ for (const t of trees) if (!t.removed && !t.rec && S.cut[t.key]==='gone') t.remove(); done('cut'); }
   if (has('fruitPicked')){ for (const e of ents) if (e instanceof Tree && !e.removed) e.refresh(); done('fruitPicked'); }
-  if (has('gardens')){ rebuildGardens(); done('gardens'); }
+  if (has('gardens') || has('fences')){ rebuildGardens(); done('gardens'); done('fences'); }
   for (const k of ['terra','magic','layout','gen','seed','refLamps','island','nativeFruit','house','fund','mentor']) done(k);   // data only, or drawn on next load
   if (has('story') || has('reef')){ refreshNurseryTank(); spawnRowboat(); refreshWorkshop(); refreshStory2(); done('story'); done('reef'); } done('pinesCut');   // v1.37
   if (syncPend.size){   // buildings: only from outdoors

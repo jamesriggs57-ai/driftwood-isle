@@ -191,7 +191,7 @@ export function createGardenEdit(C){
   function putDown(){ if (!E || E.phase!=='move') return; update(); if (!E.ok) return;
     const { out, cells }=E.plan, g=E.whole, sq=E.sqOn, q=E.q, s=S(), soil=E.mode==='soil';
     if (sq){ const list=cutSquares(s.gardens, [...E.squares], newGardenId); s.gardens.splice(0, s.gardens.length, ...list); C.indexGardens(); C.addToGarden(cells); }
-    if (g){ const nf=moveGarden(g, E.to, q); g.cells=nf.cells; g.fenced=nf.fenced; g.gate=nf.gate; }
+    if (g){ const own=C.fencesOf(g), nf=moveGarden({ ...g, fenced:own.map(f=>f.k) }, E.to, q); g.cells=nf.cells; g.gate=nf.gate; C.moveFences(own, nf.fenced); }   // v1.116 its fence comes with it
     for (const o of out){ const rec=o.it.rec, e=o.it.e; rec.x=+o.x.toFixed(3); rec.z=+o.z.toFixed(3);
       if (q && e && e.kind!=='tree') rec.rot=((rec.rot||0)+q*Math.PI/2)%(Math.PI*2);
       if (e && !e.removed){ e.pos.set(rec.x, C.groundY(rec.x, rec.z), rec.z); e.obj.position.copy(e.pos); e.obj.rotation.y = e.kind==='tree' ? e.obj.rotation.y+q*Math.PI/2 : (rec.rot||0); } }

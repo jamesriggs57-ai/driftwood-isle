@@ -48,7 +48,7 @@ export function cutSquares(gardens, keys, newId){ const cut=new Set(keys), out=[
   for (const g of gardens){ const rest=g.cells.filter(k=>!cut.has(k)); if (rest.length===g.cells.length){ out.push(g); continue; }
     if (!rest.length) continue;
     const parts=splitCells(rest); g.cells=parts[0]; out.push(g);
-    for (const p of parts.slice(1)) out.push({ id:newId(), cells:p, gate:null, fence:g.fence||null, fenced:(g.fenced||[]).slice(), decor:{} }); }
+    for (const p of parts.slice(1)) out.push({ id:newId(), cells:p, gate:null, decor:{} }); }
   return out; }
 // the one garden whose squares are exactly these, or null
 export function wholeOf(gardens, keys){ const set=new Set(keys); if (!set.size) return null;
@@ -71,8 +71,8 @@ export function outsideEdges(cells){ const set=new Set(cells); if (!set.size) re
   const out=[]; for (const k of set){ const [i,j]=parseCell(k); for (const [di,dj] of [[1,0],[-1,0],[0,1],[0,-1]]){ const n=ckey(i+di,j+dj); if (!set.has(n) && seen.has(n)) out.push(edgeKey(i,j,di,dj)); } }
   return out; }
 export function tidyGardens(gardens){
-  const before=JSON.stringify(gardens), join=(a,o)=>{ a.cells=[...new Set([...a.cells, ...o.cells])]; a.fenced=[...new Set([...(a.fenced||[]), ...(o.fenced||[])])];
-    if (!a.fence && o.fence) a.fence=o.fence; if (!a.gate && o.gate) a.gate=o.gate; a.decor=Object.assign({}, o.decor||{}, a.decor||{}); };
+  const before=JSON.stringify(gardens), join=(a,o)=>{ a.cells=[...new Set([...a.cells, ...o.cells])];
+    if (!a.gate && o.gate) a.gate=o.gate; a.decor=Object.assign({}, o.decor||{}, a.decor||{}); };
   // same id
   let list=[]; const byId=new Map();
   for (const g of gardens){ if (!g || !Array.isArray(g.cells)) continue; const f=g.id!=null && byId.get(g.id); if (f){ join(f,g); continue; } if (g.id!=null) byId.set(g.id,g); list.push(g); }
@@ -85,6 +85,6 @@ export function tidyGardens(gardens){
     const a=find(g), b=find(o); if (a===b) continue; const [keep,gone]=list.indexOf(a)<list.indexOf(b)?[a,b]:[b,a]; root.set(gone,keep); } }
   const out=[]; for (const g of list){ const r=find(g); if (r===g) out.push(g); else join(r,g); }
   // fenced sides only along the outside edge
-  for (const g of out){ const edge=new Set(outsideEdges(g.cells)); g.fenced=[...new Set(g.fenced||[])].filter(k=>edge.has(k)); if (g.gate && !edge.has(g.gate)) g.gate=null; }
+  for (const g of out){ const edge=new Set(outsideEdges(g.cells)); if (g.gate && !edge.has(g.gate)) g.gate=null; }   // v1.116 fences live in S.fences now (fences-core.js tidyFences)
   return { list:out, changed: JSON.stringify(out)!==before };
 }

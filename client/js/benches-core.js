@@ -16,7 +16,7 @@ export const benchTierOf = id => BENCH_IDS.indexOf(id) + 1;   // 0 = not a table
 export const NEAR = 2.6;   // how close (beyond the table's own size) counts as "at" it
 
 // What you can make anywhere: the simple things. Everything else in woodworking needs at least a Workbench.
-export const FIELD = ['stool', 'fence', 'logpile', 'signpost', 'stumpstool', 'campfire', 'workbench'];
+export const FIELD = ['stool', 'fence', 'fence_picket', 'fence_stone', 'logpile', 'signpost', 'stumpstool', 'campfire', 'workbench'];
 
 // The two new tables. kinds = how many different things you've made before you work out how to build one (v1.50: 16 and 30, were 12 and 24).
 export const NEW_BENCHES = [

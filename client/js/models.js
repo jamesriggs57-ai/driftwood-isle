@@ -408,6 +408,29 @@ export const toolThumb = (type,tier) => thumbCache['tool:'+type+tier] || renderT
 
 /* ---------- Furniture ---------- */
 const WOOD=0xa8754a, WOOD2=0x8b5e3a, WOODL=0xc99a6a;
+/* ---------- v1.116 fence styles. Parts are laid out along one side (local x, length FCELL, centred); posts sit on the corners.
+   farm.js draws whole fences from these; fencePiece builds one piece with its two posts (the bag item and the placing ghost). ---------- */
+const FCELL=0.9;
+export const FENCE_STYLE = {
+  rustic: { post:[[G.cyl(0.055,0.065,0.72,7), M(WOOD2), 0,0.36,0]],
+            edge:[[G.cyl(0.032,0.032,FCELL,6), M(WOOD), 0,0.27,0, 'x'], [G.cyl(0.032,0.032,FCELL,6), M(WOOD), 0,0.52,0, 'x']],
+            gate:[[G.cyl(0.07,0.08,1.0,8), M(WOOD2), 0,0.5,0], [G.sph(0.08,8,6), M(WOOD2), 0,1.02,0]] },
+  picket: { post:[[G.box(0.09,0.78,0.09), M(0xf6f1e8), 0,0.39,0], [G.cone(0.07,0.1,4), M(0xf6f1e8), 0,0.83,0]],
+            edge:[[G.box(FCELL,0.05,0.03), M(0xece6da), 0,0.2,-0.02], [G.box(FCELL,0.05,0.03), M(0xece6da), 0,0.48,-0.02],
+                  ...[-0.3,0,0.3].flatMap(x=>[[G.box(0.09,0.58,0.03), M(0xf6f1e8), x,0.33,0.01], [G.cone(0.064,0.1,4), M(0xf6f1e8), x,0.67,0.01, 'pk']])],
+            gate:[[G.box(0.12,1.0,0.12), M(0xf6f1e8), 0,0.5,0], [G.sph(0.08,10,8), M(0xf6f1e8), 0,1.05,0]] },
+  stone:  { post:[[G.dod(0.2), MF(0x9a958a), 0,0.2,0]],
+            edge:[[G.box(0.32,0.24,0.3), MF(0xa8a294), -0.29,0.12,0], [G.box(0.3,0.26,0.32), MF(0x96907f), 0.01,0.13,0.01], [G.box(0.3,0.22,0.28), MF(0xb0aa9c), 0.3,0.11,-0.01],
+                  [G.box(FCELL,0.06,0.34), MF(0x8c8778), 0,0.27,0]],
+            gate:[[G.box(0.3,0.7,0.3), MF(0x9a958a), 0,0.35,0], [G.box(0.36,0.08,0.36), MF(0x8c8778), 0,0.74,0]] },
+  hedge:  { post:[[G.sph(0.25,10,8), MF(0x4a8a3a), 0,0.36,0]],
+            edge:[[G.box(FCELL,0.5,0.38), MF(0x4f8f3c), 0,0.27,0], [G.sph(0.22,8,6), MF(0x5a9a44), -0.22,0.5,0, 'bump'], [G.sph(0.22,8,6), MF(0x56963f), 0.22,0.52,0, 'bump']],
+            gate:[[G.sph(0.32,10,8), MF(0x4a8a3a), 0,0.45,0], [G.sph(0.22,10,8), MF(0x56963f), 0,0.78,0]] },
+};
+export function fencePiece(style, g, len=FCELL){ const S=FENCE_STYLE[style];
+  for (const [geo,mat,px,py,pz,flag] of S.edge){ const m=mk(geo, mat, px*len/FCELL, py, pz, g); if (flag==='x'){ m.rotation.z=Math.PI/2; m.scale.y=len/FCELL; } else if (flag==='bump') m.scale.set(1.2,0.7,0.9); else if (geo.parameters && geo.parameters.width>FCELL*0.9) m.scale.x=len/FCELL; }
+  for (const x of [-len/2, len/2]) for (const [geo,mat,px,py,pz] of S.post) mk(geo, mat, x+px, py, pz, g);
+  return g; }
 export const ITEM_BUILDERS = {};   // v1.13: other modules register item model types here (rare.js: rare ingredients, plans)
 export const FURN_BUILDERS = {
   stool(g){ mk(G.cyl(0.36,0.4,0.48,14), M(WOOD), 0,0.24,0,g); mk(G.cyl(0.36,0.36,0.04,14), M(0xe8c99a), 0,0.5,0,g); },
@@ -421,7 +444,7 @@ export const FURN_BUILDERS = {
   blanket(g){ const t=canvasTex(64,64,x=>{ for(let i=0;i<8;i++) for(let j=0;j<8;j++){ x.fillStyle=(i+j)%2?'#e8604d':'#fff3e0'; x.fillRect(i*8,j*8,8,8);} }); t.magFilter=THREE.NearestFilter; const m=mk(G.box(1.8,0.03,1.4), new THREE.MeshStandardMaterial({map:t,roughness:1}), 0,0.02,0,g); m.castShadow=false; mk(G.cyl(0.2,0.18,0.25,10), M(0xc9a06a), 0.5,0.15,0.3,g); },
   birdbath(g){ mk(G.cyl(0.3,0.35,0.12,12), M(0xb8b8b0), 0,0.06,0,g); mk(G.cyl(0.1,0.16,0.8,10), M(0xc8c8c0), 0,0.5,0,g); mk(G.cyl(0.5,0.25,0.18,14), M(0xc8c8c0), 0,0.95,0,g); mk(G.cyl(0.42,0.42,0.02,14), M(0x7fd0e0,{roughness:0.1}), 0,1.03,0,g); },
   signpost(g){ mk(G.cyl(0.07,0.08,1.6,8), M(WOOD2), 0,0.8,0,g); const a=mk(G.box(0.9,0.28,0.06), M(WOODL), 0.3,1.35,0,g); a.rotation.z=0.05; const b=mk(G.box(0.8,0.24,0.06), M(WOODL), -0.25,1.0,0.02,g); b.rotation.z=-0.06; },
-  fence(g){ for(const x of [-0.5,0.5]){ mk(G.box(0.12,0.9,0.12), M(0xf2ead8), x,0.45,0,g); mk(G.cone(0.09,0.12,4),M(0xf2ead8),x,0.96,0,g).rotation.y=Math.PI/4; } for(const y of [0.35,0.7]) mk(G.box(1.1,0.09,0.06), M(0xf2ead8), 0,y,0,g); },
+  fence(g){ fencePiece('rustic', g); }, fence_picket(g){ fencePiece('picket', g); }, fence_stone(g){ fencePiece('stone', g); }, fence_hedge(g){ fencePiece('hedge', g); },   // v1.116 one grid piece each
   mailbox(g){ mk(G.cyl(0.05,0.05,1.0,8), M(WOOD2), 0,0.5,0,g); const b=mk(G.cyl(0.18,0.18,0.5,12,1,false,0,Math.PI), M(0x4a7ad8), 0,1.1,0,g); b.rotation.z=Math.PI/2; b.rotation.y=Math.PI/2; mk(G.box(0.36,0.18,0.5),M(0x4a7ad8),0,1.02,0,g); mk(G.box(0.04,0.18,0.06),M(0xe2483d),0.2,1.18,0.1,g); },
   bed(g){ mk(G.box(1.3,0.3,2.0), M(WOOD), 0,0.2,0,g); mk(G.box(1.25,0.18,1.9), M(0xffffff), 0,0.42,0,g); mk(G.box(1.28,0.2,1.2), M(0x7ab0d8), 0,0.46,0.38,g); mk(G.box(0.9,0.14,0.35), M(0xfff8f0), 0,0.56,-0.7,g); mk(G.box(1.35,0.9,0.12), M(WOOD2), 0,0.45,-0.98,g); },
   bookshelf(g){ mk(G.box(1.3,1.8,0.45), M(WOOD), 0,0.9,0,g); const bc=[0xe2483d,0x4a7ad8,0xf0c040,0x5aae46,0x8a4fa8,0xf08a5a]; for(let s=0;s<3;s++){ mk(G.box(1.2,0.04,0.4), M(WOOD2), 0,0.35+s*0.55,0.03,g); for(let i=0;i<7;i++) mk(G.box(0.12,0.38,0.3), M(bc[(i+s*2)%6]), -0.48+i*0.155,0.56+s*0.55,0.06,g); } },

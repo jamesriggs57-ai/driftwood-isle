@@ -57,6 +57,7 @@ function furnWhere(i){
   if (i.buyOnly) return 'Pemberton\'s only (can\'t be made)';
   if (HOME_SET.includes(i.id)) return 'Pemberton\'s, or make it';
   if (s) return s;
+  if (i.shop==='fence') return 'Pemberton\'s (Garden tab, always)';   // v1.116 fence pieces
   if (i.shop==='backroom') return 'Pemberton\'s back room';   // v1.44
   if (i.shop==='pemberton-order') return 'Ask Pemberton (after woodworking)';   // v1.64 sewing machine
   if (i.shop==='aquarium') return `Tidepool${i.special?' rare shelf':''}${i.tier?` (tier ${i.tier})`:''}`;

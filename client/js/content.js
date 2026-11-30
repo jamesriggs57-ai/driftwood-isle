@@ -509,7 +509,11 @@ furn('planter','Flower Planter',800,0.7,C);
 furn('blanket','Picnic Blanket',700,0.9,{flat:true,...C});
 furn('birdbath','Stone Birdbath',1500,0.5,U);
 furn('signpost','Wooden Signpost',450,0.3,C);
-furn('fence','Wooden Fence',300,0.55,{stack:30,...C});
+// v1.116 fences: one piece fills one side of one garden-grid square (or one square corner to corner). Make them, or buy them from Pemberton.
+furn('fence','Rustic Fence',40,0.45,{stack:50,shop:'fence',fence:'rustic',...C});
+furn('fence_picket','Picket Fence',60,0.45,{stack:50,shop:'fence',fence:'picket',...C});
+furn('fence_stone','Stone Wall',70,0.45,{stack:50,shop:'fence',fence:'stone',...C});
+furn('fence_hedge','Boxwood Hedge',90,0.45,{stack:50,shop:'fence',fence:'hedge',...C});
 furn('mailbox','Mailbox',700,0.3,C);
 furn('bed','Cozy Bed',2500,1.0,U);
 furn('bookshelf','Bookshelf',1800,0.7,U);
@@ -666,6 +670,8 @@ export const PLAN_PRICE = 45000;   // Fennick's price for a plan
 export const WOODWORK = [
   { id:'stool',      mats:{ wood:3 },              unlock:0 },
   { id:'fence',      mats:{ wood:2 },   out:3,     unlock:0 },
+  { id:'fence_picket', mats:{ wood:2, softwood:1 }, out:3, unlock:2 },   // v1.116
+  { id:'fence_stone',  mats:{ stone:1 },  out:2,     unlock:2 },
   { id:'logpile',    mats:{ wood:5 },              unlock:0 },
   { id:'signpost',   mats:{ wood:2, softwood:1 },  unlock:0 },
   { id:'workbench',  mats:{ wood:6, iron:1 },      unlock:0 },
@@ -1101,11 +1107,11 @@ export function islandFlowerPool(seed){
   return out;
 }
 /* ---------- v1.8: gardens. Building one is free; fences and decorations cost clams. per = clams per fence piece (one side of one square). ---------- */
-export const GARDEN_FENCES = {
-  rustic: { name:'Rustic rails',   per:40 },
-  picket: { name:'White picket',   per:60 },
-  stone:  { name:'Low stone wall', per:70 },
-  hedge:  { name:'Boxwood hedge',  per:90 },
+export const GARDEN_FENCES = {   // v1.116 style -> the fence item that builds it (per = that item's price)
+  rustic: { name:'Rustic fence',   item:'fence' },
+  picket: { name:'Picket fence',   item:'fence_picket' },
+  stone:  { name:'Stone wall',     item:'fence_stone' },
+  hedge:  { name:'Boxwood hedge',  item:'fence_hedge' },
 };
 export const GARDEN_DECOR = {
   sign:      { name:'Garden sign',     price:500,  blurb:'A painted sign by the gate.' },

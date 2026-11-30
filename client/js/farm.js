@@ -1,7 +1,7 @@
 // v1.8 garden models: tilled soil, fence styles (instanced, so a big garden stays cheap to draw), gate posts and decorations.
 import * as THREE from 'three';
 import { TAU, mulberry32 } from './util.js';
-import { M, MF, mk, G, glowMat, addGlow } from './models.js';
+import { M, MF, mk, G, glowMat, addGlow, FENCE_STYLE } from './models.js';
 
 export const CELL = 0.9;
 const WOOD=0xa8754a, WOOD2=0x8b5e3a;
@@ -28,22 +28,7 @@ export function buildSoil(cells, yAt){   // cells: [[x,z],...]
 }
 
 /* ---------- Fences. Parts are laid out along one edge (local x, length CELL, centered); posts sit on corners. ---------- */
-const STYLE = {
-  rustic: { post:[[G.cyl(0.055,0.065,0.72,7), M(WOOD2), 0,0.36,0]],
-            edge:[[G.cyl(0.032,0.032,CELL,6), M(WOOD), 0,0.27,0, 'x'], [G.cyl(0.032,0.032,CELL,6), M(WOOD), 0,0.52,0, 'x']],
-            gate:[[G.cyl(0.07,0.08,1.0,8), M(WOOD2), 0,0.5,0], [G.sph(0.08,8,6), M(WOOD2), 0,1.02,0]] },
-  picket: { post:[[G.box(0.09,0.78,0.09), M(0xf6f1e8), 0,0.39,0], [G.cone(0.07,0.1,4), M(0xf6f1e8), 0,0.83,0]],
-            edge:[[G.box(CELL,0.05,0.03), M(0xece6da), 0,0.2,-0.02], [G.box(CELL,0.05,0.03), M(0xece6da), 0,0.48,-0.02],
-                  ...[-0.3,0,0.3].flatMap(x=>[[G.box(0.09,0.58,0.03), M(0xf6f1e8), x,0.33,0.01], [G.cone(0.064,0.1,4), M(0xf6f1e8), x,0.67,0.01, 'pk']])],
-            gate:[[G.box(0.12,1.0,0.12), M(0xf6f1e8), 0,0.5,0], [G.sph(0.08,10,8), M(0xf6f1e8), 0,1.05,0]] },
-  stone:  { post:[[G.dod(0.2), MF(0x9a958a), 0,0.2,0]],
-            edge:[[G.box(0.32,0.24,0.3), MF(0xa8a294), -0.29,0.12,0], [G.box(0.3,0.26,0.32), MF(0x96907f), 0.01,0.13,0.01], [G.box(0.3,0.22,0.28), MF(0xb0aa9c), 0.3,0.11,-0.01],
-                  [G.box(CELL,0.06,0.34), MF(0x8c8778), 0,0.27,0]],
-            gate:[[G.box(0.3,0.7,0.3), MF(0x9a958a), 0,0.35,0], [G.box(0.36,0.08,0.36), MF(0x8c8778), 0,0.74,0]] },
-  hedge:  { post:[[G.sph(0.25,10,8), MF(0x4a8a3a), 0,0.36,0]],
-            edge:[[G.box(CELL,0.5,0.38), MF(0x4f8f3c), 0,0.27,0], [G.sph(0.22,8,6), MF(0x5a9a44), -0.22,0.5,0, 'bump'], [G.sph(0.22,8,6), MF(0x56963f), 0.22,0.52,0, 'bump']],
-            gate:[[G.sph(0.32,10,8), MF(0x4a8a3a), 0,0.45,0], [G.sph(0.22,10,8), MF(0x56963f), 0,0.78,0]] },
-};
+const STYLE = FENCE_STYLE;   // v1.116 the parts live in models.js so a single fence piece can also be a bag item
 // edges: [{x,y,z,rot,tilt,len}] rot = angle of the edge's line; tilt lifts its +x end (slopes), len stretches it to reach both posts. posts / gates: [{x,y,z}]
 export function buildFences(style, edges, posts, gates){
   const S=STYLE[style], g=new THREE.Group(), d=new THREE.Object3D(), pm=new THREE.Matrix4(), out=new THREE.Matrix4();

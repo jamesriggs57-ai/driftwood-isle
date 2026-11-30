@@ -727,7 +727,22 @@ Code: `content.js` (search `HOME_WORK`, `buyOnly`, `// bathroom`), `decor4.js` (
 - Tests: `/mnt/project-files/driftwood-plans/tests/furniture-crafting` (`t-home.mjs`, also with PHONE=1; `t-wiki.mjs`).
 - Save: nothing new beyond learned plans in `S.craft`.
 
-## v1.108: Furniture requests start empty, with the sketch beside you
+## v1.107: Sell several things at once
+Code: `main.js` (search `v1.107`: `invGrid`, `pick` in `openShop` and `openTeaRoom`), `index.html` (`.slot.pick`, `.ck`, `.row.tpick`, `.detail .picks`), `wiki/guide.js` (Clams and selling).
+- **Shops** (Pemberton, Marlo, Sprig, Fennick, all through `openShop`'s Sell tab). A tap picks or unpicks a bag slot (`pick`, slot index to item id). One pick shows the old footer with Sell 1 and Sell all. Two or more show a tick on each slot and a footer with the count, the total and **Sell for N** (whole stacks of each picked slot) plus **Clear**. A slot the shop won't buy (or `noSell`) can't join a pile of sellable picks: it toasts and nothing changes. Tapped on its own it shows the keeper's refusal as before. Picks clear on selling and on switching tabs, and drop any slot whose item changed.
+- **Tea room.** Each bakeable row is tappable (`.row.tpick`, `data-tp`); the footer shows Pick all, and once something is picked the count, total, **Sell for N** and Clear. Per-row Sell 1 and All still work.
+- Rules unchanged: same `sellPrice` / `teaPrice`, `CU.sold` and `SX.sold` per picked slot for first-sale bonuses, `addTrade`, `track('sold')` and `track('earned')` at the shops (the tea room tracks earned only, as before). A guest whose wallet can't hold the whole pile gets the usual wallet toast and nothing sells.
+- Tests: `/mnt/project-files/driftwood-plans/tests/multisell/t-multisell.mjs` (also with PHONE=1).
+- Save: nothing new.
+
+## v1.108: The garden editor shows the garden's menu
+The garden editor bar shows the garden you're working on (`E.ctx`: the one you opened it from or last tapped, or the nearest): its most-grown plant, squares, planted, ready and how many need water, plus a Garden / Hide button. Open, the same menu a garden's stake gives sits in a scrolling box (at most 38vh or 360px) above the tool row: harvest all, water all, plant, fences, move the gate, decorations, take out an empty garden. The garden's squares get a faint white outline while the box is open. The box hides while moving or on a Take out question, keeps its scroll when the bar redraws, and stays open or shut (`S.settings.geMenu`, open by default).
+In the editor the "Garden editor" row is left out, Move the gate uses the side nearest the middle of the view (`E.camT`), and seed buttons end the editor and open the planting panel.
+Code: main.js `gardenFacts`, `fillGardenMenu` (the old `openGarden` body, shared; `openGarden` now calls it), GE wiring (`gardenFacts`, `gardenMenu`, `settings`); gardenedit.js `gardenRow`, `refresh`, `menuGarden`, the outline in `drawMarks`. Wiki: Gardening, The garden editor.
+- Tests: `/mnt/project-files/driftwood-plans/tests/garden-info` (`t-info.mjs`, also with PHONE=1).
+- Save: `S.settings.geMenu` (true or false).
+
+## v1.109: Furniture requests start empty, with the sketch beside you
 An islander's furniture request no longer loads into the designer ready-made. **Start** (was "Try it") on a request row opens the Design tab on their kind of piece with no part picked; the islander's sketch and your piece sit side by side at the top, framed the same and turning together when you drag. Unpicked parts draw see-through. Make it and Save stay off until every part is picked, Surprise me is hidden, and a match line gives a coarse word (Not close enough yet under 50%, Close enough to hand over, Very close from 75%, Spot on from 95%; unpicked parts count as wrong). Delivery is unchanged: under 50% they ask you to try again, pay scales with the match, 90%+ is +3 friendship. Picks are kept per request in memory until it's handed over (Back shows **Keep going**); nothing new is saved.
-Code: `custom.js` (search `v1.108`: `reqDraft`, `startRequest`, `pickedLike`, `MATCH`, `preview(views)`, `data-creq`), `custom-models.js` (`buildCustom(g, id, ghost)`, `buildTagged`, `GHOST`, `c.as` for the bed quilt and dresser carcass). Wiki: Custom furniture, Islanders' requests.
+Code: `custom.js` (search `v1.109`: `reqDraft`, `startRequest`, `pickedLike`, `MATCH`, `preview(views)`, `data-creq`), `custom-models.js` (`buildCustom(g, id, ghost)`, `buildTagged`, `GHOST`, `c.as` for the bed quilt and dresser carcass). Wiki: Custom furniture, Islanders' requests.
 Tests: `/mnt/project-files/driftwood-plans/tests/furniture-requests/t-requests.mjs` (also with PHONE=1).

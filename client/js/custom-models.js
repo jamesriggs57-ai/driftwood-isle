@@ -276,7 +276,7 @@ const BED = {
 };
 function bed(c){ const P=c.d.parts; BED.frame[P.frame](c); const F=BED.bedding[P.bedding](c, c.F);
   const top=c.mt+0.18; mk(slab(BW-0.08,BL-0.1,0.18,0.06), plain(0xfbf7ee,{roughness:0.9}), 0,c.mt,0,c.g);
-  const as = c.as || ((sl, fn) => fn());   // v1.108 the quilt is the bedding part, though it's laid here
+  const as = c.as || ((sl, fn) => fn());   // v1.109 the quilt is the bedding part, though it's laid here
   as('bedding', ()=>{ if (P.bedding===6){ moss(c.g, 0, top, 0.25, BW-0.06, BL*0.62, c.r); } else { const q=mk(slab(BW-0.02,BL*0.66,0.05,0.05), F, 0,top-0.01,BL*0.17,c.g); for (const s of [-1,1]) mk(G.box(0.012,0.2,BL*0.66), F, s*(BW/2-0.004),top-0.1,BL*0.17,c.g); mk(G.box(BW-0.02,0.2,0.012), F, 0,top-0.1,BL*0.17+BL*0.33,c.g); } });
   for (const x of [-0.3,0.3]) pillow(0.48,0.14,0.32, plain(0xfffaf2,{roughness:0.95}), x,top+0.06,-BL/2+0.28,c.g);
   as('bedding', ()=>{ if (P.bedding===2){ const t=mk(G.box(0.5,0.03,0.55), fabricOf((c.d.f+3)%FABRICS.length,1), 0.3,top+0.05,0.4,c.g); t.rotation.y=0.4; } });
@@ -417,7 +417,7 @@ const DRESSER = {
 function dresser(c){ const P=c.d.parts; DRESSER.feet[P.feet](c); DRESSER.body[P.body](c); const B=c.box, g=c.g; c.foot(g);
   const y0=c.y0; (c.as || ((sl, fn) => fn()))('body', ()=>{ if (B.log){ for (let k=0;k<5;k++){ const l=mk(CYL(0.085,0.085,B.w+0.1,10), BARK(), 0,y0+0.085+k*0.16,-0.02,g); l.rotation.z=Math.PI/2; } mk(slab(B.w+0.1,B.d+0.04,0.05,0.02), c.W, 0,y0+B.h,0,g); }
   else if (B.bombe){ const bd=mk(G.sph(0.5,24,16), c.W, 0,y0+B.h/2,0,g); bd.scale.set(B.w*1.02,B.h*1.0,B.d*1.02); mk(G.box(B.w-0.06,B.h-0.04,B.d-0.1), c.W, 0,y0+B.h/2,0,g); mk(slab(B.w+0.06,B.d+0.04,0.04,0.02), c.W2, 0,y0+B.h,0,g); }
-  else { mk(slab(B.w,B.d,B.h,0.02), c.W, 0,y0,0,g); mk(slab(B.w+0.04,B.d+0.03,0.035,0.015), c.W2, 0,y0+B.h,0.01,g); } });   // v1.108 the carcass is the body part
+  else { mk(slab(B.w,B.d,B.h,0.02), c.W, 0,y0,0,g); mk(slab(B.w+0.04,B.d+0.03,0.035,0.015), c.W2, 0,y0+B.h,0.01,g); } });   // v1.109 the carcass is the body part
   c.z = B.d/2 + (B.bombe ? 0.03 : 0.005) + (B.log ? 0.03 : 0);
   for (const pn of c.panels){ const [x,y,w,h,k]=pn, ap=[x, y0+y, w-0.02, h-0.02, k]; DRESSER.fronts[P.fronts](c, ap);
     if (k==='drawer') DRESSER.pulls[P.pulls](c, x, y0+y+h/2, c.z+0.02, w); else DRESSER.pulls[P.pulls](c, x + (x<=0 ? w/2-0.07 : -w/2+0.07), y0+y+h/2, c.z+0.02, w); }
@@ -425,7 +425,7 @@ function dresser(c){ const P=c.d.parts; DRESSER.feet[P.feet](c); DRESSER.body[P.
 
 const BUILD = { chair, table, bed, shelf, lamp, dresser };
 
-// v1.108 placeholders: while a player rebuilds an islander's request, the parts they haven't picked yet are drawn see-through.
+// v1.109 placeholders: while a player rebuilds an islander's request, the parts they haven't picked yet are drawn see-through.
 // Each slot's builders are wrapped for the length of one build, and every object a builder adds to g is tagged with its slot.
 // Builders that leave a closure on c for later (the dresser's feet) keep their slot too.
 const TABLES = { chair:CHAIR, table:TABLE, bed:BED, shelf:SHELF, lamp:LAMP, dresser:DRESSER };

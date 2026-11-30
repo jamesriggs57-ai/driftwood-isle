@@ -62,7 +62,7 @@ export function createCustom(C){
 
   /* ---------- 3D preview in the panel ---------- */
   // v1.74: the piece no longer spins on its own. It holds still at a three-quarter view and turns only when you drag it.
-  // v1.108: preview() takes a list of views ({ canvas, id, ghost }). A request shows two side by side, the islander's sketch and yours,
+  // v1.109: preview() takes a list of views ({ canvas, id, ghost }). A request shows two side by side, the islander's sketch and yours,
   // framed the same and turning together, and the parts you haven't picked are drawn see-through (ghost = slots not picked yet).
   let R=null, scene=null, cam=null, holders=[], yaw=-0.6, raf=0;
   function dragTurn(canvas){ let dn=null; canvas.style.touchAction='pan-y'; canvas.style.cursor='grab';
@@ -90,7 +90,7 @@ export function createCustom(C){
 
   /* ---------- the Design tab ---------- */
   let mode='list', draft=null, style='cottage', base='chair';
-  /* v1.108 building an islander's request: the designer opens on their kind of piece with no part picked and their sketch beside it.
+  /* v1.109 building an islander's request: the designer opens on their kind of piece with no part picked and their sketch beside it.
      draft.req = who asked, draft.todo = slots not picked yet. Unpicked slots hold option 0 only so the id can be built; they draw
      see-through and count as wrong for the match. Progress on each request is kept until it's handed over (for this play session). */
   const reqDraft = {};

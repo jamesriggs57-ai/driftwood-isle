@@ -3669,13 +3669,25 @@ function refreshTea(){
 function openTeaRoom(){
   const D=SY.tea, own=npcName(D.owner||dreamHolder('tea'));
   if (VISIT){ dialog(`${own}'s Tea Room`, 420, ['Cakes under glass, a pot always on, and a window seat with a view of the sea.']); return; }
+  const pick=new Map();   // v1.107: rows picked to sell together (bag slot -> item id)
   const render=()=>{ let h=`<div class="notice"><b>${own}'s Tea Room</b><br><span class="muted">${own} buys fruit, honey and anything from the garden at half again what it's worth, for the cakes and jam. ${fmt(D.nsold||0)} sold so far.</span></div>`;
     const rows=[]; S.inv.forEach((s,i)=>{ const p=teaPrice(s); if (p!==null) rows.push([i,s,p]); });
+    for (const [i,id] of pick) if (!S.inv[i] || S.inv[i].id!==id || teaPrice(S.inv[i])===null) pick.delete(i);
     if (!rows.length) h+=`<div class="notice"><span class="muted">Nothing in your bag ${own} can bake with right now.</span></div>`;
-    else { h+=`<div class="notice"><b>Sell to ${own}</b>`; for (const [i,s,p] of rows) h+=`<div class="row"><img src="${thumb(s.id)}"><div class="grow"><div class="nm">${ITEMS[s.id].name}${s.n>1?' x'+s.n:''}</div><div class="sub">${fmt(p)} clams each</div></div><button class="btn alt" data-ts="${i}">Sell 1</button>${s.n>1?` <button class="btn" data-ta="${i}">All</button>`:''}</div>`; h+='</div>'; }
+    else { h+=`<div class="notice"><b>Sell to ${own}</b>${rows.length>1?' <span class="muted">· tap rows to sell several together</span>':''}`; for (const [i,s,p] of rows) h+=`<div class="row tpick${pick.has(i)?' on':''}" data-tp="${i}"><span class="ckb"></span><img src="${thumb(s.id)}"><div class="grow"><div class="nm">${ITEMS[s.id].name}${s.n>1?' x'+s.n:''}</div><div class="sub">${fmt(p)} clams each</div></div><button class="btn alt" data-ts="${i}">Sell 1</button>${s.n>1?` <button class="btn" data-ta="${i}">All</button>`:''}</div>`; h+='</div>'; }
     h+=stakeHTML('tea'); pBody.innerHTML=h; bindStake('tea', render);
-    const sell=(i,n)=>{ if (noEdit()) return; const s=S.inv[i]; if (!s) return; const p=teaPrice(s); if (p===null) return; n=Math.min(n,s.n); removeAt(i,n); addClams(p*n); track('earned',p*n); D.nsold=(D.nsold||0)+n; Snd.coin(); save(); render(); };
-    pBody.querySelectorAll('[data-ts]').forEach(b=>b.onclick=()=>sell(+b.dataset.ts,1)); pBody.querySelectorAll('[data-ta]').forEach(b=>b.onclick=()=>sell(+b.dataset.ta,1e9)); };
+    const P=[...pick.keys()].map(i=>S.inv[i]), tot=P.reduce((a,s)=>a+teaPrice(s)*s.n,0), cnt=P.reduce((a,s)=>a+s.n,0);
+    setFoot(pick.size ? `<div class="detail"><div class="grow"><div class="nm">${pick.size} picked · ${fmt(cnt)} thing${cnt>1?'s':''}</div><div class="sub">${own} pays <b>${fmt(tot)}</b> clams in all. Whole stacks go.</div></div><div class="acts"><button class="btn" id="tPick">Sell for ${fmt(tot)}</button>${pick.size<rows.length?'<button class="btn alt" id="tAll">Pick all</button>':''}<button class="btn alt" id="tClr">Clear</button></div></div>`
+      : rows.length>1 ? '<div class="detail"><div class="grow sub">Tap rows to pick them, then sell them in one go.</div><div class="acts"><button class="btn alt" id="tAll">Pick all</button></div></div>' : '');
+    const after=(n0)=>{ if (S.inv.length!==n0) pick.clear(); };   // a slot emptied, so the picks point at the wrong rows now
+    const sell=(i,n)=>{ if (noEdit()) return; const s=S.inv[i]; if (!s) return; const p=teaPrice(s); if (p===null) return; n=Math.min(n,s.n); const n0=S.inv.length; removeAt(i,n); addClams(p*n); track('earned',p*n); D.nsold=(D.nsold||0)+n; Snd.coin(); after(n0); save(); render(); };
+    pBody.querySelectorAll('[data-ts]').forEach(b=>b.onclick=e=>{ e.stopPropagation(); sell(+b.dataset.ts,1); }); pBody.querySelectorAll('[data-ta]').forEach(b=>b.onclick=e=>{ e.stopPropagation(); sell(+b.dataset.ta,1e9); });
+    pBody.querySelectorAll('[data-tp]').forEach(r=>r.onclick=()=>{ const i=+r.dataset.tp; if (pick.has(i)) pick.delete(i); else if (S.inv[i]) pick.set(i,S.inv[i].id); Snd.click(); render(); });
+    const ta=pFoot.querySelector('#tAll'); if (ta) ta.onclick=()=>{ for (const [i,s] of rows) pick.set(i,s.id); Snd.click(); render(); };
+    const tc=pFoot.querySelector('#tClr'); if (tc) tc.onclick=()=>{ pick.clear(); Snd.click(); render(); };
+    const tp=pFoot.querySelector('#tPick'); if (tp) tp.onclick=()=>{ if (noEdit()) return; let got=0, n=0;
+      for (const i of [...pick.keys()].sort((a,b)=>b-a)){ const x=S.inv[i]; if (!x || x.id!==pick.get(i)) continue; const p=teaPrice(x); if (p===null) continue; got+=p*x.n; n+=x.n; S.inv.splice(i,1); }
+      pick.clear(); if (n){ addClams(got); track('earned',got); D.nsold=(D.nsold||0)+n; Snd.coin(); save(); toast(`Sold ${fmt(n)} thing${n>1?'s':''} for ${fmt(got)} clams`); } render(); }; };
   openPanel(`${own}'s Tea Room`); render(); }
 // Clementine's project (in the town hall panel)
 function teaProjectHTML(){ const D=SY.tea; if (!D || !['project','building'].includes(D.st)) return ''; const nm=holderName('tea');
@@ -6758,7 +6770,9 @@ const PETS = createPets({ Ent, GroundItem, ents, player, S:()=>S, save:()=>save(
 // v1.71 the garden editor (gardenedit.js): move plants you planted, or a whole garden, and take plants out
 const GE = createGardenEdit({ S:()=>S, save:()=>save(), toast:(...a)=>toast(...a), Snd, scene, CELL, groundY, rawHeight, walkable, onDock, onBridge, visPathDist, blocked, SAND_H, trees, PLANTS, ITEMS,
   gardenAtXZ, gardenAtCell, gardenPlants, cellOf, indexGardens, rebuildGardens, addToGarden, addItem:(id,m)=>addItem(id,m), dropNear:(...a)=>dropNear(...a), harvestRec, isRipe, plantEntOf, player,
-  pickAt, groundAtScreen, puff:(...a)=>puff(...a), renderBar:()=>renderMagicBar(), end:()=>endMagic() });
+  pickAt, groundAtScreen, puff:(...a)=>puff(...a), renderBar:()=>renderMagicBar(), end:()=>endMagic(),
+  gardenFacts:g=>gardenFacts(g), gardenMenu:(g, el, o)=>fillGardenMenu(g, el, { ...o, editor:true, plant:id=>{ endMagic(); openPlantPanel(id, g); } }),   // v1.108 the garden sign's menu, inside the editor
+  settings:()=>S.settings });
 function startGardenEdit(o={}){ if (noEdit()) return; if (World.inside || VISIT || TRIP){ toast('The garden editor works outdoors on your own island.'); return; }
   if (placing) endPlacing(); if (magicMode) endMagic(); if (riding) setRiding(false); stopMove();
   magicMode=GE.start(o); $('#hud').classList.add('magic'); renderMagicBar(); }
@@ -7181,7 +7195,8 @@ const canPlant = it => it.kind==='seed' || it.kind==='sapling' || (it.kind==='fr
 
 /* Bag: tap an item and its actions appear in the bar pinned to the bottom of the panel */
 // tip: what the mouse-hover label says for a slot (v1.51). Defaults to the best price any shop pays today.
-function invGrid(sel, dim, tip=bagValue){ let h='<div class="grid">'; const N=slotsMax(); for(let i=0;i<N;i++){ const s=S.inv[i]; if(!s){ h+='<div class="slot empty"></div>'; continue; } h+=`<div class="slot${sel===i?' sel':''}" data-i="${i}" data-tip="${escAttr(ITEMS[s.id].name+(s.n>1?' x'+s.n:'')+'|'+tip(s).replace(/<[^>]+>/g,''))}" style="${dim&&dim(s)?'opacity:.35':''}"><img src="${thumb(s.id)}" alt="">${s.n>1?`<span class="n">${s.n}</span>`:''}</div>`; } return h+'</div>'; }
+// v1.107: sel can be a Set of picked slots (selling several at once); each gets a tick once more than one is picked
+function invGrid(sel, dim, tip=bagValue){ let h='<div class="grid">'; const N=slotsMax(), many=sel instanceof Set, ticks=many&&sel.size>1, on=i=>many?sel.has(i):sel===i; for(let i=0;i<N;i++){ const s=S.inv[i]; if(!s){ h+='<div class="slot empty"></div>'; continue; } h+=`<div class="slot${on(i)?' sel':''}${ticks&&on(i)?' pick':''}" data-i="${i}" data-tip="${escAttr(ITEMS[s.id].name+(s.n>1?' x'+s.n:'')+'|'+tip(s).replace(/<[^>]+>/g,''))}" style="${dim&&dim(s)?'opacity:.35':''}"><img src="${thumb(s.id)}" alt="">${s.n>1?`<span class="n">${s.n}</span>`:''}${ticks&&on(i)?'<span class="ck"></span>':''}</div>`; } return h+'</div>'; }
 const escAttr = x => String(x).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
 /* v1.51: what a bag entry is worth, using the same prices the shops pay (sellPrice), so it matches what you get.
    Pemberton buys anything; Marlo, Sprig and the tea room pay more for their things, so name them when they pay the most. */
@@ -7798,7 +7813,7 @@ function storeWoodPlan(){ if (!S.craft || GUEST) return null; if (S.day.wplan===
 // v1.36 one kind of tool is out of stock each day
 const toolOutToday = () => { const ks=Object.keys(TOOLS); return ks[hashStr(today()+':toolout:'+(S.seed|0))%ks.length]; };
 function openShop(which, startTab){
-  let tab=startTab||'buy', sel=-1; const sid=shopKey(which);
+  let tab=startTab||'buy'; const sid=shopKey(which), pick=new Map();   // v1.107 pick: bag slots picked in the Sell tab (slot -> item id), sold together
   const tabs = which==='rare' ? [['buy','Rare finds'],['sell','Sell']] : which==='stall' ? [['buy','Furniture'],...(SR.backOpen()?[['back','Back room']]:[]),['clothes','Clothes'],['home','Home goods'],['garden','Garden'],['tools','Tools'],['packs','Bags & bike'],['sell','Sell'],['invest','Invest']] : [['buy','Shop'],['sell','Sell'],['invest','Invest']];
   const buyRow=(id,i,sold,price,orig)=>{ const it=ITEMS[id]; return `<div class="row"><img src="${thumb(id)}"><div class="grow"><div class="nm">${it.name}${it.kind==='furniture'&&it.rarity!==undefined?' '+rarityTag(it):''}</div><div class="sub">${fmt(price)} clams${orig&&orig!==price?` <s>${fmt(orig)}</s>`:''}${SR.onRareShelf(id)?' · <b style="white-space:nowrap">rare shelf</b>':''}${it.buyOnly?' · <span style="white-space:nowrap">can\'t be made</span>':''}${it.kind==='seed'?' · plant on grass':''}${it.kind==='sapling'?' · needs a shovel to plant':''}</div></div><button class="btn" data-b="${i}" ${sold||S.clams<price?'disabled':''}>${sold?'Sold':'Buy'}</button></div>`; };
   let list=[];
@@ -7840,12 +7855,20 @@ function openShop(which, startTab){
         h+=`<div class="row"><div class="slot" style="width:56px;border-width:2px;font-weight:700">${p.slots}</div><div class="grow"><div class="nm">${p.name}${next?' <span style="color:#d08a10;font-weight:600">New!</span>':''}</div><div class="sub">${p.slots} slots · ${fmt(p.cost)} clams</div></div>${owned?'<span class="muted">Owned</span>':`<button class="btn" data-pack="${i}" ${S.clams<p.cost?'disabled':''}>Buy</button>`}</div>`; }); }
     if (tab==='sell'){
       const sh=SHOPS[sid]; const pays = which==='rare' ? '' : sh.buys ? `${KEEPERS[sh.keeper].name} pays <b>${Math.round(sh.sell[shopTier(sid)]*100)}%</b> for ${buysText(sh)}. Nothing else.` : `Pemberton buys anything${shopTier('general')?` at <b>${Math.round(sh.sell[shopTier('general')]*100)}%</b>`:''}. Specialists pay more for their thing.`;
-      h+=`<div class="muted" style="margin-bottom:8px">${pays} Bigger catches are worth more.</div>`+invGrid(sel, s=>sellPrice(s,which)===null, s=>{ const p=sellPrice(s,which); return p===null ? (ITEMS[s.id].noSell?'Can\'t be sold':'Not bought here') : `Sells here for ${fmt(p)} clams${s.n>1?' each':''}`; });
-      const s=S.inv[sel]; if(s){ const it=ITEMS[s.id], pr=sellPrice(s,which); const same=S.inv.filter(x=>x.id===s.id && !x.m).reduce((a,x)=>a+x.n,0);
+      for (const [i,id] of pick) if (!S.inv[i] || S.inv[i].id!==id) pick.delete(i);   // the bag changed under the picks
+      h+=`<div class="muted" style="margin-bottom:8px">${pays} Bigger catches are worth more. Tap several things to sell them together.</div>`+invGrid(new Set(pick.keys()), s=>sellPrice(s,which)===null, s=>{ const p=sellPrice(s,which); return p===null ? (ITEMS[s.id].noSell?'Can\'t be sold':'Not bought here') : `Sells here for ${fmt(p)} clams${s.n>1?' each':''}`; });
+      if (pick.size===1){ const i0=[...pick.keys()][0], s=S.inv[i0], it=ITEMS[s.id], pr=sellPrice(s,which); const same=S.inv.filter(x=>x.id===s.id && !x.m).reduce((a,x)=>a+x.n,0);
         if (pr===null) setFoot(`<div class="detail">${itemDetail(s)}<div class="acts muted" style="max-width:220px">${KEEPERS[SHOPS[sid].keeper].refuse}</div></div>`);
         else { setFoot(`<div class="detail">${itemDetail(s, `Sells here for <b>${fmt(pr)}</b> clams${s.n>1?' each':''}${CU.sellNote(s.id)}${SX.sellNote(s.id)}`)}<div class="acts"><button class="btn" id="s1">Sell 1</button>${!s.m&&same>1?`<button class="btn alt" id="sA">Sell all ${fmt(pr*same)}</button>`:''}</div></div>`);
-          pFoot.querySelector('#s1').onclick=()=>{ if(!walletOK(pr)) return; removeAt(sel,1); addClams(pr); addTrade(which,pr); track('sold'); track('earned',pr); CU.sold(s.id); SX.sold(s.id); Snd.coin(); if(!S.inv[sel]||S.inv[sel].id!==s.id) sel=-1; render(); };
-          const sa=pFoot.querySelector('#sA'); if(sa) sa.onclick=()=>{ if(!walletOK(pr*same)) return; removeItem(s.id,same); addClams(pr*same); addTrade(which,pr*same); CU.sold(s.id); SX.sold(s.id); track('sold',same); track('earned',pr*same); Snd.coin(); sel=-1; render(); }; }
+          pFoot.querySelector('#s1').onclick=()=>{ if(!walletOK(pr)) return; removeAt(i0,1); addClams(pr); addTrade(which,pr); track('sold'); track('earned',pr); CU.sold(s.id); SX.sold(s.id); Snd.coin(); if(!S.inv[i0]||S.inv[i0].id!==s.id) pick.clear(); render(); };
+          const sa=pFoot.querySelector('#sA'); if(sa) sa.onclick=()=>{ if(!walletOK(pr*same)) return; removeItem(s.id,same); addClams(pr*same); addTrade(which,pr*same); CU.sold(s.id); SX.sold(s.id); track('sold',same); track('earned',pr*same); Snd.coin(); pick.clear(); render(); }; }
+      } else if (pick.size>1){   // v1.107: several picked, whole stacks, one button
+        const P=[...pick.keys()].map(i=>[i,S.inv[i],sellPrice(S.inv[i],which)]), tot=P.reduce((a,[,x,p])=>a+p*x.n,0), cnt=P.reduce((a,[,x])=>a+x.n,0), more=P.length>5?P.length-4:0;
+        setFoot(`<div class="detail"><div class="picks">${P.slice(0,more?4:5).map(([,x])=>`<img src="${thumb(x.id)}" alt="">`).join('')}${more?`<span>+${more}</span>`:''}</div><div class="grow"><div class="nm">${P.length} picked · ${fmt(cnt)} thing${cnt>1?'s':''}</div><div class="sub">Sells here for <b>${fmt(tot)}</b> clams in all. Whole stacks go.</div></div><div class="acts"><button class="btn" id="sPick">Sell for ${fmt(tot)}</button><button class="btn alt" id="sClr">Clear</button></div></div>`);
+        pFoot.querySelector('#sClr').onclick=()=>{ pick.clear(); Snd.click(); render(); };
+        pFoot.querySelector('#sPick').onclick=()=>{ if(!walletOK(tot)) return; let got=0, n=0;
+          for (const i of [...pick.keys()].sort((a,b)=>b-a)){ const x=S.inv[i]; if(!x || x.id!==pick.get(i)) continue; const p=sellPrice(x,which); if(p===null) continue; got+=p*x.n; n+=x.n; CU.sold(x.id); SX.sold(x.id); S.inv.splice(i,1); }
+          pick.clear(); if(!n){ render(); return; } addClams(got); addTrade(which,got); track('sold',n); track('earned',got); Snd.coin(); save(); toast(`Sold ${fmt(n)} thing${n>1?'s':''} for ${fmt(got)} clams`); render(); };
       } else setFoot('');
       // quick sell-everything-they-want button for specialists
       if (which!=='stall' && which!=='rare'){ const total=S.inv.reduce((a,x)=>{ const p=sellPrice(x,which); return a+(p===null?0:p*x.n); },0); if(total>0) h+=`<button class="btn" id="sAllShop" style="margin-top:10px">Sell all ${buysText(SHOPS[sid])} for ${fmt(total)}</button>`; } }
@@ -7870,9 +7893,15 @@ function openShop(which, startTab){
       if (VISIT){ toast('You can try styles on your own house when you\'re home.'); return; }
       if (!S.home.built){ toast('Get a house first. Clementine at the town hall does home loans.'); Snd.fail(); return; }
       panelClose=null; closePanel(); openBuild({ tryItem:it }); });
-    pBody.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{ tab=b.dataset.t; sel=-1; Snd.click(); render(); pBody.scrollTop=0; });
-    pBody.querySelectorAll('.slot[data-i]').forEach(el=>el.onclick=()=>{ sel=+el.dataset.i; Snd.click(); render(); });
-    const sAll=pBody.querySelector('#sAllShop'); if(sAll) sAll.onclick=()=>{ let tot=0, cnt=0; for(let i=S.inv.length-1;i>=0;i--){ const x=S.inv[i], p=sellPrice(x,which); if(p===null) continue; if(GUEST && S.clams+tot+p*x.n>GUEST_CAP.clams) continue; tot+=p*x.n; cnt+=x.n; CU.sold(x.id); SX.sold(x.id); S.inv.splice(i,1); } addClams(tot); addTrade(which,tot); track('sold',cnt); track('earned',tot); Snd.coin(); save(); sel=-1; render(); };
+    pBody.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{ tab=b.dataset.t; pick.clear(); Snd.click(); render(); pBody.scrollTop=0; });
+    pBody.querySelectorAll('.slot[data-i]').forEach(el=>el.onclick=()=>{ const i=+el.dataset.i, s=S.inv[i]; if (!s) return; Snd.click();
+      // v1.107: a tap picks or unpicks. Something this shop won't buy shows on its own, and can't join a pile of things it will.
+      if (pick.has(i)) pick.delete(i);
+      else if (sellPrice(s,which)!==null){ for (const j of [...pick.keys()]) if (!S.inv[j] || sellPrice(S.inv[j],which)===null) pick.delete(j); pick.set(i,s.id); }
+      else if ([...pick.keys()].some(j=>S.inv[j] && sellPrice(S.inv[j],which)!==null)){ toast(ITEMS[s.id].noSell?`${ITEMS[s.id].name} can't be sold.`:`${KEEPERS[SHOPS[sid].keeper].name} won't buy that.`); return; }
+      else { pick.clear(); pick.set(i,s.id); }
+      render(); });
+    const sAll=pBody.querySelector('#sAllShop'); if(sAll) sAll.onclick=()=>{ let tot=0, cnt=0; for(let i=S.inv.length-1;i>=0;i--){ const x=S.inv[i], p=sellPrice(x,which); if(p===null) continue; if(GUEST && S.clams+tot+p*x.n>GUEST_CAP.clams) continue; tot+=p*x.n; cnt+=x.n; CU.sold(x.id); SX.sold(x.id); S.inv.splice(i,1); } addClams(tot); addTrade(which,tot); track('sold',cnt); track('earned',tot); Snd.coin(); save(); pick.clear(); render(); };
     pBody.querySelectorAll('[data-is]').forEach(b=>b.onclick=()=>{ const [id,k0]=b.dataset.is.split(':'), k=+k0, price=ISLAND_SEED_BUY*k; if (S.clams<price) return; if (!roomFor([[id,k]])){ toast('Your bag is full.'); return; }
       S.clams-=price; addTrade(which,price); let isNew=false; for (let q=0;q<k;q++) if (addItem(id)==='new') isNew=true; Snd.coin(); updateHUD(); toast(`${isNew?'New! ':''}Bought ${k} ${ITEMS[id].name.toLowerCase()}.`, thumb(id), isNew?'new':''); save(); render(); });
     pBody.querySelectorAll('[data-b]').forEach(b=>b.onclick=()=>{ const i=+b.dataset.b; const id=list[i], it=ITEMS[id], price=buyPrice(which,it);
@@ -9898,47 +9927,59 @@ function plantOrchard(){ const P=placing; if (!checkOrchard()) return; const id=
   toast(`Planted ${n} ${word}${n>1?'s':''}.${isTree?' Trees take a few days to grow.':''}`, thumb(id), null, left>0 ? (isTree&&!hasTool('shovel')?'Your shovel gave out before the rest.':'You ran out before the rest.') : '');
   save(); endPlacing(); }
 
-/* ---------- The garden menu (tap the garden's stake or sign) ---------- */
+/* ---------- The garden menu (tap the garden's stake or sign) ----------
+   v1.108 the garden editor shows the same menu for the garden you're working on (gardenFacts and fillGardenMenu are shared).
+   In the editor: the "Garden editor" row is left out, Move the gate goes to the side nearest the middle of the view,
+   and Plant here closes the editor first, since planting starts from where you stand. */
+function gardenFacts(g){ const plants=gardenPlants(g), ripe=plants.filter(isRipe), dry=plants.filter(p=>p.stage<3 && p.watered!==today());
+  const counts={}; for (const p of plants) counts[p.sp]=(counts[p.sp]||0)+1; const top=Object.entries(counts).sort((a,b)=>b[1]-a[1])[0], TP=top&&PLANTS[top[0]];
+  return { plants, ripe, dry, name:TP?TP.name:'', line:`${g.cells.length} square${g.cells.length>1?'s':''} · ${plants.length} planted · ${ripe.length} ready` }; }
+function fillGardenMenu(g, el, o){
+  const { plants, ripe, dry, line }=gardenFacts(g), per=perimeter(g), fenced=new Set(g.fenced||[]), ed=!!o.editor;
+  const sides=per.filter(e=>e.key!==g.gate), gaps=sides.filter(e=>!fenced.has(e.key)), seedStacks=[...new Set(S.inv.filter(x=>ITEMS[x.id].kind==='seed').map(x=>x.id))];
+  let h=`<div class="muted" style="margin-bottom:8px">${line}</div>`;
+  h+=`<div class="row"><div class="grow"><div class="nm">Harvest everything ready</div><div class="sub">${ripe.length ? `${ripe.length} plant${ripe.length>1?'s':''}` : 'Nothing is ready yet'}</div></div><button class="btn" id="gHv" ${ripe.length?'':'disabled'}>Harvest</button></div>`;
+  h+=`<div class="row"><div class="grow"><div class="nm">Water everything</div><div class="sub">${!hasTool('can') ? 'Needs a watering can' : dry.length ? `${dry.length} plant${dry.length>1?'s':''} need water` : 'All watered today'}</div></div><button class="btn" id="gWa" ${hasTool('can')&&dry.length&&CAN_EDIT?'':'disabled'}>Water</button></div>`;
+  if (CAN_EDIT){
+    if (!ed) h+=`<div class="row"><div class="grow"><div class="nm">Garden editor</div><div class="sub">Move this garden, rearrange its plants or soil, or take some out</div></div><button class="btn" id="gEd">Edit</button></div>`;   // v1.71
+    h+=`<div class="f" style="margin-top:12px;font-weight:700">Plant here</div>`;
+    if (ed && seedStacks.length) h+=`<div class="muted" style="margin-bottom:6px">Picking seeds closes the editor so you can plant from where you stand.</div>`;
+    h+= seedStacks.length ? `<div style="display:flex;flex-wrap:wrap;gap:6px">${seedStacks.map(id=>`<button class="btn alt" data-gs="${id}" style="display:flex;align-items:center;gap:6px;padding:4px 10px"><img src="${thumb(id)}" style="width:28px;height:28px">${ITEMS[id].name} x${countItem(id)}</button>`).join('')}</div>` : `<div class="muted">No seeds in your bag.</div>`;
+    h+=`<div class="f" style="margin-top:14px;font-weight:700">Fence</div>`;
+    if (g.fence && gaps.length) h+=`<div class="row"><div class="grow"><div class="nm">Close the gaps</div><div class="sub">${gaps.length} piece${gaps.length>1?'s':''} of ${GARDEN_FENCES[g.fence].name.toLowerCase()} · ${fmt(gaps.length*GARDEN_FENCES[g.fence].per)} clams</div></div><button class="btn" id="gGap" ${S.clams<gaps.length*GARDEN_FENCES[g.fence].per?'disabled':''}>Build</button></div>`;
+    for (const [st,F] of Object.entries(GARDEN_FENCES)){ const cost=sides.length*F.per, cur=g.fence===st;
+      h+=`<div class="row"><div class="grow"><div class="nm">${F.name}${cur?' <span class="muted">(yours)</span>':''}</div><div class="sub">${fmt(F.per)} clams a piece · ${sides.length} pieces · ${fmt(cost)} clams</div></div>${cur?'':`<button class="btn" data-gf="${st}" ${S.clams<cost?'disabled':''}>${g.fence?'Switch':'Build'}</button>`}</div>`; }
+    h+=`<div class="row"><div class="grow"><div class="nm">Move the gate</div><div class="sub">${ed ? 'To the side nearest the middle of the view.' : 'To the side nearest where you\'re standing.'} Free.</div></div><button class="btn alt" id="gGate">Move</button></div>`;
+    h+=`<div class="f" style="margin-top:14px;font-weight:700">Decorations</div>`;
+    for (const [k,Dc] of Object.entries(GARDEN_DECOR)){ const own=g.decor&&g.decor[k], on=own&&own!=='off';
+      h+=`<div class="row"><div class="grow"><div class="nm">${Dc.name}</div><div class="sub">${Dc.blurb}${own?'':` · ${fmt(Dc.price)} clams`}</div></div>${own?`<button class="btn alt" data-gd="${k}">${on?'Put away':'Put out'}</button>`:`<button class="btn" data-gd="${k}" ${S.clams<Dc.price?'disabled':''}>Buy</button>`}</div>`; }
+    if (!plants.length) h+=`<div class="row" style="margin-top:12px"><div class="grow"><div class="nm">Take out this garden</div><div class="sub">The grass grows back. Fences and decorations aren't refunded.</div></div><button class="btn warn" id="gDel">Take out</button></div>`;
+  }
+  el.innerHTML=h;
+  const render=o.refresh;
+  const pay=(n)=>{ if (S.clams<n){ toast('Not enough clams.'); Snd.fail(); return false; } S.clams-=n; Snd.coin(); updateHUD(); return true; };
+  const on=(sel,fn)=>{ const b=el.querySelector(sel); if (b) b.onclick=fn; };
+  on('#gHv', ()=>{ let n=0, seeds=0, kinds={}, full=false, isNew=false; for (const p of ripe){ const P=PLANTS[p.sp];
+      if (P.ptype==='flower'){ const r=addItem(p.sp); if (!r){ full=true; break; } if (r==='new') isNew=true; p.stage=2; const e=plantEntOf(p); if (e) e.rebuild(); n++; continue; }
+      const r=harvestRec(p, true); if (!r){ full=true; break; } n+=r.n; seeds+=r.seeds; if (r.isNew) isNew=true; kinds[P.crop]=(kinds[P.crop]||0)+r.n; }
+    if (n){ Snd.pop(); if (isNew) Snd.fanfare(); for (const p of ripe.slice(0,12)) puff(new THREE.Vector3(p.x,groundY(p.x,p.z)+0.3,p.z),0x7cc35a,4,0.4,1.4,0.6,0.5);
+      const what=Object.entries(kinds).map(([c,k])=>`${k} ${cropWord(CROPS[c],k)}`).join(', ')||`${n} flowers`; toast(`Harvested ${what}${seeds?` and ${seeds} seeds`:''}.${full?' Your bag filled up, so some are still growing.':''}`, ripe[0]?thumb(PLANTS[ripe[0].sp].crop||ripe[0].sp):null); }
+    else if (full) toast('Your bag is full.'); save(); rebuildGardens(); render(); });
+  on('#gWa', ()=>{ if (noEdit() || !needTool('can')) return; let n=0; for (const p of dry){ if (!S.tools.can) break; p.watered=today(); S.stats.watered++; track('water'); useTool('can'); n++; }
+    Snd.water(); for (const p of dry.slice(0,16)) puff(new THREE.Vector3(p.x,groundY(p.x,p.z)+0.8,p.z),0x7fc8f0,2,0.2,-1,0.4,0.5); toast(`Watered ${n} plant${n>1?'s':''}. They'll grow faster tomorrow.`); save(); render(); });
+  el.querySelectorAll('[data-gs]').forEach(b=>b.onclick=()=>o.plant(b.dataset.gs));
+  on('#gGap', ()=>{ if (!pay(gaps.length*GARDEN_FENCES[g.fence].per)) return; g.fenced=[...new Set([...(g.fenced||[]), ...gaps.map(e=>e.key)])]; rebuildGardens(); save(); render(); });
+  el.querySelectorAll('[data-gf]').forEach(b=>b.onclick=()=>{ const st=b.dataset.gf; if (!pay(sides.length*GARDEN_FENCES[st].per)) return; g.fence=st; g.fenced=sides.map(e=>e.key); rebuildGardens(); save(); toast(`${GARDEN_FENCES[st].name} it is.`); render(); });
+  on('#gGate', ()=>{ const [px,pz]=o.gateNear(), e=nearestSide(g, px, pz); if (!e) return; const old=g.gate; g.gate=e.key; if (g.fence && old && !(g.fenced||[]).includes(old)) g.fenced=[...(g.fenced||[]), old]; Snd.click(); rebuildGardens(); save(); render(); });
+  el.querySelectorAll('[data-gd]').forEach(b=>b.onclick=()=>{ const k=b.dataset.gd; g.decor=g.decor||{}; if (g.decor[k]) g.decor[k] = g.decor[k]==='off' ? true : 'off'; else { if (!pay(GARDEN_DECOR[k].price)) return; g.decor[k]=true; } Snd.pop(); rebuildGardens(); save(); render(); });
+  on('#gEd', ()=>o.edit && o.edit());
+  on('#gDel', ()=>{ if (gardenPlants(g).length) return; S.gardens.splice(S.gardens.indexOf(g),1); rebuildGardens(); save(); toast('The garden is gone. The grass will grow back.'); o.gone(); });
+}
 function openGarden(g){
   const render=()=>{ if (!S.gardens.includes(g)){ closePanel(); return; }
-    const plants=gardenPlants(g), ripe=plants.filter(isRipe), dry=plants.filter(p=>p.stage<3 && p.watered!==today()), per=perimeter(g), fenced=new Set(g.fenced||[]);
-    const sides=per.filter(e=>e.key!==g.gate), gaps=sides.filter(e=>!fenced.has(e.key)), seedStacks=[...new Set(S.inv.filter(x=>ITEMS[x.id].kind==='seed').map(x=>x.id))];
-    let h=`<div class="muted" style="margin-bottom:8px">${g.cells.length} square${g.cells.length>1?'s':''} · ${plants.length} planted · ${ripe.length} ready</div>`;
-    h+=`<div class="row"><div class="grow"><div class="nm">Harvest everything ready</div><div class="sub">${ripe.length ? `${ripe.length} plant${ripe.length>1?'s':''}` : 'Nothing is ready yet'}</div></div><button class="btn" id="gHv" ${ripe.length?'':'disabled'}>Harvest</button></div>`;
-    h+=`<div class="row"><div class="grow"><div class="nm">Water everything</div><div class="sub">${!hasTool('can') ? 'Needs a watering can' : dry.length ? `${dry.length} plant${dry.length>1?'s':''} need water` : 'All watered today'}</div></div><button class="btn" id="gWa" ${hasTool('can')&&dry.length&&CAN_EDIT?'':'disabled'}>Water</button></div>`;
-    if (CAN_EDIT){
-      h+=`<div class="row"><div class="grow"><div class="nm">Garden editor</div><div class="sub">Move this garden, rearrange its plants or soil, or take some out</div></div><button class="btn" id="gEd">Edit</button></div>`;   // v1.71
-      h+=`<div class="f" style="margin-top:12px;font-weight:700">Plant here</div>`;
-      h+= seedStacks.length ? `<div style="display:flex;flex-wrap:wrap;gap:6px">${seedStacks.map(id=>`<button class="btn alt" data-gs="${id}" style="display:flex;align-items:center;gap:6px;padding:4px 10px"><img src="${thumb(id)}" style="width:28px;height:28px">${ITEMS[id].name} x${countItem(id)}</button>`).join('')}</div>` : `<div class="muted">No seeds in your bag.</div>`;
-      h+=`<div class="f" style="margin-top:14px;font-weight:700">Fence</div>`;
-      if (g.fence && gaps.length) h+=`<div class="row"><div class="grow"><div class="nm">Close the gaps</div><div class="sub">${gaps.length} piece${gaps.length>1?'s':''} of ${GARDEN_FENCES[g.fence].name.toLowerCase()} · ${fmt(gaps.length*GARDEN_FENCES[g.fence].per)} clams</div></div><button class="btn" id="gGap" ${S.clams<gaps.length*GARDEN_FENCES[g.fence].per?'disabled':''}>Build</button></div>`;
-      for (const [st,F] of Object.entries(GARDEN_FENCES)){ const cost=sides.length*F.per, cur=g.fence===st;
-        h+=`<div class="row"><div class="grow"><div class="nm">${F.name}${cur?' <span class="muted">(yours)</span>':''}</div><div class="sub">${fmt(F.per)} clams a piece · ${sides.length} pieces · ${fmt(cost)} clams</div></div>${cur?'':`<button class="btn" data-gf="${st}" ${S.clams<cost?'disabled':''}>${g.fence?'Switch':'Build'}</button>`}</div>`; }
-      h+=`<div class="row"><div class="grow"><div class="nm">Move the gate</div><div class="sub">To the side nearest where you're standing. Free.</div></div><button class="btn alt" id="gGate">Move</button></div>`;
-      h+=`<div class="f" style="margin-top:14px;font-weight:700">Decorations</div>`;
-      for (const [k,Dc] of Object.entries(GARDEN_DECOR)){ const own=g.decor&&g.decor[k], on=own&&own!=='off';
-        h+=`<div class="row"><div class="grow"><div class="nm">${Dc.name}</div><div class="sub">${Dc.blurb}${own?'':` · ${fmt(Dc.price)} clams`}</div></div>${own?`<button class="btn alt" data-gd="${k}">${on?'Put away':'Put out'}</button>`:`<button class="btn" data-gd="${k}" ${S.clams<Dc.price?'disabled':''}>Buy</button>`}</div>`; }
-      if (!plants.length) h+=`<div class="row" style="margin-top:12px"><div class="grow"><div class="nm">Take out this garden</div><div class="sub">The grass grows back. Fences and decorations aren't refunded.</div></div><button class="btn warn" id="gDel">Take out</button></div>`;
-    }
-    pBody.innerHTML=h; setFoot('');
-    const pay=(n)=>{ if (S.clams<n){ toast('Not enough clams.'); Snd.fail(); return false; } S.clams-=n; Snd.coin(); updateHUD(); return true; };
-    const on=(sel,fn)=>{ const b=pBody.querySelector(sel); if (b) b.onclick=fn; };
-    on('#gHv', ()=>{ let n=0, seeds=0, kinds={}, full=false, isNew=false; for (const p of ripe){ const P=PLANTS[p.sp];
-        if (P.ptype==='flower'){ const r=addItem(p.sp); if (!r){ full=true; break; } if (r==='new') isNew=true; p.stage=2; const e=plantEntOf(p); if (e) e.rebuild(); n++; continue; }
-        const r=harvestRec(p, true); if (!r){ full=true; break; } n+=r.n; seeds+=r.seeds; if (r.isNew) isNew=true; kinds[P.crop]=(kinds[P.crop]||0)+r.n; }
-      if (n){ Snd.pop(); if (isNew) Snd.fanfare(); for (const p of ripe.slice(0,12)) puff(new THREE.Vector3(p.x,groundY(p.x,p.z)+0.3,p.z),0x7cc35a,4,0.4,1.4,0.6,0.5);
-        const what=Object.entries(kinds).map(([c,k])=>`${k} ${cropWord(CROPS[c],k)}`).join(', ')||`${n} flowers`; toast(`Harvested ${what}${seeds?` and ${seeds} seeds`:''}.${full?' Your bag filled up, so some are still growing.':''}`, ripe[0]?thumb(PLANTS[ripe[0].sp].crop||ripe[0].sp):null); }
-      else if (full) toast('Your bag is full.'); save(); rebuildGardens(); render(); });
-    on('#gWa', ()=>{ if (noEdit() || !needTool('can')) return; let n=0; for (const p of dry){ if (!S.tools.can) break; p.watered=today(); S.stats.watered++; track('water'); useTool('can'); n++; }
-      Snd.water(); for (const p of dry.slice(0,16)) puff(new THREE.Vector3(p.x,groundY(p.x,p.z)+0.8,p.z),0x7fc8f0,2,0.2,-1,0.4,0.5); toast(`Watered ${n} plant${n>1?'s':''}. They'll grow faster tomorrow.`); save(); render(); });
-    pBody.querySelectorAll('[data-gs]').forEach(b=>b.onclick=()=>{ panelClose=null; closePanel(); openPlantPanel(b.dataset.gs, g); });
-    on('#gGap', ()=>{ if (!pay(gaps.length*GARDEN_FENCES[g.fence].per)) return; g.fenced=[...new Set([...(g.fenced||[]), ...gaps.map(e=>e.key)])]; rebuildGardens(); save(); render(); });
-    pBody.querySelectorAll('[data-gf]').forEach(b=>b.onclick=()=>{ const st=b.dataset.gf; if (!pay(sides.length*GARDEN_FENCES[st].per)) return; g.fence=st; g.fenced=sides.map(e=>e.key); rebuildGardens(); save(); toast(`${GARDEN_FENCES[st].name} it is.`); render(); });
-    on('#gGate', ()=>{ const e=nearestSide(g, player.pos.x, player.pos.z); if (!e) return; const old=g.gate; g.gate=e.key; if (g.fence && old && !(g.fenced||[]).includes(old)) g.fenced=[...(g.fenced||[]), old]; Snd.click(); rebuildGardens(); save(); render(); });
-    pBody.querySelectorAll('[data-gd]').forEach(b=>b.onclick=()=>{ const k=b.dataset.gd; g.decor=g.decor||{}; if (g.decor[k]) g.decor[k] = g.decor[k]==='off' ? true : 'off'; else { if (!pay(GARDEN_DECOR[k].price)) return; g.decor[k]=true; } Snd.pop(); rebuildGardens(); save(); render(); });
-    on('#gEd', ()=>{ panelClose=null; closePanel(); startGardenEdit({ g }); });
-    on('#gDel', ()=>{ if (gardenPlants(g).length) return; S.gardens.splice(S.gardens.indexOf(g),1); rebuildGardens(); save(); closePanel(); toast('The garden is gone. The grass will grow back.'); });
-  };
+    fillGardenMenu(g, pBody, { refresh:render, gone:()=>closePanel(), gateNear:()=>[player.pos.x, player.pos.z],
+      plant:id=>{ panelClose=null; closePanel(); openPlantPanel(id, g); }, edit:()=>{ panelClose=null; closePanel(); startGardenEdit({ g }); } });
+    setFoot(''); };
   openPanel('Garden'); render(); }
 
 /* ---------- Input ---------- */
@@ -10776,7 +10817,7 @@ window.__game.v145 = { fishPool, bugPool, isleNear, isleAt, bayMore, bayTipIds, 
   openDonate:()=>openDonate(), museumExpand:()=>museumExpand(), buildMuseumAll:()=>buildMuseumAll(), enterRoom:id=>enterRoom(id), tanks:()=>ents.filter(e=>e instanceof MuseumTank), openTankView:e=>openTankView(e), closeTankView:()=>closeTankView(), get tankView(){ return tankView; } };
 window.__game.custom = CU.dev; window.__game.sew = SX.dev; window.__game.pets = PETS;   // v1.67 pet tests
 window.__game.v177 = { countItem, removeItem, craftFits, craftMax, doCraft, sitOn, standUp, seatInfo, seatKind, seatsBy, Furniture, doAction, get ents(){ return ents; } };   // v1.77 tests
-window.__game.gardenEdit = { GE, start:o=>startGardenEdit(o) };   // v1.71 garden editor tests
+window.__game.gardenEdit = { GE, start:o=>startGardenEdit(o), openGarden, addToGarden, gardenFacts, rebuildGardens:()=>rebuildGardens(), end:()=>endMagic(), get mode(){ return magicMode; } };   // v1.71 garden editor tests (v1.108 the garden menu)
 window.__game.sewMachine = { open:()=>SX.open(), choices:()=>SX.keeperChoices({ name:'Pemberton', voice:1 }, ()=>{}).map(c=>c.label), buy:()=>SX.keeperChoices({ name:'Pemberton', voice:1 }, ()=>{})[0].fn(), place:()=>{ const P=player.pos, rec={ id:'sewmachine', x:P.x+1.6, z:P.z, rot:0 }; S.placed.push(rec); const f=new Furniture(rec); return f.label(); } };   // v1.64 tests   // v1.64 sewing tests   // v1.63 custom furniture tests
 // v1.26 test hooks
 window.__game.v198 = { sharesNewDay, shareRoll, shareRange, townGrowth, shareWaiting, shareChoices, investBox, doInvest, talkShop };

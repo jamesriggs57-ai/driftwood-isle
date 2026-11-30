@@ -22,14 +22,14 @@ function inner(f, trim){ const [p,q]=fenceEnds(f), a=fenceAxis(f.rot||0); return
 function angleBetween(r1, r2){ let d=Math.abs(((r1-r2)%Math.PI+Math.PI)%Math.PI); return Math.min(d, Math.PI-d); }
 
 /* Does fence f run over, through or right alongside another one? Pieces joined end to end (a straight line or a corner) are fine.
-   Nearly parallel pieces closer than 0.4 are a doubled line; any other pieces closer than 0.15 cross or stack. */
+   Nearly parallel pieces side by side closer than 0.7 are a doubled line; any other pieces closer than 0.15 cross or stack. */
 export function fenceClash(f, others){
   const [fa,fb]=inner(f, JOIN);
   for (const o of others){ if (o===f) continue;
     if (Math.hypot(o.x-f.x, o.z-f.z) > FENCE_LEN+0.5) continue;
     if (angleBetween(f.rot||0, o.rot||0) < Math.PI/6){   // nearly parallel: a clash when they sit side by side, not when they follow on
       const a=fenceAxis(f.rot||0), dx=o.x-f.x, dz=o.z-f.z, along=Math.abs(dx*a[0]+dz*a[1]), side=Math.abs(dx*a[1]-dz*a[0]);
-      if (side < 0.4 && along < FENCE_LEN-0.05) return true; continue; }
+      if (side < 0.7 && along < FENCE_LEN-0.05) return true; continue; }
     const [oa,ob]=inner(o, JOIN); if (segDist(fa,fb,oa,ob) < 0.15) return true; }
   return false; }
 

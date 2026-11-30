@@ -713,3 +713,7 @@ Code: `main.js` (search `v1.104`: `forgeUp`, `workshopUp`, `mainland`, `mainland
 - Mainland wood and iron don't touch `SY.shop.made` or `SY.forge.made`, so the workshop and forge stakes are unchanged.
 - Test hooks: `window.__game.v1104`.
 - Save: `SY.mill.mainDay`, `SY.wreck.frameDay` (deleted once used).
+
+## v1.105: Hot spring steam you can see
+The five steaming vents in Tobin's hot spring story, and the real spring once it's dug, now send up tall plumes of soft steam with a low mist at the base, bubbles popping in the crack and rings rippling out. The real spring is bigger, with a patch of hot water. All five vents look the same, so the dig still decides. Steam dims at night, taps go through it, and there's a quiet bubbling sound right next to a vent.
+Code: new `ventsteam.js` (`buildSteam`); main.js (search `v1.105`): `ventSteam`, the vent and found stages in `refreshBath`; audio.js `blub`. Wiki: Tobin's bathhouse steps.

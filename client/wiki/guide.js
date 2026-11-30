@@ -156,7 +156,7 @@ ${note('Guest mode caps your wallet at 10,000 clams. Make an account to lift it.
 <ul><li>New islands start with <b>Pippa, Bramble and Mabel</b>.</li>
 <li>Nobody moves in while the town is a tent. After the Town Hall, newcomers come about a week apart: nobody new for 5 days after the last arrival, then a 40% chance each day, until 10 live there. A "Moving in!" sign and boxes appear the day before. A keeper turning up (see Passive income) also resets the 5 days.</li>
 <li>Who comes: Lumi, Otis, Clover and Juniper first, in that order. Then Barley, Wren, Tobin, Hazel and Marigold, in that order (anyone among them whose dream has already stirred jumps ahead), so their stories start one at a time. Anyone else after that.</li>
-<li>Ask someone to leave with "Ever think about moving?". They pack overnight. At least 5 always stay, and anyone who left won't come back for 30 days.</li>
+<li>Ask someone to leave with Chat, "Ever think about moving?", "You, off the island". They pack overnight. At least 5 always stay, and anyone who left won't come back for 30 days.</li>
 <li>Good pen pals from trip towns can be invited to move in (see Pen pals).</li></ul>
 <p>Clementine also runs every big building project in the island stories (the workshop, tea room, post office, bathhouse).</p>
 <h3>Inside the town hall</h3>
@@ -180,8 +180,9 @@ ${note('Guest mode caps your wallet at 10,000 clams. Make an account to lift it.
 { id:'islanders', group:'island', title:'Islanders and friendship', data:'residents', html:`
 <p>There are 12 islanders who can live on your island. Each has a personality, things they love and like as gifts, their own lines, and three little branching conversations that raise friendship (each comes up at most once every 21 days).</p>
 <h3>Friendship</h3>
-<ul><li>Talk daily and give gifts. A gift of a kind they love counts most.</li>
-<li><b>5+</b>: "About your house..." lets you talk them into moving or redecorating their house (pick the argument that suits their personality; a wrong guess means try again tomorrow). Once a week each.</li>
+<ul><li>Talk daily and give gifts. A gift of a kind they love counts most. One gift each a day: the Give a gift option goes away once you've given one.</li>
+<li><b>Chat</b> holds everything you can say: how it's going, questions about them, the island and their neighbors, "Ever think about moving?" and "Want to redecorate?".</li>
+<li><b>5+</b>: under "Ever think about moving?", "Your house, somewhere else on the island" lets you talk them into moving their house, and "Want to redecorate?" appears. Pick the argument that suits their personality. A wrong guess means neither comes up again until tomorrow. Each is once a week, and hidden while they're waiting.</li>
 <li><b>10+</b>: they can be a <b>helper</b> on a story project, and Pemberton's forge apprentice.</li>
 <li><b>15+ (best friends)</b>: they agree to anything, and sometimes give you a boat ticket. The biggest backpack needs 3 best friends.</li></ul>
 <p>Islanders are home about a third of their waking hours and always sleep at home from 11pm to 6am.</p>
@@ -549,7 +550,7 @@ ${tip('Your saved designs are kept, so making a matching set of chairs is quick:
 `},
 
 { id:'isles', group:'magic', title:'Wendell\'s isles', html:`
-<p>Once the tower is up and the island is ready, Wendell starts talking about old land sunk under the sea ("You look distracted"). He raises six isles, one at a time, at least 3 days apart. He never lists requirements: he says one hint for the first thing missing, in this order: relics, then the town hall, trade (shops), the museum, a neighbor's dream, then the price.</p>
+<p>Once the tower is up and the island is ready, Wendell starts talking about old land sunk under the sea ("You look distracted"). He raises six isles, one at a time, at least a day apart. A day after each one rises he writes to you, and the new land option is back at the top of his list. While there's nothing to raise, it isn't there. He never lists requirements: he says one hint for the first thing missing, in this order: relics, then the town hall, trade (shops), the museum, a neighbor's dream, then the price.</p>
 <table class="t"><tr><th>#</th><th>Isle</th><th>Hidden requirements</th><th>Relics</th><th>Clams and materials</th><th>What's there</th></tr>
 <tr><td>1</td><td>Clover Meadow</td><td>Town Hall, one shop backed</td><td>Heartwood Acorn</td><td>60,000, 30 wood, 15 stone, 10 flowers</td><td>Grass and wildflower fields, an orchard of a fruit you don't grow, a fishing pond with a brook and a footbridge, low hills, an old windmill</td></tr>
 <tr><td>2</td><td>Sandpiper Dunes</td><td>Marlo backed, museum's first milestone</td><td>Sunken Ley Stone</td><td>120,000, 10 beach finds, 20 branches, 6 coconuts</td><td>All sand and palms, a long spit of dunes running out to sea, a big shipwreck, the best beachcombing</td></tr>

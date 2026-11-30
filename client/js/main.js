@@ -3582,7 +3582,7 @@ function isleChoices(menu){
   if (VISIT || GUEST || TRIP || !S.magic.tower) return []; const q=isleQuest(); if (!q) return [];
   const W=WIZARD, v=W.voice;
   if ((q.n===0 || q.kind==='starfall') && q.block) return [];   // the first isle isn't mentioned until the island is ready for it (as in v1.36)
-  if (q.wait>0) return [{ label:'Any more land out there?', fn:()=>dialog(W.name, v, [`Patience. The sea is still settling after the last one. Give it ${q.wait} more day${q.wait>1?'s':''}.`], menu) }];
+  if (q.wait>0) return [];   // v1.112 nothing to ask while the sea settles: the option comes back (at the top) once the next isle can rise
   return [{ label: q.asked ? 'About the new land...' : 'You look distracted', fn:()=>{
     if (noEdit()) return;
     const dev=S.devMagic && DEV;
@@ -5585,12 +5585,12 @@ function raiseTower(){
 function talkWizard(){
   const W=WIZARD, v=W.voice;
   const menu=()=>dialog(W.name, v, [], null, [
+    ...isleChoices(()=>menu()),   // v1.112 new land first, and only when there's land to raise
     ...favorChoices(npcOf('wendell'), ()=>menu()),
-    ...isleChoices(()=>menu()),
     ...wendell3Choices(()=>menu()),   // v1.39
     { label:'Potions', fn:()=>openPotionShop() },
     ...EN.teachChoices('wendell', ()=>menu()),   // v1.40
-    { label:'Chat', fn:()=>keeperChat(WIZARD, ()=>menu()) },
+    ...keeperChatChoice(WIZARD, ()=>menu()),
     { label:'Move a building', fn:()=>{ if (noEdit()) return; if (!moveUnlocked()){ dialog(W.name, v, [W.moveLock], menu); return; } outdoors(()=>openMoveList()); } },   // v1.47 he's indoors now: the spell happens outside
     { label:'Shape the land', fn:()=>{ if (noEdit()) return; if (!landUnlocked()){ dialog(W.name, v, [W.landLock], menu); return; } outdoors(()=>startMagic('land')); } },
     { label:'Bye!', alt:true, fn:()=>{} } ]);
@@ -6982,26 +6982,37 @@ function talkTo(res){
     ...favorChoices(npcOf(res.spec.id), ()=>menu()),
     ...EN.teachChoices(res.spec.id, ()=>menu(), res.spec),   // v1.40 Pippa's charms
     ...CU.requestChoices(res.spec, ()=>menu()),   // v1.63 furniture requests
-    { label:'Chat', fn:()=>{ const first=!S.day.chat[res.spec.id]; let line;
-        if(first){ S.day.chat[res.spec.id]=true; S.friend[res.spec.id]=(S.friend[res.spec.id]||0)+1+(S.day.rested?1:0); save();   // v1.39 Well rested from the bathhouse
-          const tr=pickTree(res.spec); if (tr && Math.random()<0.5){ runTree(res.spec, tr, menu); return; }   // v1.34 little conversations
-          line=chatLine(res.spec, P, c); }
-        else line = Math.random()<0.6 ? chatLine(res.spec, P, c) : fill(P.again[Math.floor(Math.random()*P.again.length)],c);
-        dialog(res.spec.name, res.spec.voice, [line], menu); } },
-    { label:'Ask about...', fn:()=>askAbout(res.spec, menu) },
-    { label:'Give a gift', fn:()=>{ if(S.day.gift[res.spec.id]){ dialog(res.spec.name,res.spec.voice,[fill('You already gave me something today, {c}! Save it for tomorrow.',c)],menu); return; }
-        openBag('give', i=>{ panelClose=null; closePanel(); giveGift(res,i,menu); }, ()=>menu()); } },
-    ...(houseTalkOK(res.spec.id) ? [{ label:'About your house...', fn:()=>houseTalk(res, menu) }] : []),
+    { label:'Chat', fn:()=>chatMenu(res, menu) },   // v1.112 small talk, questions, moving and redecorating all live under Chat
+    ...(S.day.gift[res.spec.id] ? [] : [{ label:'Give a gift', fn:()=>openBag('give', i=>{ panelClose=null; closePanel(); giveGift(res,i,menu); }, ()=>menu()) }]),   // v1.112 hidden once you've given one today
     ...helpChoices(res, ()=>menu()),
     ...teaChoices(res, ()=>menu()),
     ...story3Choices(res, ()=>menu()),   // v1.39
     ...story4Choices(res, ()=>menu()),   // v1.41
-    ...(canAskToLeave(res.spec.id) ? [{ label:'Ever think about moving?', fn:()=>askToLeave(res, menu) }] : []),
     { label:'Bye!', alt:true, fn:end } ]);
   if (!VISIT){ const tk=(S.day.talked=S.day.talked||{}); if (!tk[res.spec.id]){ tk[res.spec.id]=1; track('talk'); } }
   const beat=storyBeat(res) || (!VISIT && !GUEST && !TRIP ? storyBeat2(res) || storyBeat3(res) || storyBeat4(res) : null); if (beat){ Snd.jingle(); dialog(res.spec.name, res.spec.voice, beat.lines.map(l=>fill(l,c)), ()=>{ if (beat.after) beat.after(); menu(); }); return; }   // v1.37 something on their mind
   dialog(res.spec.name, res.spec.voice, [greetingFor(res)], menu);
 }
+/* v1.112 Chat holds everything you can say to an islander: small talk, questions, moving (their house or off the island)
+   and redecorating. Options with no answer today (cooled down, already turned you down) are hidden, not refused. */
+function smallTalk(res, back){
+  const P=DIALOGUE[res.spec.personality], c={ c:res.spec.catch }, first=!S.day.chat[res.spec.id]; let line;
+  if (first){ S.day.chat[res.spec.id]=true; S.friend[res.spec.id]=(S.friend[res.spec.id]||0)+1+(S.day.rested?1:0); save();   // v1.39 Well rested from the bathhouse
+    const tr=pickTree(res.spec); if (tr && Math.random()<0.5){ runTree(res.spec, tr, back); return; }   // v1.34 little conversations
+    line=chatLine(res.spec, P, c); }
+  else line = Math.random()<0.6 ? chatLine(res.spec, P, c) : fill(P.again[Math.floor(Math.random()*P.again.length)],c);
+  dialog(res.spec.name, res.spec.voice, [line], back); }
+function chatMenu(res, back){
+  const R=res.spec, again=()=>chatMenu(res, back), moves=moveChoices(res, again);
+  dialog(R.name, R.voice, [tfill('What\'s on your mind, {c}?', R)], null, [
+    { label:'How\'s it going?', fn:()=>smallTalk(res, again) },
+    ...askChoices(R, again),
+    ...(moves.length ? [{ label:'Ever think about moving?', fn:()=>dialog(R.name, R.voice, [fill('Moving? Moving what, {c}?', { c:R.catch })], null, [...moves, { label:'Never mind', alt:true, fn:again }]) }] : []),
+    ...(houseAskOK(R.id, 'decor') ? [{ label:'Want to redecorate?', fn:()=>houseTalk(res, again, 'decor') }] : []),
+    { label:'That\'s all', alt:true, fn:back } ]); }
+function moveChoices(res, back){ const id=res.spec.id;
+  return [ ...(houseAskOK(id, 'moved') ? [{ label:'Your house, somewhere else on the island', fn:()=>houseTalk(res, back, 'moved') }] : []),
+    ...(canAskToLeave(id) ? [{ label:'You, off the island', fn:()=>askToLeave(res, back) }] : []) ]; }
 /* ---------- v1.34 more to say: each islander's own lines, questions, and little branching conversations (talk.js) ---------- */
 const SEASON_WORD = { spring:'spring', summer:'summer', fall:'autumn', autumn:'autumn', winter:'winter' };
 function tfill(line, R, extra={}){
@@ -7027,16 +7038,15 @@ function runTree(R, tree, back){ const T=(S.talk=S.talk||{ done:{} }); T.done[tr
       if (a.to) step(a.to); else dialog(R.name, R.voice, (a.say||[]).map(l=>tfill(l,R)), back); } })) : undefined);
   step(tree); }
 function sparkleAt(id){ try { const r=residents.find(x=>x.spec.id===id); if (r) sparkle(r.pos.clone().add(new THREE.Vector3(0,2,0))); Snd.jingle(); } catch(e){} }
-function askAbout(R, back){ const P=DIALOGUE[R.personality], others=S.town.res.filter(id=>id!==R.id).map(id=>RESIDENTS.find(x=>x.id===id)).filter(Boolean);
-  const say=(lines)=>dialog(R.name, R.voice, lines.map(l=>tfill(l,R)), ()=>askAbout(R, back));
+function askChoices(R, back){ const P=DIALOGUE[R.personality], others=S.town.res.filter(id=>id!==R.id).map(id=>RESIDENTS.find(x=>x.id===id)).filter(Boolean);
+  const say=(lines)=>dialog(R.name, R.voice, lines.map(l=>tfill(l,R)), back);
   const someone=()=>{ const pick=others.slice().sort((a,b)=>((TALK.THINK[R.id]||{})[b.id]?1:0)-((TALK.THINK[R.id]||{})[a.id]?1:0)).slice(0,5);
     dialog(R.name, R.voice, [tfill('Who do you want to know about, {c}?', R)], null, [ ...pick.map(O=>({ label:O.name, fn:()=>{ const own=(TALK.THINK[R.id]||{})[O.id], any=TALK.THINK_ANY[R.personality]||TALK.THINK_ANY.cheerful;
-        say([own || any[Math.floor(Math.random()*any.length)]].map(l=>l.replace(/\{n\}/g, O.name))); } })), { label:'Never mind', alt:true, fn:()=>askAbout(R, back) } ]); };
-  dialog(R.name, R.voice, [tfill('Ask away, {c}.', R)], null, [
+        say([own || any[Math.floor(Math.random()*any.length)]].map(l=>l.replace(/\{n\}/g, O.name))); } })), { label:'Never mind', alt:true, fn:back } ]); };
+  return [
     { label:'Tell me about yourself', fn:()=>say(TALK.SELF[R.id] || [P.chat[0]]) },
     { label:'What do you think of the island?', fn:()=>say(TALK.ISLE[R.id] || [P.chat[1]||P.chat[0]]) },
-    ...(others.length ? [{ label:'What do you think of...', fn:someone }] : []),
-    { label:'That\'s all', alt:true, fn:back } ]); }
+    ...(others.length ? [{ label:'What do you think of...', fn:someone }] : []) ]; }
 /* ---------- v1.36 talking an islander into moving their house, or redecorating it ----------
    Only islanders who like you (friendship 5+) will hear you out. Pick the argument that suits them and they'll agree;
    best friends (15+) agree to anything. Get it wrong and they'd rather not talk about it again until tomorrow.
@@ -7059,24 +7069,20 @@ const HOUSE_LINES = {
   caring:  { open:'My house, dear? Is everything alright, {c}?', yes:'Well, why not! Show me, sweetheart.', no:'Oh, I don\'t think so, dear. Maybe another day.' },
   elegant: { open:'My home, darling? Do tell, {c}.', yes:'You know, you\'re quite right. Show me, {c}.', no:'Mm. No, darling. Not today.' },
   lazy:    { open:'My house? It\'s where my bed is, {c}. What about it?', yes:'...Okay. As long as I don\'t have to carry anything, {c}.', no:'That sounds like effort, {c}. Ask me tomorrow.' } };
-function houseTalk(res, back){
-  const R=res.spec, c={ c:R.catch }, v=R.voice, L=HOUSE_LINES[R.personality]||HOUSE_LINES.cheerful, H=(S.town.house=S.town.house||{}), mine=H[R.id]||{}, now=dayNum(today());
-  const waitFor = k => mine[k]!==undefined ? HOUSE_WEEK-(now-mine[k]) : 0;
-  const ask = (what) => {
-    if ((S.day.hpitch=S.day.hpitch||{})[R.id]){ dialog(R.name, v, [fill(L.no, c)], back); return; }
-    const w=waitFor(what); if (w>0){ dialog(R.name, v, [fill(what==='moved' ? 'We only just moved, {c}! Let me settle in first.' : 'I only just redid everything, {c}! Give it a few days.', c)], back); return; }
-    const keys=Object.keys(PITCH), r=mulberry32(hashStr(R.id+today()+what)), pick=keys.slice().sort(()=>r()-0.5).slice(0,3);
-    if (!pick.some(k=>PITCH[k].likes.includes(R.personality))) pick[0]=keys.find(k=>PITCH[k].likes.includes(R.personality)) || pick[0];   // one of the three always works for them
-    const q = what==='moved' ? 'Move? My whole house? Why would I do that, {c}?' : 'Redecorate? Why, what\'s wrong with how it looks, {c}?';
-    dialog(R.name, v, [fill(q, c)], null, [...pick.sort(()=>r()-0.5).map(k=>({ label:PITCH[k].label, fn:()=>{
-        const yes = PITCH[k].likes.includes(R.personality) || (S.friend[R.id]||0)>=15;
-        if (!yes){ S.day.hpitch[R.id]=true; save(); dialog(R.name, v, [fill(L.no, c)], back); return; }
-        S.friend[R.id]=(S.friend[R.id]||0)+1; save();
-        dialog(R.name, v, [fill(L.yes, c)], ()=> what==='moved' ? startResidentMove(res) : openRedecorate(res)); } })),
-      { label:'Never mind', alt:true, fn:back } ]); };
-  dialog(R.name, v, [fill(L.open, c)], null, [
-    { label:'Would you ever move it?', fn:()=>ask('moved') },
-    { label:'Want to redecorate?', fn:()=>ask('decor') },
+const houseWait = (id, k) => { const m=((S.town.house||{})[id])||{}; return m[k]!==undefined ? HOUSE_WEEK-(dayNum(today())-m[k]) : 0; };
+// v1.112 only offered when they'd actually hear you out today: likes you, didn't just do it, hasn't already said no today
+const houseAskOK = (id, k) => houseTalkOK(id) && !(S.day.hpitch && S.day.hpitch[id]) && houseWait(id, k)<=0;
+function houseTalk(res, back, what){
+  const R=res.spec, c={ c:R.catch }, v=R.voice, L=HOUSE_LINES[R.personality]||HOUSE_LINES.cheerful;
+  if (!houseAskOK(R.id, what)) return back();
+  const keys=Object.keys(PITCH), r=mulberry32(hashStr(R.id+today()+what)), pick=keys.slice().sort(()=>r()-0.5).slice(0,3);
+  if (!pick.some(k=>PITCH[k].likes.includes(R.personality))) pick[0]=keys.find(k=>PITCH[k].likes.includes(R.personality)) || pick[0];   // one of the three always works for them
+  const q = what==='moved' ? 'Move? My whole house? Why would I do that, {c}?' : 'Redecorate? Why, what\'s wrong with how it looks, {c}?';
+  dialog(R.name, v, [fill(q, c)], null, [...pick.sort(()=>r()-0.5).map(k=>({ label:PITCH[k].label, fn:()=>{
+      const yes = PITCH[k].likes.includes(R.personality) || (S.friend[R.id]||0)>=15;
+      if (!yes){ (S.day.hpitch=S.day.hpitch||{})[R.id]=true; save(); dialog(R.name, v, [fill(L.no, c)], back); return; }
+      S.friend[R.id]=(S.friend[R.id]||0)+1; save();
+      dialog(R.name, v, [fill(L.yes, c)], ()=> what==='moved' ? startResidentMove(res) : openRedecorate(res)); } })),
     { label:'Never mind', alt:true, fn:back } ]);
 }
 function startResidentMove(res){ const R=res.spec;
@@ -7779,8 +7785,7 @@ function talkShopRest(id, k, shop){
 const ktfill = l => tfill(l, { catch:'', id:'' });
 function keeperMenu(k, o){
   const menu=()=>dialog(k.name, k.voice, [], null, [ ...(o.first||[]), ...(o.story ? o.story(()=>menu()) : []), ...favorChoices(npcOf(k.id), ()=>menu()),
-    ...(TALK.KEEPER_CHAT[k.id] ? [{ label:'Chat', fn:()=>keeperChat(k, menu) }] : []),
-    ...(TALK.KEEPER_ASK[k.id] ? [{ label:'Ask about...', fn:()=>keeperAsk(k, menu) }] : []),
+    ...keeperChatChoice(k, menu),   // v1.112 one Chat button: small talk and questions
     { label:'Bye!', alt:true, fn:()=>{} } ]);
   if (o.greet) dialog(k.name, k.voice, [o.greet], menu); else menu(); }
 function keeperChat(k, back){
@@ -7788,10 +7793,13 @@ function keeperChat(k, back){
   const said=(S.day.ksaid=S.day.ksaid||{}), seen=said[k.id]||(said[k.id]=[]), fresh=L.map((l,i)=>i).filter(i=>!seen.includes(i)), pool=fresh.length?fresh:L.map((l,i)=>i), i=pool[Math.floor(Math.random()*pool.length)];
   if (!seen.length && !VISIT){ (S.kfriend=S.kfriend||{})[k.id]=(S.kfriend[k.id]||0)+1; }
   seen.push(i); save(); dialog(k.name, k.voice, [ktfill(L[i])], back); }
-function keeperAsk(k, back){ const A=TALK.KEEPER_ASK[k.id], again=()=>keeperAsk(k, back), say=lines=>dialog(k.name, k.voice, lines.map(ktfill), again);
-  dialog(k.name, k.voice, ['What do you want to know?'], null, [
-    { label:'Tell me about yourself', fn:()=>say(A.self) }, { label:'How\'s business?', fn:()=>say(A.shop) }, { label:'Any tips?', fn:()=>say(A.tip) },
-    { label:'That\'s all', alt:true, fn:back } ]); }
+function keeperChatChoice(k, back){ const C=TALK.KEEPER_CHAT[k.id], A=TALK.KEEPER_ASK[k.id]; if (!C && !A) return [];
+  const menu=()=>{ const say=lines=>dialog(k.name, k.voice, lines.map(ktfill), menu);
+    dialog(k.name, k.voice, ['What\'s on your mind?'], null, [
+      ...(C ? [{ label:'How\'s it going?', fn:()=>keeperChat(k, menu) }] : []),
+      ...(A ? [{ label:'Tell me about yourself', fn:()=>say(A.self) }, { label:'How\'s business?', fn:()=>say(A.shop) }, { label:'Any tips?', fn:()=>say(A.tip) }] : []),
+      { label:'That\'s all', alt:true, fn:back } ]); };
+  return [{ label:'Chat', fn:menu }]; }
 function investBox(id){
   const sh=SHOPS[id], st=S.shops[id], t=st.tier, k=KEEPERS[sh.keeper];
   let h=`<div class="notice"><b>${sh.tiers[t]}</b> <span class="muted">· tier ${t+1} of 4</span><br><span class="muted">${id==='general'?`Sells to you at ${Math.round(sh.discount[t]*100)}% off and pays ${Math.round(sh.sell[t]*100)}% for anything.`:`Sells to you at ${Math.round(sh.discount[t]*100)}% off and pays ${Math.round(sh.sell[t]*100)}% for ${buysText(sh)}.`} ${sh.slots[t]} items in stock a day.</span></div>`;
@@ -10833,7 +10841,7 @@ window.__game.v127 = { roleMenu, folkMenu, smugglerShop, openNoticeBoard, shellG
 // v1.25 test hooks for the house builder
 window.__game.house = { LT, previewBuild:(w)=>previewBuild(w), renderBuild:(k)=>renderBuild(k), homeBlocked, planIssue, setBuildView:(v)=>setBuildView(v), mossPaintAt, buildMossLayer, roofHit, houseFrame, rebuildFloor, HOME_IDS, get houseEnt(){ return houseEnt; }, edgeTap, stairsTap, landProblem, closeBuild };
 window.__game.farm = { openPlantPanel, startGridPlacing, plantGrid, checkGrid, openGarden, rebuildGardens, gardenAtXZ, islandSeeds, islandFlowers, harvestRec, perimeter, get fenceSegs(){ return FENCE_SEGS; }, fenceHit, get placing(){ return placing; }, plantEnts, gardenEnts, CELL };
-window.__game.v134 = { chestLoot, seatInfo, TALK, plantSpotOk, orchardOk, openOrchardPanel, startOrchardPlacing, checkOrchard, plantOrchard, woodProgress, woodUnknown, studyable, studyPiece, learnWood, knowsWood, storeWoodPlan, randomWoodPlan, pickTree, runTree, askAbout, chatLine, talkTo, onTripNet, pickCrew, dismissCards, cardsUp, toast, closePanel, openPanel, get popupCool(){ return popupCool; }, BUG_CAP, BUG_ROLL, get dlg(){ return dlgState; }, advanceDialog, movePlayer };
+window.__game.v134 = { chestLoot, seatInfo, TALK, plantSpotOk, orchardOk, openOrchardPanel, startOrchardPlacing, checkOrchard, plantOrchard, woodProgress, woodUnknown, studyable, studyPiece, learnWood, knowsWood, storeWoodPlan, randomWoodPlan, pickTree, runTree, chatMenu, askChoices, chatLine, talkTo, onTripNet, pickCrew, dismissCards, cardsUp, toast, closePanel, openPanel, get popupCool(){ return popupCool; }, BUG_CAP, BUG_ROLL, get dlg(){ return dlgState; }, advanceDialog, movePlayer };
 window.__game.v136 = { get ISLES(){ return ISLES; }, offerMove, startMagic, magicPlace, castMagic, get magicMode(){ return magicMode; }, KEEPERS, talkShop, residents, talkTo, houseTalk, openRedecorate, applyRedecorate, decorOf, shopStock, clothesStock, homeStock, toolOutToday, footprintClear, refreshIncome, incOf, incMoveOffer, keeperChat, get S(){ return S; }, ITEMS, addItem, countItem, dialogOpen:()=>!!dlgState, setCine:(x,z,dist,pitch)=>{ cine = x===null ? null : { camT:new THREE.Vector3(x, groundY(x,z), z), dist, pitch:pitch||1.0, shake:0 }; }, XBR, ISL, loadIsle, isleShown, raiseIsle, isleQuest, isleChoices, talkWizard, walkable, groundY, rawHeight, onBridge, isBeach, COVER_CHUNKS, updateStreaming, chunkInstanced, landingOK, mainLanding };
 // v1.37 testing hooks (headless checks of the island stories)
 window.__game.v138 = { get SY(){ return SY; }, get S2B(){ return S2B; }, isleQuest, isleChoices, relicMissing, wantedRelics, rollTripRelic, hiveColors, colorFam, apiaryChoices, refreshStory2, refreshTea, refreshForge, refreshReefHall, openTeaRoom, openForge, lighthouseAct, wickChoices, teaSeatOf, storyNewDay2, wendellLetter, isleDirWord, dev138, storySpot, bayCutting, nightBay, lightLit, COMMISSIONS, STAKES, stakeOf, talkSkipperHome, talkIncome, talkWizard };

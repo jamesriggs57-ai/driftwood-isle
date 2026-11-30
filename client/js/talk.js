@@ -1,6 +1,6 @@
 /* =====================================================================
    v1.34 TALK: each islander's own things to say, and little branching conversations (chat trees).
-   Text only; main.js runs it (see runChat / askAbout there).
+   Text only; main.js runs it (see runTree / chatMenu there).
 
    Tokens: {p} your name, {c} their catchphrase, {isle} the island, {season}, {fruit} the island's fruit.
    [id] in a line is another islander's name. A line that names someone only shows when that islander lives here.

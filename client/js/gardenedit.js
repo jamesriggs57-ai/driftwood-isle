@@ -14,6 +14,10 @@
      Move takes the squares and the plants of yours on them to a new spot; they join any garden they touch, or start one.
      Take out clears the squares back to grass, and plants of yours on them come out as above. A garden cut in two
      becomes two gardens. Picking every square of one garden moves or takes out that garden whole, fence and all.
+   v1.107 The garden you're working on (the one you tapped, or the nearest when you opened the editor) shows in the bar:
+     its plant name, squares, planted, ready and how many need water, and a Garden button that opens or hides the
+     same menu its stake or sign gives (harvest, water, plant, fence, gate, decorations, take out) in a box that scrolls.
+     The box stays open or shut the way you left it. While it's open, that garden's squares are lightly outlined.
    It uses main.js's overhead view (magicMode with kind 'garden'): drag to look around, pinch or the wheel to zoom.
    main.js builds C and calls createGardenEdit(C).
    ===================================================================== */
@@ -40,7 +44,8 @@ export function createGardenEdit(C){
     if (!ctx){ let bd=12; for (const g of S().gardens||[]) for (const k of g.cells){ const [i,j]=parseCell(k), d=Math.hypot(i*CELL-pp.x, j*CELL-pp.z); if (d<bd){ bd=d; ctx=g; } } }
     if (o.g){ const cs=o.g.cells.map(parseCell), [ci,cj]=centerCell(cs); at.set(ci*CELL, 0, cj*CELL); const span=Math.max(...cs.map(([i,j])=>Math.max(Math.abs(i-ci),Math.abs(j-cj))))*2*CELL; dist=Math.max(11, Math.min(30, span*1.5+9)); }
     at.y=C.groundY(at.x, at.z);
-    E={ kind:'garden', camT:at, dist, minD:7, phase:'pick', mode:'plants', sel:new Set(), whole:null, squares:new Set(), sqOn:false, ctx, marks:new THREE.Group(), ghost:null, ask:false, msg:'' };
+    E={ kind:'garden', camT:at, dist, minD:7, phase:'pick', mode:'plants', sel:new Set(), whole:null, squares:new Set(), sqOn:false, ctx, marks:new THREE.Group(), ghost:null, ask:false, msg:'',
+      info:(C.settings()||{}).geMenu!==false };   // v1.107 the garden's menu box: open unless you shut it last time
     C.scene.add(E.marks);
     if (o.g) pickWhole(o.g); else if (o.rec && isMine(o.rec)) E.sel.add(o.rec);
     drawMarks(); return E; }
@@ -83,12 +88,29 @@ export function createGardenEdit(C){
   const sqWord = n => `${n} square${n===1?'':'s'}`;
 
   function drawMarks(){ const m=E.marks; while (m.children.length) m.remove(m.children[0]); if (E.phase!=='pick') return;
+    const cg=menuGarden();   // v1.107 the garden the menu is about, lightly outlined so you can tell which one it is
+    if (cg && E.whole!==cg){ const tiles=new THREE.InstancedMesh(TILE_GEO, new THREE.MeshBasicMaterial({ color:0xffffff, transparent:true, opacity:0.18, depthWrite:false }), cg.cells.length), d=new THREE.Object3D();
+      cg.cells.forEach((k,n)=>{ const [i,j]=parseCell(k), x=i*CELL, z=j*CELL; d.position.set(x, topY(x,z)+0.03, z); d.updateMatrix(); tiles.setMatrixAt(n, d.matrix); }); tiles.frustumCulled=false; m.add(tiles); }
     const mat=new THREE.MeshBasicMaterial({ color:SEL_C, transparent:true, opacity:0.9, depthWrite:false });
     for (const rec of (E.mode==='soil' ? mineOn(E.squares) : E.sel)){ const r=new THREE.Mesh(RING_GEO, mat); r.position.set(rec.x, C.groundY(rec.x, rec.z)+0.06, rec.z); if (!soft(rec)) r.scale.setScalar(1.8); m.add(r); }
     const cs0 = E.mode==='soil' ? [...E.squares] : E.whole ? E.whole.cells : null;
     if (cs0 && cs0.length){ const cs=cs0, tiles=new THREE.InstancedMesh(TILE_GEO, new THREE.MeshBasicMaterial({ color:SEL_C, transparent:true, opacity:0.32, depthWrite:false }), cs.length), d=new THREE.Object3D();
       cs.forEach((k,n)=>{ const [i,j]=parseCell(k), x=i*CELL, z=j*CELL; d.position.set(x, topY(x,z)+0.05, z); d.updateMatrix(); tiles.setMatrixAt(n, d.matrix); }); tiles.frustumCulled=false; m.add(tiles); } }
   function redraw(){ if (!E) return; drawMarks(); C.renderBar(); }
+  /* ---------- v1.107 the garden's own menu, inside the editor ---------- */
+  const ctxGarden = () => E && E.ctx && (S().gardens||[]).includes(E.ctx) ? E.ctx : null;
+  const menuGarden = () => E && E.info && E.phase==='pick' && !E.ask ? ctxGarden() : null;
+  // after the menu changes things (a harvest, a fence, taking the garden out), drop picks that are gone and draw again
+  function refresh(){ if (!E) return; const s=S();
+    for (const r of [...E.sel]) if (!s.plants.includes(r)) E.sel.delete(r);
+    if (E.whole && !(s.gardens||[]).includes(E.whole)){ E.whole=null; E.sel.clear(); }
+    if (E.ctx && !(s.gardens||[]).includes(E.ctx)) E.ctx=null;
+    if (E.squares.size){ const all=new Set((s.gardens||[]).flatMap(g=>g.cells)); for (const k of [...E.squares]) if (!all.has(k)) E.squares.delete(k); }
+    redraw(); }
+  // the line about the garden, and the Garden button that opens or shuts its menu
+  function gardenRow(){ const g=ctxGarden(); if (!g) return ''; const f=C.gardenFacts(g), need=f.dry.length;
+    return `<div class="row2"><div class="msg"><b>${f.name ? f.name+' garden' : 'This garden'}</b> · ${f.line}${need?` · ${need} need${need===1?'s':''} water`:''}</div><button class="tool${E.info?' on':''}" id="geInfo" style="flex:0 0 auto;padding:4px 12px">${E.info?'Hide':'Garden'}</button></div>`
+      + (E.info ? `<div id="geMenu" style="max-height:min(38vh,360px);overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:2px 2px 0"></div>` : ''); }
 
   /* ---------- moving ---------- */
   // a copy to show while moving. three.js copies userData as JSON and a model's userData points back at its plant, so it is left off the copy.
@@ -211,13 +233,19 @@ export function createGardenEdit(C){
       const msg = w ? `The whole garden: ${sqWord(n)}, ${word(mine)}.` : n ? `${sqWord(n)} of soil picked${mine?`, with ${word(mine)} of yours on them`:''}. Tap more, or tap one again to drop it.` : 'Tap soil squares to pick them. Your plants on them go along when you move them. Drag to look around.';
       h=`<div class="row2"><b style="flex:1">Garden editor</b>${modeBtns()}</div>
         <div class="row2"><div class="msg">${msg}</div></div>
+        ${gardenRow()}
         <div class="tools">${ctx && !(w===ctx) ? '<button class="tool" id="geWhole">Whole garden</button>' : ''}${ctx && empty.length && !allEmpty ? `<button class="tool" id="geEmpty">Empty squares</button>` : ''}${n ? '<button class="tool" id="geClear">Clear</button><button class="tool" id="geOut">Take out</button><button class="tool on" id="geMove">Move</button>' : ''}<button class="tool" id="geDone" style="flex:0 0 auto;padding:6px 16px">Done</button></div>`; }
     else { const n=E.sel.size, g=E.whole;
       const msg = g ? `The whole garden: ${g.cells.length} square${g.cells.length===1?'':'s'}, ${word(n)}.` : n ? `${word(n)} picked. Tap more to add them, or tap one again to drop it.` : 'Tap plants you planted to pick them. Tap a garden\'s soil or stake for the whole garden. Drag to look around.';
       h=`<div class="row2"><b style="flex:1">Garden editor</b>${modeBtns()}</div>
         <div class="row2"><div class="msg">${msg}</div></div>
+        ${gardenRow()}
         <div class="tools">${E.ctx && S().gardens.includes(E.ctx) && E.whole!==E.ctx ? '<button class="tool" id="geWhole">Whole garden</button>' : ''}${n||g ? '<button class="tool" id="geClear">Clear</button><button class="tool" id="geOut">Take out</button><button class="tool on" id="geMove">Move</button>' : ''}<button class="tool" id="geDone" style="flex:0 0 auto;padding:6px 16px">Done</button></div>`; }
+    const keep=bar.querySelector('#geMenu'), top0=keep ? keep.scrollTop : 0;   // the menu box keeps its scroll when the bar redraws
     bar.innerHTML=h; const on=(id,fn)=>{ const b=bar.querySelector('#'+id); if (b) b.onclick=fn; };
+    const box=bar.querySelector('#geMenu'), mg=ctxGarden();
+    if (box && mg){ C.gardenMenu(mg, box, { refresh, gone:refresh, gateNear:()=>[E.camT.x, E.camT.z] }); box.scrollTop=top0; }
+    on('geInfo', ()=>{ E.info=!E.info; const st=C.settings(); if (st){ st.geMenu=E.info; C.save(); } C.Snd.click(); redraw(); });
     on('geWhole', ()=>{ if (E.mode==='soil') E.squares=new Set(E.ctx.cells); else pickWhole(E.ctx); C.Snd.click(); redraw(); });
     on('geEmpty', ()=>{ E.squares=new Set(emptyOf(E.ctx)); C.Snd.click(); redraw(); });
     on('geModeP', ()=>setMode('plants')); on('geModeS', ()=>setMode('soil'));
@@ -238,5 +266,5 @@ export function createGardenEdit(C){
   function near(x, z, r=7){ const s=S(); if (s.plants.some(p=>isMine(p) && p.x<500 && Math.abs(p.x-x)<r && Math.abs(p.z-z)<r)) return true;
     for (const g of s.gardens||[]) for (const k of g.cells){ const [i,j]=parseCell(k); if (Math.abs(i*CELL-x)<r && Math.abs(j*CELL-z)<r) return true; } return false; }
 
-  return { start, cleanup, tap, grab, drag, renderBar, near, get state(){ return E; }, _dev:{ liftGhost, setAnchor, turn, putDown, takeOut, pickWhole, toggle, setMode, plan:()=>E&&E.plan } };
+  return { start, cleanup, tap, grab, drag, renderBar, near, refresh, get state(){ return E; }, _dev:{ liftGhost, setAnchor, turn, putDown, takeOut, pickWhole, toggle, setMode, plan:()=>E&&E.plan } };
 }

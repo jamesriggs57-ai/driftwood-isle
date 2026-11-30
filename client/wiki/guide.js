@@ -105,6 +105,8 @@ ${note('Guest mode caps your wallet at 10,000 clams. Make an account to lift it.
 <tr><td>House</td><td>Up to 12 squares, fewer styles</td><td>Up to 20 x 20, four floors</td></tr>
 <tr><td>Friends, trips, loans, income</td><td>No</td><td>Yes</td></tr></table>
 <p>Sign in with an emailed 6-digit code, no password. Making an account can carry your guest island over, or start fresh in the island maker. Hilly, mountainous and cliff islands get a waterfall.</p>
+<h3>Playing on more than one device</h3>
+<p>An account island is the same on every device. If you play on one device while the game is still open on another, the other one notices when you go back to it or when it next tries to save: it shows a short note, saves nothing, and reloads your newest save. Anything done in that older tab after you switched is not kept, so your progress on the device you were really playing on is never undone.</p>
 <h3>Loading</h3>
 <p>When you open the game, a loading screen shows while it signs you in and builds your island, then you go straight in. The name and island boxes only appear when you're starting a brand new island. Boat trips, visits to a friend and sailing home show a <b>Sailing to</b> screen with the island's name instead, and drop you onto the island when it's ready. If loading takes longer than 25 seconds, a <b>Reload</b> button appears.</p>
 <p>In the island maker, <b>Reroll</b> makes a whole new island, not the same one turned round: the shape of the coast (bays and headlands), where the hills and the river's spring are, where the shops and houses go, and which way Wendell's isles will rise. The preview shows the island as it will be, with the far shore.</p>
@@ -806,7 +808,8 @@ ${note('Relics can\'t be sold, gifted, mailed or traded. A storage chest holds t
 <li>Other islanders <b>gossip</b> about how stories are going. That's where most hints come from.</li>
 <li>The Island Board's <b>Island stories</b> page has one line per open dream, no checklists.</li>
 <li><b>Helpers</b>: islanders at friendship 10+ can be asked "Want to help with something?" for a boost (+1 coral starter a day, +10 planks a day) and +1 friendship a week.</li>
-<li>If a dream's holder moves away, another islander takes it over. A keeper who moves away <b>sells the business</b> to the next islander; your stake stays.</li></ul>
+<li>If a dream's holder moves away, another islander takes it over. A keeper who moves away <b>sells the business</b> to the next islander; your stake stays.</li>
+<li><b>The mainland</b>: a step that needs planks before Bramble's workshop is open takes <b>4 wood a plank</b> instead, and a step that needs iron fittings before the forge is built takes <b>5 iron a fitting</b>. The keeper sends it to someone on the mainland, so it costs the same. Once the workshop or forge is on the island, those steps ask for planks or fittings. Wood and iron sent this way don't count toward the workshop or forge stakes.</li></ul>
 <h3>Rough order</h3>
 ${steps(['The Reef (Gill, Sprig, Marlo) and Bramble\'s workshop dream start early.',
  'Clover Meadow rises: Hollis\'s apiary, then Mabel\'s tea room, and Barley\'s mill.',
@@ -900,12 +903,12 @@ ${note('The tower stands on a bigger stone base than the old one. Anything you h
 ${steps(['Find an <b>apprentice</b>: any islander at friendship 10+.',
  'Pay <b>200,000 + 30 iron + 30 stone + 20 planks</b>. Built on the crags overnight.',
  'The forge turns <b>5 iron into 1 iron fitting</b> overnight, up to 10 a day.'])}
-<p>It also makes iron furniture while you wait: Iron Lantern, Iron Gate, Weathervane, and the <b>Crowbar</b> for Hazel's wreck (3 iron + 1,500). Fittings finish the Driftwood Queen, the Reef Hall tank, the diving bell and the bathhouse pipes. Stake after 10 fittings.</p>
+<p>It also makes iron furniture while you wait: Iron Lantern, Iron Gate, Weathervane, and the <b>Crowbar</b> for Hazel's wreck (3 iron + 1,500). Fittings finish the Driftwood Queen, the Reef Hall tank, the diving bell and the bathhouse pipes; before the forge is built those take 5 iron a fitting, sent to the mainland. Stake after 10 fittings.</p>
 `},
 
 { id:'reefhall', group:'stories', title:'Thistle\'s Reef Hall', html:`
 <p><b>Starts:</b> when the reef reaches Thriving. Thistle dreams of a living exhibit.</p>
-${steps(['Marlo builds the giant tank: <b>100,000 + 10 iron fittings</b>, overnight.',
+${steps(['Marlo builds the giant tank: <b>100,000 + 10 iron fittings</b> (50 iron before the forge is built), overnight.',
  'Take <b>10 coral cuttings</b> in Cay Bay ("Take cutting" when you row up to grown coral; that coral drops back a day and regrows).',
  'Donate <b>every bay fish</b> to the museum.'])}
 <p>The next day a round glass hall opens beside the museum with a glass tunnel through a reef. Thistle gives you a <b>Reef Tank</b> for your home. No stake.</p>
@@ -913,7 +916,7 @@ ${steps(['Marlo builds the giant tank: <b>100,000 + 10 iron fittings</b>, overni
 
 { id:'mill', group:'stories', title:'Barley\'s Mill', html:`
 <p><b>Starts:</b> a day or three after Clover Meadow rises. Barley wants the old windmill working.</p>
-${steps(['<b>Sails</b>: workshop commission, 15 planks + 3 sailcloth, overnight. Sailcloth: Fennick about 1 day in 3, or 1 to 2 on a Shipwreck Cove beach. Fit them at the windmill.',
+${steps(['<b>Sails</b>: workshop commission, 15 planks + 3 sailcloth, overnight. Before the workshop is open, ask Barley instead: 60 wood + 3 sailcloth go to a sailmaker on the mainland and the sails are at the windmill the next day. Sailcloth: Fennick about 1 day in 3, or 1 to 2 on a Shipwreck Cove beach. Fit them at the windmill.',
  '<b>Millstone</b>: Thistle trades it for <b>3 fossils the museum doesn\'t have yet</b> (3 rare bugs or fish if every fossil is in). Arrives overnight.',
  'Sprig starts selling <b>wheat seeds</b>. The mill grinds 2 wheat into 1 flour overnight, up to 10 a day.',
  'Wendell wakes a stream beside it. Bring him <b>a fish from fresh water</b> (river or pond, any kind), <b>a fish from the sea</b>, <b>3 clay</b> and <b>5,000</b>. The water wheel doubles it to 20 a day.'])}
@@ -935,7 +938,7 @@ ${steps(['Clementine\'s project: <b>80,000 + 30 planks + 10 stone</b>. Opens nea
 { id:'bathhouse', group:'stories', title:'Tobin\'s Bathhouse', html:`
 <p><b>Starts:</b> once the Town Hall and wizard tower are up. Tobin's gran swore there was warm water under the island.</p>
 ${steps(['Give Wendell <b>3 Diviner\'s Elixirs</b>. Five patches of steaming ground appear. Dig them: only one is real.',
- 'Marlo pipes it: <b>15,000 + 6 iron fittings</b>. The pool fills overnight.',
+ 'Marlo pipes it: <b>15,000 + 6 iron fittings</b> (30 iron before the forge is built). The pool fills overnight.',
  'Clementine\'s project: <b>100,000 + 60 planks + 20 stone</b>.',
  'Sprig mixes <b>bath salts</b> (2 flowers + 1 weeds a jar). Stock the lounge with 10 (needs the tea room). Islanders soak from 6 to 10pm.',
  'Upgrades: steam room (40,000 + 20 stone + 10 planks), then rock pools (80,000 + 30 stone).'])}
@@ -957,9 +960,9 @@ ${steps(['Give Wendell <b>3 Diviner\'s Elixirs</b>. Five patches of steaming gro
 { id:'wreck', group:'stories', title:'Hazel\'s Shipwreck', html:`
 <p><b>Starts:</b> a day or three after Sandpiper Dunes rises. Hazel finds a page from a captain's logbook.</p>
 ${steps(['<b>Portholes</b>: ask Marlo about glass for a diving bell. He wants <b>3 brass portholes</b> off the Saltwren. From then on one washes up on your beach each day until you have three.',
- '<b>Diving bell</b>: Marlo\'s glass (the portholes + 12,000, on the sand the next day), a frame from the workshop (25 planks), and 6 iron fittings. Put it together at the wreck.',
+ '<b>Diving bell</b>: Marlo\'s glass (the portholes + 12,000, on the sand the next day), a frame from the workshop (25 planks), and 6 iron fittings. Before the workshop is open, Marlo sends 100 wood to the mainland for the frame and it reaches the wreck the next day. Before the forge is built, the fittings are 30 iron. Put it together at the wreck.',
  '<b>Deck</b>: open straight away.',
- '<b>Hold</b>: needs Pemberton\'s crowbar (3 iron + 1,500, needs the forge).',
+ '<b>Hold</b>: needs Pemberton\'s crowbar (3 iron + 1,500). Before the forge is built he has one from the mainland smith for the same price.',
  '<b>Cabin</b>: needs Marlo\'s lantern lens. Take the <b>Saltwren Lantern</b> hanging in the hold, then bring it to Marlo with <b>a moonpearl</b> and 3,000. Ready the next day.',
  '<b>Vault</b>: needs 4 treasure chart pieces. They wash up on trip beaches once the cabin is open (50% on Shipwreck Cove, 15% on a themed island, 6% on a plain one).'])}
 <p>Each part holds two pieces of salvage furniture and pages of the <i>Saltwren</i>'s logbook (12 in all; reread them with Hazel or at the wreck). The day after the vault opens, <b>Hazel's Antiques</b> opens near the museum with three pieces of salvage a day, and offers a stake.</p>

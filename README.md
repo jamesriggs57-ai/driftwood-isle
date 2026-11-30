@@ -697,6 +697,23 @@ Code: `client/index.html` (`#loadView`, the small inline script after `#start`, 
 - Tests: `/mnt/project-files/driftwood-plans/tests/loading` (`inline.test.mjs`, `main.test.mjs` with MODE=new|home|trip|visit|magic, `boot.test.mjs` with FLOW=signedin|visit|visitfail).
 - Save: nothing new.
 
+## v1.103: an old tab can't save over newer progress
+Code: `online.js` (search `v1.103`: `pbase`, `psnap`, `otherDevice`, `staleTab`).
+- **The bug.** On a save conflict (409) or a live pull, an account tab merged in the server's island part (`WORLD_KEYS`) but kept its own player part (`PLAYER_KEYS`: bag, quests, clams, ...) and saved it over the server. A tab left open on one device while you played on another would bring back finished quests, undo bag changes and so on, while keeping newer island things like shop investments. Trips and visits did the same through `refreshOwn`.
+- **The fix.** `pbase` is the player part as the server last had it (set on load, after every successful push, and after server bag changes in `applyServerBag`). Only your own devices and tabs change the player part (residents write only `WORLD_KEYS`; mail and trades are version-checked and come back through `applyServerBag`). So when the server's player part is neither `pbase` nor this tab's, another device played: the tab stops saving (`blocked`), shows a banner and reloads the newest save. Checked on a 409 (account, trip, visit), on pulls, and when the tab becomes visible again (`pullWorld`).
+- A plain letter claim no longer sets `ownVer` to the server's version (the save doesn't change, and that version could be newer than the tab, which would let a stale push through with no conflict).
+- Save: nothing new.
+
+## v1.104: the mainland (wood and iron stand in for planks and fittings)
+Code: `main.js` (search `v1.104`: `forgeUp`, `workshopUp`, `mainland`, `mainlandSay`, `mainlandNote`, `shortOf`, `BELL_FIT`, `BELL_FRAME`, `frameArrived`).
+- **Rule.** Before the workshop is open (`SY.shop.st==='open'`), a story need for planks becomes wood at `PLANK_WOOD` (4) a plank. Before the forge is built (`SY.forge.st==='open'`), a need for fittings becomes iron at `FIT_IRON` (5) a fitting. Same cost; the keeper says they'll send it to the mainland. Once the building exists the need goes back to planks or fittings.
+- **Where.** `TEA_PROJECT`, `POST_PROJECT`, `BATH_PROJECT`, `PIPE`, `REEF_TANK` and the steam room in `BATH_UP` keep the old list in `raw` and a `need` getter that runs it through `mainland`, so every panel, hint and check reads the live cost. `boatNeed` does the same (`boatRaw` is the old list).
+- **Commissions with no workshop.** Mill sails: the mill holder offers "New sails for the mill?" (60 wood + 3 sailcloth), `SY.mill.mainDay`; the sails are at the windmill the next day and fit from `millAct`. Bell frame: Marlo offers "A frame for the bell?" (100 wood), `SY.wreck.frameDay`; the frame is at the wreck the next day. Both commissions hide at the workshop while one of these is on its way.
+- **Bell fittings.** `wreckAct` takes `mainland(BELL_FIT)` (30 iron before the forge). Crowbar: Pemberton sells it before the forge for the same 3 iron + 1,500.
+- Mainland wood and iron don't touch `SY.shop.made` or `SY.forge.made`, so the workshop and forge stakes are unchanged.
+- Test hooks: `window.__game.v1104`.
+- Save: `SY.mill.mainDay`, `SY.wreck.frameDay` (deleted once used).
+
 ## Furniture crafting and bathroom set (version number set at merge)
 Code: `content.js` (search `HOME_WORK`, `buyOnly`, `// bathroom`), `decor4.js` (bathroom models), `main.js` (`studyFree`, `canStudy`, `chestLoot`, `SEAT_IDS`, `buyRow`), `wiki/wiki.js`, `wiki/guide.js`.
 - **Craftable home pieces.** 25 of the 30 kitchen and living room pieces plus 11 new bathroom pieces have woodworking plans (`HOME_WORK`, 36 recipes). None start known. Ways to learn: study one you own (any day; home pieces skip the one-a-day study limit), milestone batches (they follow the older plans in `WOOD_ORDER`, cheapest first, milestones every 9 points up to 195), or a Woodworking Plan item.

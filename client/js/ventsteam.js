@@ -1,4 +1,4 @@
-/* v1.102 steam rising out of the ground for Tobin's hot spring story: soft puffs that climb and spread, a low cushion of
+/* v1.105 steam rising out of the ground for Tobin's hot spring story: soft puffs that climb and spread, a low cushion of
    mist at the base, bubbles popping in the crack and rings rippling out from it. Big enough to spot from the usual camera
    on a phone. buildSteam() returns a group; call group.userData.tick(dt, t, night) each frame while it's in view. */
 import * as THREE from 'three';

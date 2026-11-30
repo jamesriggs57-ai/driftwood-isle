@@ -110,7 +110,7 @@ export const Snd = {
   dig(){ this.burst(this.t,0.22,0.45,'lowpass',500); },
   water(){ this.burst(this.t,0.5,0.25,'bandpass',3200,0.7); },
   splash(){ this.burst(this.t,0.45,0.4,'lowpass',1400,0.5); this.tone(700,this.t,0.15,0.08,'sine',null,300); },
-  blub(){ const t=this.t; this.tone(240+Math.random()*80,t,0.09,0.07,'sine',null,520); },   // v1.102 a bubble at the hot spring
+  blub(){ const t=this.t; this.tone(240+Math.random()*80,t,0.09,0.07,'sine',null,520); },   // v1.105 a bubble at the hot spring
   plip(){ this.tone(1100,this.t,0.06,0.18,'sine',null,700); },
   coin(){ const t=this.t; this.tone(988,t,0.08,0.18,'square'); this.tone(1319,t+0.07,0.22,0.18,'square'); },
   jingle(){ const t=this.t; [523,659,784,1047].forEach((f,i)=>this.tone(f,t+i*0.09,0.35,0.25,'triangle')); },

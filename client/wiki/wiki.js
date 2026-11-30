@@ -1,7 +1,7 @@
 /* Driftwood Isle wiki. Guide text lives in guide.js; every catalog table is built here from the game's own
    data (../js/content.js, ../js/achieve.js), so prices, seasons and rarities always match the live game. */
 import { ITEMS, rarityLabel, RARITY_COLORS, RESIDENTS, TOOLS, BACKPACKS, CROPS, RECIPES, WOODWORK, RARE_WORK,
-  WOOD_START, WOOD_TEN, PLANTS, FOREIGN_FRUIT_PRICE, SHOPS, whereText } from '../js/content.js';
+  WOOD_START, WOOD_TEN, HOME_SET, PLANTS, FOREIGN_FRUIT_PRICE, SHOPS, whereText } from '../js/content.js';
 import { ACHIEVEMENTS, ACH_GROUPS } from '../js/achieve.js';
 // v1.40: these add the new tables, table pieces and Enchanting Scrolls to ITEMS/WOODWORK, and hold the enchanting rules (no DOM, no THREE)
 import { benchFor, toolBench, BENCH_IDS, NEW_BENCHES, BENCH_PIECES } from '../js/benches-core.js';
@@ -54,6 +54,8 @@ function furnWhere(i){
   if (i.legendary) return 'Woodworking (rare plan)';
   const s = { stall:'Pemberton\'s', home:'Pemberton\'s shelf', trip:'Trip islands', story:'Island stories', rare:'Fennick\'s cart', craft:'Woodworking',
     party:'Party game prize', gift:'Museum gift', favor:'Favor gift' }[i.shop];
+  if (i.buyOnly) return 'Pemberton\'s only (can\'t be made)';
+  if (HOME_SET.includes(i.id)) return 'Pemberton\'s, or make it';
   if (s) return s;
   if (i.shop==='backroom') return 'Pemberton\'s back room';   // v1.44
   if (i.shop==='pemberton-order') return 'Ask Pemberton (after woodworking)';   // v1.64 sewing machine
@@ -66,6 +68,7 @@ const TABLE_NAME = ['Anywhere', 'Workbench', 'Carpenter\'s Bench', 'Master Workb
 function woodLearn(r, start, ten){
   const b=NEW_BENCHES.find(x=>x.id===r.id); if (b) return `After ${b.kinds} different things made${b.after?`, one a ${esc(name(b.after))}`:''}`;
   const p=BENCH_PIECES.find(x=>x.id===r.id); if (p) return `Build a ${esc(name(BENCH_IDS[p.bench-1]))}`;
+  if (HOME_SET.includes(r.id)) return 'Study one you bought (any day), milestone or plan';
   return start.has(r.id)?'Known from the start':ten.has(r.id)?'After 3 starting pieces and 10 things made':'Milestone, plan or study';
 }
 

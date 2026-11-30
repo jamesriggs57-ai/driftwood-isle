@@ -1234,9 +1234,9 @@ furn('cauldron','Bubbling Cauldron',8000,0.6,{shop:'favor',glow:true,rarity:FR.v
 furn('kcounter','Butcher Block Counter',1200,0.62,C);
 furn('kcabinet','Tiled Kitchen Counter',1100,0.62,C);
 furn('ksink','Farmhouse Sink',2400,0.66,U);
-furn('pumpsink','Copper Pump Sink',5800,0.6,R);
+furn('pumpsink','Copper Pump Sink',5800,0.6,{buyOnly:true,...R});
 furn('range','Enamel Cook Range',3800,0.55,{glow:true,...U});
-furn('breadoven','Brick Bread Oven',7400,0.7,{glow:true,...R});
+furn('breadoven','Brick Bread Oven',7400,0.7,{glow:true,buyOnly:true,...V});
 furn('icebox','Retro Icebox',2900,0.45,U);
 furn('pantry','Pantry Cupboard',2600,0.55,U);
 furn('hutch','Dish Hutch',3200,0.62,U);
@@ -1250,18 +1250,84 @@ furn('churn','Butter Churn',950,0.3,C);
 // living room and lounging
 furn('sofa','Plush Sofa',3800,1.0,U);
 furn('loveseat','Floral Loveseat',2200,0.75,C);
-furn('chesterfield','Chesterfield Sofa',8800,1.0,R);
+furn('chesterfield','Chesterfield Sofa',8800,1.0,{buyOnly:true,...R});
 furn('recliner','Cozy Recliner',3400,0.6,U);
 furn('wingback','Wingback Chair',2900,0.48,U);
 furn('clubchair','Leather Club Chair',3100,0.52,U);
-furn('chaise','Velvet Chaise Lounge',6200,0.9,R);
-furn('daybed','Rattan Daybed',6800,1.05,R);
+furn('chaise','Velvet Chaise Lounge',6200,0.9,{buyOnly:true,...R});
+furn('daybed','Rattan Daybed',6800,1.05,{buyOnly:true,...V});
 furn('sunlounger','Striped Sun Lounger',1400,0.95,C);
 furn('deckchair','Canvas Deck Chair',900,0.4,C);
 furn('adirondack','Adirondack Chair',1300,0.48,C);
 furn('beanbag','Corduroy Beanbag',1100,0.5,C);
 furn('pouf','Leather Pouf',700,0.32,C);
 furn('coffeetable','Coffee Table',1200,0.62,C);
+// v1.106 bathroom
+furn('btoilet','Pull-Chain Toilet',1800,0.5,U);
+furn('pedsink','Pedestal Sink',1100,0.42,C);
+furn('bvanity','Washstand Vanity',2600,0.62,U);
+furn('bathtub','Porcelain Bathtub',3400,0.95,U);
+furn('shower','Glass Shower Stall',3600,0.62,U);
+furn('towelrack','Towel Rack',600,0.42,C);
+furn('bathmat','Fluffy Bath Mat',450,0.6,{flat:true,...C});
+furn('bathshelf','Ladder Bath Shelf',900,0.4,C);
+furn('hamper','Wicker Hamper',550,0.3,C);
+furn('bmirror','Standing Mirror',1600,0.45,U);
+furn('bathstool','Bath Stool',400,0.26,C);
+furn('clawtub','Clawfoot Bathtub',8400,1.0,{buyOnly:true,...R});
+furn('bathscreen','Stained Glass Screen',12000,0.75,{buyOnly:true,glow:true,...V});
+
+/* Kitchen, living room and bathroom pieces you can make. None is known at the start: buy one from Pemberton and study it at a
+   workbench (these can be studied any time, they don't use up the day's study), find or buy its Woodworking Plan, or get it in
+   a milestone batch (they come after the older plans, cheapest first). Every one needs a Workbench.
+   buyOnly pieces (a handful of rares and very rares) have no plan at all: Pemberton's shelf is the only way to get them, and
+   they never turn up in treasure chests. */
+export const HOME_WORK = [
+  // kitchen
+  { id:'kcounter',     mats:{ wood:4, stone:1, clay:1 } },
+  { id:'kcabinet',     mats:{ wood:3, stone:1, clay:1 } },
+  { id:'ksink',        mats:{ wood:4, clay:3, stone:1 } },
+  { id:'range',        mats:{ iron:1, clay:2, stone:2, wood:2 } },
+  { id:'icebox',       mats:{ wood:6, iron:1, clay:1 } },
+  { id:'pantry',       mats:{ wood:6, softwood:2, iron:1 } },
+  { id:'hutch',        mats:{ wood:8, clay:1, iron:1 } },
+  { id:'potrack',      mats:{ wood:4, iron:1, clay:1 } },
+  { id:'spicerack',    mats:{ wood:3, clay:1 } },
+  { id:'kisland',      mats:{ wood:12, stone:3, clay:1 } },
+  { id:'kstool',       mats:{ wood:4, softwood:2 } },
+  { id:'kitchentable', mats:{ wood:8, iron:1 } },
+  { id:'kchair',       mats:{ wood:5, softwood:2 } },
+  { id:'churn',        mats:{ wood:5, clay:1 } },
+  // living room
+  { id:'sofa',         mats:{ wood:8, weed:12, iron:1 } },
+  { id:'loveseat',     mats:{ wood:2, weed:6, iron:1 } },
+  { id:'recliner',     mats:{ wood:6, weed:10, iron:1 } },
+  { id:'wingback',     mats:{ wood:6, weed:8, iron:1 } },
+  { id:'clubchair',    mats:{ wood:5, weed:8, iron:1 } },
+  { id:'sunlounger',   mats:{ wood:6, softwood:4, weed:6 } },
+  { id:'deckchair',    mats:{ wood:4, softwood:3, weed:4 } },
+  { id:'adirondack',   mats:{ wood:10, softwood:4 } },
+  { id:'beanbag',      mats:{ weed:12, softwood:4 } },
+  { id:'pouf',         mats:{ weed:8, wood:2, softwood:1 } },
+  { id:'coffeetable',  mats:{ wood:10, softwood:2 } },
+  // bathroom
+  { id:'btoilet',      mats:{ clay:3, wood:2 } },
+  { id:'pedsink',      mats:{ clay:2, wood:1 } },
+  { id:'bvanity',      mats:{ wood:6, clay:2, stone:2 } },
+  { id:'bathtub',      mats:{ clay:3, iron:1, wood:2 } },
+  { id:'shower',       mats:{ stone:2, clay:2, iron:1 } },
+  { id:'towelrack',    mats:{ wood:3, softwood:2, weed:4 } },
+  { id:'bathmat',      mats:{ weed:10 } },
+  { id:'bathshelf',    mats:{ wood:6, softwood:2, weed:2 } },
+  { id:'hamper',       mats:{ softwood:3, weed:5 } },
+  { id:'bmirror',      mats:{ wood:4, seaglass:1 } },
+  { id:'bathstool',    mats:{ wood:3, softwood:1 } },
+];
+export const HOME_SET = HOME_WORK.map(r=>r.id);
+WOODWORK.push(...HOME_WORK);
+// milestone batches hand them out after the older plans, cheapest first, with a milestone for every 3 (same 9-point spacing)
+WOOD_ORDER.push(...HOME_WORK.map(r=>r.id).sort((a,b)=>ITEMS[a].buy-ITEMS[b].buy || a.localeCompare(b)));
+while (WOOD_MILESTONES.length*WOOD_BATCH < WOOD_ORDER.length) WOOD_MILESTONES.push(WOOD_MILESTONES[WOOD_MILESTONES.length-1]+9);
 
 /* ---------- Themed favors (v1.19) ----------
    Every islander, shopkeeper, Clementine, Professor Thistle and Wendell asks for things that fit who they are, and pays you

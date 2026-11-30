@@ -717,3 +717,12 @@ Code: `main.js` (search `v1.104`: `forgeUp`, `workshopUp`, `mainland`, `mainland
 ## v1.105: Hot spring steam you can see
 The five steaming vents in Tobin's hot spring story, and the real spring once it's dug, now send up tall plumes of soft steam with a low mist at the base, bubbles popping in the crack and rings rippling out. The real spring is bigger, with a patch of hot water. All five vents look the same, so the dig still decides. Steam dims at night, taps go through it, and there's a quiet bubbling sound right next to a vent.
 Code: new `ventsteam.js` (`buildSteam`); main.js (search `v1.105`): `ventSteam`, the vent and found stages in `refreshBath`; audio.js `blub`. Wiki: Tobin's bathhouse steps.
+
+## v1.106: Furniture crafting and bathroom set
+Code: `content.js` (search `HOME_WORK`, `buyOnly`, `// bathroom`), `decor4.js` (bathroom models), `main.js` (`studyFree`, `canStudy`, `chestLoot`, `SEAT_IDS`, `buyRow`), `wiki/wiki.js`, `wiki/guide.js`.
+- **Craftable home pieces.** 25 of the 30 kitchen and living room pieces plus 11 new bathroom pieces have woodworking plans (`HOME_WORK`, 36 recipes). None start known. Ways to learn: study one you own (any day; home pieces skip the one-a-day study limit), milestone batches (they follow the older plans in `WOOD_ORDER`, cheapest first, milestones every 9 points up to 195), or a Woodworking Plan item.
+- **Recipes.** Every recipe with a sell price kept from the shop uses at least one scarce material (iron, clay or seaglass). Pure wood, softwood and weed pieces fall under the mass-material sell rule (materials x1.15), a little under their old shop sell price.
+- **Buy-only rares** (`buyOnly:true`): Copper Pump Sink, Chesterfield Sofa, Velvet Chaise Lounge, Clawfoot Bathtub (Rare); Brick Bread Oven, Rattan Daybed, Stained Glass Screen (Very rare). No plan, can't be studied, not in treasure chests, marked "can't be made" in the shop.
+- **Bathroom set.** Pull-Chain Toilet (sit), Pedestal Sink, Washstand Vanity, Porcelain Bathtub, Glass Shower Stall, Towel Rack, Fluffy Bath Mat (flat), Ladder Bath Shelf, Wicker Hamper, Standing Mirror, Bath Stool (sit), plus the two buy-only rares. Sold at Pemberton's like other furniture.
+- Tests: `/mnt/project-files/driftwood-plans/tests/furniture-crafting` (`t-home.mjs`, also with PHONE=1; `t-wiki.mjs`).
+- Save: nothing new beyond learned plans in `S.craft`.

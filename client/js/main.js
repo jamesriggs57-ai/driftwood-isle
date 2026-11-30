@@ -4,7 +4,7 @@
    ===================================================================== */
 import * as THREE from 'three';
 import { TAU, clamp, lerp, smooth, mulberry32, hashStr, hash2, vnoise, fbm, weightedPick, inHours, inMonths, fmt, polyDist, segDist, Time, seasonOf } from './util.js';
-import { WOOD_START, WOOD_TEN, WOOD_ORDER, WOOD_MILESTONES, WOOD_PLAN_PRICE, WOOD_TEN_KINDS, WOOD_TEN_MADE, WOOD_BATCH, WOOD_PER_KIND, WOOD_MS_PER_DAY } from './content.js';
+import { WOOD_START, WOOD_TEN, WOOD_ORDER, WOOD_MILESTONES, WOOD_PLAN_PRICE, WOOD_TEN_KINDS, WOOD_TEN_MADE, WOOD_BATCH, WOOD_PER_KIND, WOOD_MS_PER_DAY, HOME_SET } from './content.js';
 import { TICKET_THEMES } from './content.js';   // v1.39 fixes: captain's parting line
 import { TIPS } from './content.js';   // v1.82 fishing tips: spots, fast water
 import { ITEMS, NATIVE_FRUITS, PLANTS, TOOLS, WOODWORK, BACKPACKS, BASE_SLOTS, HOUSE_LEVELS, RESIDENTS, DIALOGUE, PEDDLER, EVENTS, rarityLabel, RARITY_COLORS, SHOPS, INVEST, KEEPERS, MUSEUM, BUILD,
@@ -49,6 +49,7 @@ import { buildBike, MODEL, M, mk, G, outline, windowMat, glowMats, glowMat, glow
 import './furn.js';
 import './decor2.js';
 import './decor3.js';   // v1.97 kitchen and living room furniture
+import './decor4.js';   // v1.106 bathroom furniture
 import './shoprare-models.js';   // v1.44 shop rewards: models
 import { createShopRare } from './shoprare.js';   // v1.44 back room, rare shelves, what's biting
 import { addAura, buildBottle } from './rare.js';
@@ -1472,7 +1473,7 @@ class Furniture extends Ent {
    Where to sit is read off the model itself: a ray down finds the seat (or mattress), rays out from just above it find the back,
    and you face away from the back (or away from where you stood, on a stool or a beanbag). */
 const SEAT_IDS=new Set(['stool','bench','armchair','ottoman','rocker','driftchair','stumpstool','stumpbench','carvebench','cloudbag','eggchair','porchswing','blanket',
-  'kstool','kchair','sofa','loveseat','chesterfield','recliner','wingback','clubchair','deckchair','adirondack','beanbag','pouf']);   // v1.97
+  'kstool','kchair','sofa','loveseat','chesterfield','recliner','wingback','clubchair','deckchair','adirondack','beanbag','pouf', 'bathstool','btoilet']);   // v1.97
 const BED_IDS=new Set(['bed','fourposter','hammock','chaise','daybed','sunlounger']);
 const TABLE_IDS=new Set(['table','desk','sidetable','longtable','captaindesk','stumptable','vanity','chesstable','kisland','kitchentable','coffeetable']);
 function seatKind(id){ id=String(id||''); if (SEAT_IDS.has(id)) return 'sit'; if (BED_IDS.has(id)) return 'lie'; if (TABLE_IDS.has(id)) return 'table';
@@ -7358,10 +7359,13 @@ function woodProgress(){ const C=S.craft, got=[]; if (!C) return got; const scor
     for (const id of woodUnknown().slice(0,WOOD_BATCH)) if (learnWood(id)) got.push(id); }
   save(); return got; }
 // Studying a piece you own teaches its plan. One a day. The piece stays yours.
+// Kitchen, living room and bathroom pieces (HOME_SET) can be studied any time: you already paid Pemberton for the first one.
 const studyToday = () => !!S.craft && S.craft.studied===today();
+const studyFree = id => HOME_SET.includes(id);   // v1.106 kitchen, living room and bathroom pieces can be studied any day
+const canStudy = id => studyFree(id) || !studyToday();
 function studyable(){ const have=new Set([...S.inv.map(s=>s.id), ...(S.placed||[]).map(p=>p.id)]);
   return WOODWORK.filter(r=>!r.plan && have.has(r.id) && !knowsWood(r.id)); }
-function studyPiece(id){ if (!S.craft || studyToday() || knowsWood(id)) return false; S.craft.studied=today(); learnWood(id); Snd.fanfare();
+function studyPiece(id){ if (!S.craft || !canStudy(id) || knowsWood(id)) return false; if (!studyFree(id)) S.craft.studied=today(); learnWood(id); Snd.fanfare();
   toast(`You worked out how the ${ITEMS[id].name} is put together!`, thumb(id), 'new', 'It\'s in Woodworking now.'); return true; }
 function craftFits(r, k){
   // Simulate the bag: take the materials out, put the results in. Never lose materials to a full bag.
@@ -7427,8 +7431,10 @@ function openCraft(start){
     h+=rareCraftSection();
     // v1.34: study a piece you own to work out its plan
     const st=studyable();
-    if (st.length){ h+=`<div class="notice" data-sgrp><b>Study a piece</b> <span class="muted">· ${studyToday()?'You\'ve studied something today. Try again tomorrow.':'Take a close look at something you own to learn how it\'s made. One a day.'}</span>`;
-      for (const r of st.slice(0,6)) h+=`<div class="row"${SQ.sk(ITEMS[r.id].name)} style="margin:8px 0 0"><img src="${thumb(r.id)}"><div class="grow"><div class="nm">${ITEMS[r.id].name}</div></div><button class="btn alt" data-study="${r.id}" ${studyToday()?'disabled':''}>Study</button></div>`;
+    if (st.length){ const free=st.some(r=>studyFree(r.id)), other=st.some(r=>!studyFree(r.id));
+      h+=`<div class="notice" data-sgrp><b>Study a piece</b> <span class="muted">· ${studyToday()&&!free?'You\'ve studied something today. Try again tomorrow.':'Take a close look at something you own to learn how it\'s made.'+(other?' One a day'+(free?', but kitchen, living room and bathroom pieces any time.':'.'):'')}</span>`;
+      st.sort((a,b)=>studyFree(b.id)-studyFree(a.id));   // the ones you can study now first
+      for (const r of st.slice(0,8)) h+=`<div class="row"${SQ.sk(ITEMS[r.id].name)} style="margin:8px 0 0"><img src="${thumb(r.id)}"><div class="grow"><div class="nm">${ITEMS[r.id].name}</div></div><button class="btn alt" data-study="${r.id}" ${canStudy(r.id)?'':'disabled'}>Study</button></div>`;
       h+='</div>'; }
     h+='<div class="tabs">'+[['all','All plans'],['now','Can make now']].map(([k,n])=>`<button class="tab${k===filter?' on':''}" data-f="${k}">${n}</button>`).join('')+'</div>';
     let shown=0;
@@ -7794,7 +7800,7 @@ const toolOutToday = () => { const ks=Object.keys(TOOLS); return ks[hashStr(toda
 function openShop(which, startTab){
   let tab=startTab||'buy', sel=-1; const sid=shopKey(which);
   const tabs = which==='rare' ? [['buy','Rare finds'],['sell','Sell']] : which==='stall' ? [['buy','Furniture'],...(SR.backOpen()?[['back','Back room']]:[]),['clothes','Clothes'],['home','Home goods'],['garden','Garden'],['tools','Tools'],['packs','Bags & bike'],['sell','Sell'],['invest','Invest']] : [['buy','Shop'],['sell','Sell'],['invest','Invest']];
-  const buyRow=(id,i,sold,price,orig)=>{ const it=ITEMS[id]; return `<div class="row"><img src="${thumb(id)}"><div class="grow"><div class="nm">${it.name}${it.kind==='furniture'&&it.rarity!==undefined?' '+rarityTag(it):''}</div><div class="sub">${fmt(price)} clams${orig&&orig!==price?` <s>${fmt(orig)}</s>`:''}${SR.onRareShelf(id)?' · <b style="white-space:nowrap">rare shelf</b>':''}${it.kind==='seed'?' · plant on grass':''}${it.kind==='sapling'?' · needs a shovel to plant':''}</div></div><button class="btn" data-b="${i}" ${sold||S.clams<price?'disabled':''}>${sold?'Sold':'Buy'}</button></div>`; };
+  const buyRow=(id,i,sold,price,orig)=>{ const it=ITEMS[id]; return `<div class="row"><img src="${thumb(id)}"><div class="grow"><div class="nm">${it.name}${it.kind==='furniture'&&it.rarity!==undefined?' '+rarityTag(it):''}</div><div class="sub">${fmt(price)} clams${orig&&orig!==price?` <s>${fmt(orig)}</s>`:''}${SR.onRareShelf(id)?' · <b style="white-space:nowrap">rare shelf</b>':''}${it.buyOnly?' · <span style="white-space:nowrap">can\'t be made</span>':''}${it.kind==='seed'?' · plant on grass':''}${it.kind==='sapling'?' · needs a shovel to plant':''}</div></div><button class="btn" data-b="${i}" ${sold||S.clams<price?'disabled':''}>${sold?'Sold':'Buy'}</button></div>`; };
   let list=[];
   // v1.8: this island's own seeds, always in stock, cheap, by the handful
   const islandRows=()=>`<div class="notice" style="margin-bottom:10px"><b>Grows wild here</b> <span class="muted">· always in stock</span>`+islandSeeds().map(id=>{ const it=ITEMS[id];
@@ -8247,7 +8253,7 @@ class SecretDig extends Ent {
 // treasure chests: what's inside depends on where you found it
 function chestLoot(key){
   const r=tripRand('loot:'+key), out=[], clams=Math.round((1500+r()*3000)/50)*50;
-  const furn=Object.values(ITEMS).filter(i=>i.kind==='furniture' && (i.shop==='stall'||i.shop==='rare') && allowedFind(i));
+  const furn=Object.values(ITEMS).filter(i=>i.kind==='furniture' && (i.shop==='stall'||i.shop==='rare') && !i.buyOnly && allowedFind(i));   // buyOnly pieces only come from Pemberton's shelf
   const x=r();
   if (x<0.55) out.push(weightedPick(r, furn, i=>(i.rarity??5)<3?3:1).id);
   else if (x<0.75 && !GUEST) out.push(randomTicket());
@@ -10783,7 +10789,7 @@ window.__game.v127 = { roleMenu, folkMenu, smugglerShop, openNoticeBoard, shellG
 // v1.25 test hooks for the house builder
 window.__game.house = { LT, previewBuild:(w)=>previewBuild(w), renderBuild:(k)=>renderBuild(k), homeBlocked, planIssue, setBuildView:(v)=>setBuildView(v), mossPaintAt, buildMossLayer, roofHit, houseFrame, rebuildFloor, HOME_IDS, get houseEnt(){ return houseEnt; }, edgeTap, stairsTap, landProblem, closeBuild };
 window.__game.farm = { openPlantPanel, startGridPlacing, plantGrid, checkGrid, openGarden, rebuildGardens, gardenAtXZ, islandSeeds, islandFlowers, harvestRec, perimeter, get fenceSegs(){ return FENCE_SEGS; }, fenceHit, get placing(){ return placing; }, plantEnts, gardenEnts, CELL };
-window.__game.v134 = { TALK, plantSpotOk, orchardOk, openOrchardPanel, startOrchardPlacing, checkOrchard, plantOrchard, woodProgress, woodUnknown, studyable, studyPiece, learnWood, knowsWood, storeWoodPlan, randomWoodPlan, pickTree, runTree, askAbout, chatLine, talkTo, onTripNet, pickCrew, dismissCards, cardsUp, toast, closePanel, openPanel, get popupCool(){ return popupCool; }, BUG_CAP, BUG_ROLL, get dlg(){ return dlgState; }, advanceDialog, movePlayer };
+window.__game.v134 = { chestLoot, seatInfo, TALK, plantSpotOk, orchardOk, openOrchardPanel, startOrchardPlacing, checkOrchard, plantOrchard, woodProgress, woodUnknown, studyable, studyPiece, learnWood, knowsWood, storeWoodPlan, randomWoodPlan, pickTree, runTree, askAbout, chatLine, talkTo, onTripNet, pickCrew, dismissCards, cardsUp, toast, closePanel, openPanel, get popupCool(){ return popupCool; }, BUG_CAP, BUG_ROLL, get dlg(){ return dlgState; }, advanceDialog, movePlayer };
 window.__game.v136 = { get ISLES(){ return ISLES; }, offerMove, startMagic, magicPlace, castMagic, get magicMode(){ return magicMode; }, KEEPERS, talkShop, residents, talkTo, houseTalk, openRedecorate, applyRedecorate, decorOf, shopStock, clothesStock, homeStock, toolOutToday, footprintClear, refreshIncome, incOf, incMoveOffer, keeperChat, get S(){ return S; }, ITEMS, addItem, countItem, dialogOpen:()=>!!dlgState, setCine:(x,z,dist,pitch)=>{ cine = x===null ? null : { camT:new THREE.Vector3(x, groundY(x,z), z), dist, pitch:pitch||1.0, shake:0 }; }, XBR, ISL, loadIsle, isleShown, raiseIsle, isleQuest, isleChoices, talkWizard, walkable, groundY, rawHeight, onBridge, isBeach, COVER_CHUNKS, updateStreaming, chunkInstanced, landingOK, mainLanding };
 // v1.37 testing hooks (headless checks of the island stories)
 window.__game.v138 = { get SY(){ return SY; }, get S2B(){ return S2B; }, isleQuest, isleChoices, relicMissing, wantedRelics, rollTripRelic, hiveColors, colorFam, apiaryChoices, refreshStory2, refreshTea, refreshForge, refreshReefHall, openTeaRoom, openForge, lighthouseAct, wickChoices, teaSeatOf, storyNewDay2, wendellLetter, isleDirWord, dev138, storySpot, bayCutting, nightBay, lightLit, COMMISSIONS, STAKES, stakeOf, talkSkipperHome, talkIncome, talkWizard };

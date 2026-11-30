@@ -696,3 +696,10 @@ Code: `client/index.html` (`#loadView`, the small inline script after `#start`, 
 - **Slow load.** After 25 s on one step, "Still working on it." and a Reload button show. Each boot step restarts the timer; main.js clears it.
 - Tests: `/mnt/project-files/driftwood-plans/tests/loading` (`inline.test.mjs`, `main.test.mjs` with MODE=new|home|trip|visit|magic, `boot.test.mjs` with FLOW=signedin|visit|visitfail).
 - Save: nothing new.
+
+## v1.103: an old tab can't save over newer progress
+Code: `online.js` (search `v1.103`: `pbase`, `psnap`, `otherDevice`, `staleTab`).
+- **The bug.** On a save conflict (409) or a live pull, an account tab merged in the server's island part (`WORLD_KEYS`) but kept its own player part (`PLAYER_KEYS`: bag, quests, clams, ...) and saved it over the server. A tab left open on one device while you played on another would bring back finished quests, undo bag changes and so on, while keeping newer island things like shop investments. Trips and visits did the same through `refreshOwn`.
+- **The fix.** `pbase` is the player part as the server last had it (set on load, after every successful push, and after server bag changes in `applyServerBag`). Only your own devices and tabs change the player part (residents write only `WORLD_KEYS`; mail and trades are version-checked and come back through `applyServerBag`). So when the server's player part is neither `pbase` nor this tab's, another device played: the tab stops saving (`blocked`), shows a banner and reloads the newest save. Checked on a 409 (account, trip, visit), on pulls, and when the tab becomes visible again (`pullWorld`).
+- A plain letter claim no longer sets `ownVer` to the server's version (the save doesn't change, and that version could be newer than the tab, which would let a stale push through with no conflict).
+- Save: nothing new.

@@ -17,6 +17,19 @@ let B = null;
 let ownVer = 0, hostVer = 0, pending = null, timer = null, inflight = null, lastWorld = '', blocked = false;
 // Last island copy we know the server has, per part. Used to merge when someone else changed the island meanwhile.
 let base = {};
+/* v1.103 the player part (bag, quests, clams, ...) as the server last had it. Only your own devices and tabs change it
+   (residents only write the island part, and mail and trades are version-checked and reported back). So if the server's
+   player part is neither this nor what this tab has now, another device played since this tab last synced: this tab is
+   out of date, and saving it would undo that device's progress. It stops saving and reloads the newest copy instead. */
+let pbase = '';
+const psnap = d => J(pick(d || {}, PLAYER_KEYS));
+const otherDevice = server => { const sp = psnap(server); return sp !== pbase && sp !== psnap(G().S); };
+let staleShown = false;
+function staleTab() {
+  blocked = true; clearTimeout(timer); if (staleShown) return; staleShown = true;
+  banner('You played on another device since this tab last saved. Loading your newest save...', 'Reload', () => location.reload(), true);
+  setTimeout(() => location.reload(), 2500);
+}
 const snap = d => Object.fromEntries(WORLD_KEYS.map(k => [k, JSON.stringify(d[k] ?? null)]));
 // Beach finds respawn every day on their own; when visiting they are your own copy and never sent back
 const worldForPush = S => { const w = pick(S, WORLD_KEYS); if (B.mode === 'visit' && Array.isArray(w.ground)) w.ground = w.ground.filter(g => !g.beach).concat(JSON.parse(base.ground || '[]').filter(g => g.beach)); return w; };
@@ -65,6 +78,7 @@ export function setup(boot) {
   if (B.mode === 'account') B.onSave = S => { cacheLocal(S); queue(); };
   if (B.mode === 'visit') { base = snap(B.save); lastWorld = JSON.stringify(worldForPush(B.save)); B.onSave = () => queue(); }
   if (B.mode === 'account' && B.save) { base = snap(B.save); lastAnnounced = J(pick(B.save, WORLD_KEYS)); }
+  pbase = psnap(B.mode === 'account' ? B.save : B.own);
 }
 const pick = (o, keys) => Object.fromEntries(keys.filter(k => o[k] !== undefined).map(k => [k, o[k]]));
 function cacheLocal(S) { try { localStorage.setItem('driftwood-cloud-cache-' + B.user.id, JSON.stringify(S)); } catch {} }
@@ -84,10 +98,11 @@ async function doFlush() {
     if (B.mode === 'account') {
       for (let tries = 0; tries < 3; tries++) {
         const r = await api('/api/save', { method: 'PUT', body: { data: S, baseVersion: ownVer } });
-        if (r.ok) { ownVer = r.version; base = snap(S); announce(r.version); return true; }
+        if (r.ok) { ownVer = r.version; base = snap(S); pbase = psnap(S); announce(r.version); return true; }
         if (r.status !== 409) return false;
-        // someone (a resident, or you on another device) saved in between: merge the island and try again
+        // someone saved in between. A resident: merge the island and try again. You on another device: this tab is stale.
         const cur = await api('/api/save'); if (!cur.ok || !cur.data) return false;
+        if (otherDevice(cur.data)) { staleTab(); return false; }
         const m = mergeWorld(S, cur.data); ownVer = cur.version; showWorld(m.changed);   // v1.34: shown live, no reload
       }
       conflict('Your island keeps changing somewhere else.'); return false;
@@ -98,7 +113,7 @@ async function doFlush() {
       for (let tries = 0; tries < 3; tries++) {
         const mine = { ...B.own, ...pick(S, PLAYER_KEYS) };
         const r = await api('/api/save', { method: 'PUT', body: { data: mine, baseVersion: ownVer } });
-        if (r.ok) { ownVer = r.version; B.own = mine; return true; }
+        if (r.ok) { ownVer = r.version; B.own = mine; pbase = psnap(mine); return true; }
         if (r.status !== 409 || !(await refreshOwn())) return false;
       }
       conflict('Your island keeps changing somewhere else.'); return false;
@@ -108,7 +123,7 @@ async function doFlush() {
     for (let tries = 0; tries < 3; tries++) {   // v1.33: same retry as trips (your own island may change while you visit)
       const mine = { ...B.own, ...pick(S, PLAYER_KEYS) }; mine.visits = { ...(B.own.visits || {}), [B.host.id]: { day: S.day } };
       const r = await api('/api/save', { method: 'PUT', body: { data: mine, baseVersion: ownVer } });
-      if (r.ok) { ownVer = r.version; B.own = mine; ok = true; break; }
+      if (r.ok) { ownVer = r.version; B.own = mine; pbase = psnap(mine); ok = true; break; }
       if (r.status !== 409 || !(await refreshOwn())) break;
       if (tries === 2) conflict('Your own island keeps changing somewhere else.');
     }
@@ -129,6 +144,7 @@ async function doFlush() {
 // things always come from this device, so nothing you gathered is lost; the island part is whatever the server has now.
 async function refreshOwn() {
   const cur = await api('/api/save'); if (!cur.ok || !cur.data) return false;
+  if (otherDevice(cur.data)) { staleTab(); return false; }   // v1.103 you played on another device meanwhile: don't save this tab's bag over it
   B.own = cur.data; ownVer = cur.version; return true;
 }
 /* v1.34 live island sync */
@@ -141,6 +157,7 @@ async function doPull() {
   const S = G().S;
   if (B.mode === 'account') {
     const cur = await api('/api/save'); if (!cur.ok || !cur.data || cur.version <= ownVer) return;
+    if (otherDevice(cur.data)) { staleTab(); return; }
     const m = mergeWorld(S, cur.data); ownVer = cur.version; lastAnnounced = J(pick(cur.data, WORLD_KEYS)); showWorld(m.changed);
     if (J(pick(S, WORLD_KEYS)) !== lastAnnounced) queue();   // we had unsaved island changes: save them on top
   } else if (B.mode === 'visit') {
@@ -196,6 +213,8 @@ let myId = null;
 function applyServerBag(r) {
   if (B.mode === 'visit') { B.own.inv = r.inv; if (r.seen) B.own.seen = r.seen; }
   ownVer = r.version; G().net.setInventory(r.inv, r.seen, r.equip);
+  // the server changed only the bag, on top of the copy we last synced: keep the player base in step
+  try { const pb = JSON.parse(pbase || '{}'); pb.inv = r.inv; if (r.seen) pb.seen = r.seen; if (r.equip !== undefined) { if (r.equip === null) delete pb.equip; else pb.equip = r.equip; } pbase = psnap(pb); } catch {}
 }
 function tickPos() {
   const g = G(); if (!g || !g.net.started || !ws || ws.readyState !== 1) return;
@@ -354,7 +373,7 @@ async function claim(id) {
   await flush();
   const r = await api(`/api/mail/${id}/claim`, { method: 'POST', body: { baseVersion: ownVer } });
   if (!r.ok) { G().net.toast(r.error === 'full' ? 'Your bag is full. Make room first.' : r.error === 'conflict' ? 'Your bag changed. Try again.' : (r.error || 'Could not open it.')); return false; }
-  if (r.inv) applyServerBag(r); else if (r.version) ownVer = r.version;
+  if (r.inv) applyServerBag(r);   // v1.103 a plain letter leaves the save alone; its version may be newer than this tab's, so don't adopt it
   if (r.item && r.item.id) G().net.toast(`You got ${G().ITEMS[r.item.id]?.name || 'a gift'}!`);
   if (r.item && r.item.letter){ showLetter(r.item, r.from || 'a friend'); return 'letter'; }
   return true;
@@ -406,7 +425,7 @@ export function afterGame() {
     // mail check
     setTimeout(async () => { const r = await api('/api/mail'); const n = (r.mail || []).length; if (n) G().net.toast(`You have ${n} gift${n > 1 ? 's' : ''} in your mailbox.`); }, 6000);
     addEventListener('pagehide', () => { flush(); });
-    document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); else if (B.mode === 'account') pullWorld(); });   // v1.103 coming back to a tab: check for a newer save first
   }
 }
 // let the game send emotes from elsewhere later

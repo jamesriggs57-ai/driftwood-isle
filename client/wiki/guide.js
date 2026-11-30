@@ -105,6 +105,8 @@ ${note('Guest mode caps your wallet at 10,000 clams. Make an account to lift it.
 <tr><td>House</td><td>Up to 12 squares, fewer styles</td><td>Up to 20 x 20, four floors</td></tr>
 <tr><td>Friends, trips, loans, income</td><td>No</td><td>Yes</td></tr></table>
 <p>Sign in with an emailed 6-digit code, no password. Making an account can carry your guest island over, or start fresh in the island maker. Hilly, mountainous and cliff islands get a waterfall.</p>
+<h3>Playing on more than one device</h3>
+<p>An account island is the same on every device. If you play on one device while the game is still open on another, the other one notices when you go back to it or when it next tries to save: it shows a short note, saves nothing, and reloads your newest save. Anything done in that older tab after you switched is not kept, so your progress on the device you were really playing on is never undone.</p>
 <h3>Loading</h3>
 <p>When you open the game, a loading screen shows while it signs you in and builds your island, then you go straight in. The name and island boxes only appear when you're starting a brand new island. Boat trips, visits to a friend and sailing home show a <b>Sailing to</b> screen with the island's name instead, and drop you onto the island when it's ready. If loading takes longer than 25 seconds, a <b>Reload</b> button appears.</p>
 <p>In the island maker, <b>Reroll</b> makes a whole new island, not the same one turned round: the shape of the coast (bays and headlands), where the hills and the river's spring are, where the shops and houses go, and which way Wendell's isles will rise. The preview shows the island as it will be, with the far shore.</p>

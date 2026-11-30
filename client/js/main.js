@@ -2936,8 +2936,9 @@ function gillLine(){ const R=SY.reef, st=reefStage(); let line;
   if (st>(R.told||0)){ R.told=st; line=GILL_LINES[st][0]; }
   else { const pool=GILL_LINES[st].filter(l=>l!==R.last); line=pool[Math.floor(Math.random()*pool.length)]||GILL_LINES[st][0]; }
   R.last=line; save(); return line; }
-function boatNeed(t){ return INCOME.boat.tiers[t].need||[]; }
-const MASS = { wood:'wood', stone:'stone', clay:'clay', softwood:'branches' };
+function boatNeed(t){ return mainland(INCOME.boat.tiers[t].need||[]); }
+const boatRaw = t => INCOME.boat.tiers[t].need||[];
+const MASS = { wood:'wood', stone:'stone', clay:'clay', softwood:'branches', sailcloth:'sailcloth' };
 function needText(need){ const L=need.map(([id,n])=>`${n} ${MASS[id] || ITEMS[id].name.toLowerCase()+(n>1&&!/s$/.test(ITEMS[id].name)?'s':'')}`); return L.length>1 ? L.slice(0,-1).join(', ')+' and '+L[L.length-1] : L[0]; }
 function talkGill(){
   const D=INCOME.boat, I=incOf('boat'), v=D.voice, nm=D.who, back=()=>talkGill();
@@ -2957,10 +2958,10 @@ function talkGill(){
   // funding and upgrades wait on the reef
   const nx=D.tiers[I.tier+1], nowD=sday();
   if (nx && st>=BOAT_NEED_STAGE[I.tier+1] && (I.tier<0 || nowD-(I.since||0)>=INC_UPGRADE_WAIT)){
-    const need=boatNeed(I.tier+1), pitch = I.tier<0 ? ['With fish like these coming back, I could make a go of it again.',`Fund me a ${nx.name.toLowerCase()} and I'll split the catch with you. It's ${fmt(nx.cost)} clams${need.length?`, and ${needText(need)}`:''}.`]
-      : [`The ${D.tiers[I.tier].name.toLowerCase()} is too small for this bay now.`, `A ${nx.name} would bring in a lot more. ${fmt(nx.cost)} clams${need.length?`, and ${needText(need)}`:''}.`];
+    const need=boatNeed(I.tier+1), say=mainlandSay(boatRaw(I.tier+1)), pitch = I.tier<0 ? ['With fish like these coming back, I could make a go of it again.',...say,`Fund me a ${nx.name.toLowerCase()} and I'll split the catch with you. It's ${fmt(nx.cost)} clams${need.length?`, and ${needText(need)}`:''}.`]
+      : [`The ${D.tiers[I.tier].name.toLowerCase()} is too small for this bay now.`,...say, `A ${nx.name} would bring in a lot more. ${fmt(nx.cost)} clams${need.length?`, and ${needText(need)}`:''}.`];
     ch.push({ label: I.tier<0 ? `A boat? (${fmt(nx.cost)})` : `Upgrade: ${nx.name}`, fn:()=>dialog(nm, v, pitch, null, [
-      { label:`Fund it (${fmt(nx.cost)})`, fn:()=>{ if (noEdit()) return; if (S.clams<nx.cost || !need.every(x=>haveNeed(x))){ dialog(nm, v, [need.some(x=>x[0]==='fitting' && !haveNeed(x)) ? 'A boat that size needs iron fittings. If only somebody on this island could forge them.' : 'Not quite enough yet. I\'ll be right here.'], back); return; }
+      { label:`Fund it (${fmt(nx.cost)})`, fn:()=>{ if (noEdit()) return; if (S.clams<nx.cost || !need.every(x=>haveNeed(x))){ dialog(nm, v, [shortOf(boatRaw(I.tier+1)) || 'Not quite enough yet. I\'ll be right here.'], back); return; }
           takeFor(need); S.clams-=nx.cost; I.tier++; I.since=nowD; if (I.tier===0){ I.last=nowD; I.acc=0; } updateHUD(); save(); Snd.fanfare(); refreshIncome();
           dialog(nm, v, [`A ${nx.name}! I'll be out at first light.`, `It fills up over about ${INC_DAYS} days, then I'll keep it for you.`], back); } },
       { label:'Not yet', alt:true, fn:back } ]) }); }
@@ -3387,6 +3388,24 @@ function bayUpdate(dt, t){
    ===================================================================== */
 const SHOP_PROJECT={ clams:120000, need:[['wood',80],['stone',20],['iron',6]] };
 const PLANK_WOOD=4, plankCap = () => 20+(helperOf('shop')?10:0);
+/* v1.104 the mainland: until the forge is built, a step that needs iron fittings takes plain iron instead (FIT_IRON a fitting),
+   and until the workshop is open, a step that needs planks takes wood (PLANK_WOOD a plank). Same cost either way; the keeper
+   sends it to someone on the mainland. Once the building is on the island, the step asks for the finished part. */
+const forgeUp = () => !!(SY.forge && SY.forge.st==='open'), workshopUp = () => !!(SY.shop && SY.shop.st==='open');
+function mainland(need){ const out=[], put=(id,n)=>{ const x=out.find(y=>y[0]===id); if (x) x[1]+=n; else out.push([id,n]); };
+  for (const [id,n] of need){ if (id==='fitting' && !forgeUp()) put('iron', n*FIT_IRON); else if (id==='plank' && !workshopUp()) put('wood', n*PLANK_WOOD); else put(id,n); }
+  return out; }
+const viaFittings = need => !forgeUp() && need.some(x=>x[0]==='fitting'), viaPlanks = need => !workshopUp() && need.some(x=>x[0]==='plank');
+// what a keeper says about it (one line each), and the short note under a town project
+function mainlandSay(need){ const L=[];
+  if (viaPlanks(need)) L.push(`There's no workshop on the island yet, but I know a mill on the mainland that saws planks. It's ${PLANK_WOOD} wood for every plank, and I'll send it over.`);
+  if (viaFittings(need)) L.push(`There's no forge on the island, but I know a fellow on the mainland who makes iron fittings. He'll need plenty of iron, mind: ${FIT_IRON} for every fitting. I'll send it off.`);
+  return L; }
+function mainlandNote(need){ const L=[];
+  if (viaPlanks(need)) L.push(`No workshop on the island yet, so the wood goes to a mill on the mainland (${PLANK_WOOD} wood a plank).`);
+  if (viaFittings(need)) L.push(`No forge on the island yet, so the iron goes to a smith on the mainland (${FIT_IRON} iron a fitting).`);
+  return L.length ? `<div class="muted" style="margin-top:4px">${L.join(' ')}</div>` : ''; }
+const shortOf = need => viaFittings(need) && !mainland(need).every(x=>haveNeed(x)) ? 'Need the iron first. The fellow on the mainland won\'t start without it.' : null;
 let workshopEnt=null, workshopKey='';
 const pinesIsle = () => ISLES.find(I=>I.kind==='pines');
 // a flat spot near where the bridge lands, beside the path, with the doors facing south
@@ -3631,7 +3650,7 @@ function refreshStory2(){ if (TRIP || GUEST) return; for (const f of [refreshTea
 
 /* ---------- Mabel's Tea Room ---------- */
 DREAM_FOR.tea='mabel';
-const TEA_PROJECT={ clams:150000, need:[['plank',40],['stone',20]] }, TEA_RATE=1.5, TEA_KINDS=['fruit','veg','herb','berry'];
+const TEA_PROJECT={ clams:150000, raw:[['plank',40],['stone',20]], get need(){ return mainland(this.raw); } }, TEA_RATE=1.5, TEA_KINDS=['fruit','veg','herb','berry'];
 const BEATS2 = { tea:{
   dream:['I\'ve always wanted a little tea room. Cakes, jam, a window seat.','But you can\'t bake without honey and fruit, and you can\'t have a tea room without a room.','Well. There\'s honey now, and fruit. I wonder if Clementine would help with the room.'],
   dreamg:['Mabel always talked about opening a little tea room. Cakes, jam, a window seat.','There\'s honey on the island now, and fruit. I\'ve half a mind to do it myself. I wonder if Clementine would help with the room.'],
@@ -3663,7 +3682,7 @@ function teaProjectHTML(){ const D=SY.tea; if (!D || !['project','building'].inc
   return `<div class="notice"><b>${nm}'s Tea Room</b><br><span class="muted">A little tea room near the plaza, with a terrace for the whole town.</span>
     <div style="margin-top:8px"><b>${fmt(fund)}</b> of ${fmt(TEA_PROJECT.clams)} clams raised</div><div class="bar" style="margin:6px 0"><div style="width:${Math.min(100,fund/TEA_PROJECT.clams*100)}%"></div></div>
     ${left>0?`<div style="display:flex;gap:6px;flex-wrap:wrap">${[1000,10000].map(n=>`<button class="btn alt" data-tf="${n}" ${S.clams<Math.min(n,left)?'disabled':''}>Chip in ${fmt(Math.min(n,left))}</button>`).join('')}<button class="btn" data-tf="${left}" ${S.clams<1?'disabled':''}>Chip in ${fmt(Math.min(left,S.clams))}</button></div>`:''}
-    <div style="margin-top:8px">${mat?'Building materials delivered.':`The builders need ${needText(TEA_PROJECT.need)}.`}</div>${mat?'':`<button class="btn alt" id="tfMat" style="margin-top:6px" ${TEA_PROJECT.need.every(x=>haveNeed(x))?'':'disabled'}>Hand over the materials</button>`}
+    <div style="margin-top:8px">${mat?'Building materials delivered.':`The builders need ${needText(TEA_PROJECT.need)}.${mainlandNote(TEA_PROJECT.raw)}`}</div>${mat?'':`<button class="btn alt" id="tfMat" style="margin-top:6px" ${TEA_PROJECT.need.every(x=>haveNeed(x))?'':'disabled'}>Hand over the materials</button>`}
     ${ok?'<button class="btn" id="tfGo" style="margin-top:8px">Start building</button>':''}</div>`; }
 function bindTeaProject(render){
   pBody.querySelectorAll('[data-tf]').forEach(b=>b.onclick=()=>{ if (noEdit()) return; const D=SY.tea, left=TEA_PROJECT.clams-(D.fund||0), n=Math.min(+b.dataset.tf, left, S.clams); if (n<=0) return; S.clams-=n; D.fund=(D.fund||0)+n; Snd.coin(); updateHUD(); save(); render(); });
@@ -3830,7 +3849,7 @@ function openForge(){
   openPanel('Pemberton\'s Forge'); render(); }
 
 /* ---------- Thistle's Reef Hall ---------- */
-const REEF_TANK={ clams:100000, need:[['fitting',10]] }, CUTTINGS=10;
+const REEF_TANK={ clams:100000, raw:[['fitting',10]], get need(){ return mainland(this.raw); } }, CUTTINGS=10;
 const bayCore = () => CORAL_KINDS.flatMap(k=>CORAL_FISH[k]).filter(id=>ITEMS[id]);
 const reefHallOpen = () => !!(SY.reefhall && SY.reefhall.st==='open');
 function reefHallThistle(k, menu){
@@ -3849,8 +3868,8 @@ function reefHallThistle(k, menu){
       { label:'Not yet', alt:true, fn:menu } ]); } }]; }
 function reefHallMarlo(k, menu){
   if (VISIT || GUEST || !SY.reefhall || SY.reefhall.st!=='dream') return []; const v=k.voice, nm=k.name, P=REEF_TANK, D=SY.reefhall;
-  return [{ label:'Thistle wants a giant tank', fn:()=>dialog(nm, v, ['A walk-through tank? Glass on both sides and over your head? Mate. I\'ve dreamed about this.',`It'll take ${fmt(P.clams)} clams for the glass and ${needText(P.need)} to hold it together. The pressure on a tank that size is no joke.`], null, [
-    { label:`Build it (${fmt(P.clams)})`, fn:()=>{ if (noEdit()) return; if (S.clams<P.clams || !P.need.every(x=>haveNeed(x))){ dialog(nm, v, [P.need.some(x=>!haveNeed(x)) ? 'It needs iron fittings. Pemberton\'s forge makes them.' : 'Bit short on clams, mate. I\'ll be here.'], menu); return; }
+  return [{ label:'Thistle wants a giant tank', fn:()=>dialog(nm, v, ['A walk-through tank? Glass on both sides and over your head? Mate. I\'ve dreamed about this.',...mainlandSay(P.raw),`It'll take ${fmt(P.clams)} clams for the glass and ${needText(P.need)} ${viaFittings(P.raw)?'for the fittings':'to hold it together'}. The pressure on a tank that size is no joke.`], null, [
+    { label:`Build it (${fmt(P.clams)})`, fn:()=>{ if (noEdit()) return; if (S.clams<P.clams || !P.need.every(x=>haveNeed(x))){ dialog(nm, v, [shortOf(P.raw) || (P.need.some(x=>!haveNeed(x)) ? 'It needs iron fittings. Pemberton\'s forge makes them.' : 'Bit short on clams, mate. I\'ll be here.')], menu); return; }
         takeFor(P.need); S.clams-=P.clams; D.st='tank'; D.tankDay=sday2(); updateHUD(); save(); Snd.fanfare(); dialog(nm, v, ['Right! I\'ll have it in the museum by morning. Tell Thistle to stop hovering.'], menu); } },
     { label:'Not yet', alt:true, fn:menu } ]) }]; }
 // a cutting from a grown coral in the bay: the coral drops back a stage and grows again by tomorrow
@@ -3993,13 +4012,13 @@ const millName = () => `${npcName(SY.mill.owner||dreamHolder('mill'))}'s Mill`;
 STAKES.mill={ unit:'flour', place:'in the mill', tiers:[{ name:'A share', cost:25000, per:800, extra:2 }, { name:'Partner', cost:75000, per:2000, extra:3 }, { name:'Co-owner', cost:160000, per:4500, extra:5 }],
   due:()=>!!(SY.mill && SY.mill.wheel),
   offer:['Half this flour\'s yours by rights. You found the sails and the stone and the water.','Put some clams in and you get a cut of what the mill brings in, and a sack of flour or two besides. Come by the mill.'] };
-COMMISSIONS.push({ id:'millsails', need:[['plank',15],['sailcloth',3]], clams:0, days:1, gate:()=>!!(SY.mill && SY.mill.st==='sails') && !countItem('millsails') && !(SY.shop.comm && SY.shop.comm.id==='millsails') });
+COMMISSIONS.push({ id:'millsails', need:[['plank',15],['sailcloth',3]], clams:0, days:1, gate:()=>!!(SY.mill && SY.mill.st==='sails') && SY.mill.mainDay==null && !countItem('millsails') && !(SY.shop.comm && SY.shop.comm.id==='millsails') });
 function millAct(lm){
   const nm=ISL.ISLE_INFO.meadow.name, M0=SY.mill;
   if (!M0 || VISIT || GUEST || M0.st==='pending') return dialog(nm, 420, [lm.userData.desc]);
-  if (M0.st==='sails'){
-    if (countItem('millsails')) return dialog(nm, 420, [lm.userData.desc, 'Barley\'s new sails are rolled up in your bag.'], null, [
-      { label:'Fit the sails', fn:()=>{ if (noEdit() || !countItem('millsails')) return; removeItem('millsails',1); M0.sails=true; M0.st='stone'; save(); if (lm.userData.setMill) lm.userData.setMill({ sails:true }); Snd.fanfare();
+  if (M0.st==='sails'){ const came = M0.mainDay!=null && sday2()>M0.mainDay;
+    if (countItem('millsails') || came) return dialog(nm, 420, [lm.userData.desc, countItem('millsails') ? 'Barley\'s new sails are rolled up in your bag.' : 'The new sails from the mainland are stacked against the mill, still tied with rope.'], null, [
+      { label:'Fit the sails', fn:()=>{ if (noEdit()) return; if (countItem('millsails')) removeItem('millsails',1); else if (M0.mainDay!=null && sday2()>M0.mainDay) delete M0.mainDay; else return; M0.sails=true; M0.st='stone'; save(); if (lm.userData.setMill) lm.userData.setMill({ sails:true }); Snd.fanfare();
           const p=lm.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0,5,0)); for (let i=0;i<4;i++) setTimeout(()=>sparkle(p.clone().add(new THREE.Vector3((Math.random()-0.5)*3,Math.random()*2,(Math.random()-0.5)*3))), i*180);
           dialog(nm, 420, ['Up go the sails, one at a time. The wind catches them and the whole mill groans, then turns.', `The millstones are another story. ${holderName('mill')} will want to see this.`]); } },
       { label:'Not yet', alt:true, fn:()=>{} } ]);
@@ -4053,7 +4072,7 @@ function millFishAt(where){ return S.inv.findIndex(s=>s && ITEMS[s.id] && ITEMS[
 /* =====================================================================
    WREN'S TRADE ROUTES (the post office)
    ===================================================================== */
-const POST_PROJECT={ clams:80000, need:[['plank',30],['stone',10]] }, ROUTE_MAX=5, ROUTE_WAIT=7;
+const POST_PROJECT={ clams:80000, raw:[['plank',30],['stone',10]], get need(){ return mainland(this.raw); } }, ROUTE_MAX=5, ROUTE_WAIT=7;
 const TOWN_OF = from => { const s=String(from||''); return / Hamlet$/.test(s)?'hamlet': / Abbey$/.test(s)?'monastery': / Circus Camp$/.test(s)?'circus': / Point$/.test(s)?'lighthouse': / Cove$/.test(s)?'smugglers': / Village$/.test(s)?'board': null; };
 const ROUTE_GIFT = { hamlet:['corn_seeds','dryingrack'], monastery:['chili_seeds','abbeybell'], circus:['melon_seeds','circusdrum'], lighthouse:['corn_seeds','minilight'], smugglers:['chili_seeds','smugglerlamp'], board:['melon_seeds','noticeboard'] };
 const saltsOK = () => !!(SY.bath && SY.bath.salts);
@@ -4112,8 +4131,8 @@ function postNewDay(now){ const P=SY.post; if (!postOpen()) return;
 /* =====================================================================
    TOBIN'S BATHHOUSE
    ===================================================================== */
-const BATH_PROJECT={ clams:100000, need:[['plank',60],['stone',20]] }, PIPE={ clams:15000, need:[['fitting',6]] }, LOUNGE_SALTS=10;
-const BATH_UP=[{ key:'steam', clams:40000, need:[['stone',20],['plank',10]], name:'a steam room' }, { key:'rock', clams:80000, need:[['stone',30]], name:'rock pools looking out to sea' }];
+const BATH_PROJECT={ clams:100000, raw:[['plank',60],['stone',20]], get need(){ return mainland(this.raw); } }, PIPE={ clams:15000, raw:[['fitting',6]], get need(){ return mainland(this.raw); } }, LOUNGE_SALTS=10;
+const BATH_UP=[{ key:'steam', clams:40000, raw:[['stone',20],['plank',10]], get need(){ return mainland(this.raw); }, name:'a steam room' }, { key:'rock', clams:80000, need:[['stone',30]], name:'rock pools looking out to sea' }];
 const bathOpen = () => !!(SY.bath && SY.bath.st==='open');
 const bathStage = () => !SY.bath ? 0 : SY.bath.st==='open' ? (SY.bath.rock===2 ? 4 : SY.bath.steam===2 ? 3 : 2) : ['pool','building'].includes(SY.bath.st) ? 1 : 0;
 STAKES.bath={ unit:'bathsalts', place:'in the bathhouse', tiers:[{ name:'A share', cost:25000, per:800, extra:1 }, { name:'Partner', cost:80000, per:2000, extra:2 }, { name:'Co-owner', cost:160000, per:4500, extra:3 }],
@@ -4143,8 +4162,8 @@ function digVent(V, th){
 function bathMarlo(k, menu){
   if (VISIT || GUEST || !SY.bath || !['found','pipes'].includes(SY.bath.st)) return []; const v=k.voice, nm=k.name, P=PIPE;
   if (SY.bath.st==='pipes') return [{ label:'About the hot spring...', fn:()=>dialog(nm, v, ['Pipes are cut and the pool\'s lined. It\'ll be full and steaming by morning.'], menu) }];
-  return [{ label:'Pipe a hot spring?', fn:()=>dialog(nm, v, ['A hot spring! Water I know. Hot water, mate, I know better than anyone.',`I'll line a pool and pipe it in. ${fmt(P.clams)} clams and ${needText(P.need)} for the joints. Hot water eats cheap ones.`], null, [
-    { label:`Pipe it (${fmt(P.clams)})`, fn:()=>{ if (noEdit()) return; if (S.clams<P.clams || !P.need.every(x=>haveNeed(x))){ dialog(nm, v, [P.need.some(x=>!haveNeed(x)) ? 'It needs iron fittings. Pemberton\'s forge makes them.' : 'Bit short on clams, mate. I\'ll be here.'], menu); return; }
+  return [{ label:'Pipe a hot spring?', fn:()=>dialog(nm, v, ['A hot spring! Water I know. Hot water, mate, I know better than anyone.',...mainlandSay(P.raw),`I'll line a pool and pipe it in. ${fmt(P.clams)} clams and ${needText(P.need)} for the joints. Hot water eats cheap ones.`], null, [
+    { label:`Pipe it (${fmt(P.clams)})`, fn:()=>{ if (noEdit()) return; if (S.clams<P.clams || !P.need.every(x=>haveNeed(x))){ dialog(nm, v, [shortOf(P.raw) || (P.need.some(x=>!haveNeed(x)) ? 'It needs iron fittings. Pemberton\'s forge makes them.' : 'Bit short on clams, mate. I\'ll be here.')], menu); return; }
         takeFor(P.need); S.clams-=P.clams; SY.bath.st='pipes'; SY.bath.pipeDay=sday2(); updateHUD(); save(); Snd.fanfare(); dialog(nm, v, ['Right! Tell Tobin to dig out his swimming trunks.'], menu); } },
     { label:'Not yet', alt:true, fn:menu } ]) }]; }
 // Sprig mixes bath salts: two flowers and a clump of weeds a jar
@@ -4249,9 +4268,11 @@ function gladeThistle(k, menu){
 /* =====================================================================
    HAZEL'S WRECK: the diving bell, the four parts, the logbook, the antiques shop
    ===================================================================== */
+const BELL_FIT=[['fitting',6]], BELL_FRAME=[['plank',25]], bellFitOK = () => mainland(BELL_FIT).every(x=>haveNeed(x));
+const frameArrived = W0 => W0.frameDay!=null && sday2()>W0.frameDay;
 const BELL_GLASS=12000, PORTHOLES=3, LENS3=3000, CROW={ iron:3, clams:1500 }, CHARTS=4;
 const wreckOpen = layer => !!(SY.wreck && (layer==='deck' ? SY.wreck.bell : (SY.wreck.layers||{})[layer]));
-COMMISSIONS.push({ id:'bellframe', need:[['plank',25]], clams:0, days:1, gate:()=>!!(SY.wreck && !SY.wreck.bell) && !countItem('bellframe') && !(SY.shop.comm && SY.shop.comm.id==='bellframe') });
+COMMISSIONS.push({ id:'bellframe', need:[['plank',25]], clams:0, days:1, gate:()=>!!(SY.wreck && !SY.wreck.bell) && SY.wreck.frameDay==null && !countItem('bellframe') && !(SY.shop.comm && SY.shop.comm.id==='bellframe') });
 STAKES.antiq={ unit:'shiplantern', place:'in the antiques shop', extraWord:t=>'now and then a piece of salvage',
   tiers:[{ name:'A share', cost:25000, per:800, extra:0.15 }, { name:'Partner', cost:70000, per:2000, extra:0.3 }, { name:'Co-owner', cost:155000, per:4500, extra:0.5 }],
   due:()=>!!(SY.antiq && SY.antiq.st==='open'),
@@ -4277,11 +4298,13 @@ function wreckAct(lm){
   if (!W0 || VISIT || GUEST || W0.st==='pending') return dialog(nm, 420, [lm.userData.desc]);
   if (W0.bell) return dialog(nm, 420, ['The diving bell hangs over the water by the wreck, ready to go down.'], null, [
     { label:'Dive', fn:()=>{ makeWreckRoom(); enterRoom('wreck'); } }, { label:'Read the logbook', fn:openLogbook }, { label:'Not now', alt:true, fn:()=>{} } ]);
-  const glass=W0.glass===2, frame=countItem('bellframe')>0, fit=countItem('fitting')>=6, L=[lm.userData.desc];
+  const frameIn = () => countItem('bellframe')>0 || frameArrived(W0);
+  const glass=W0.glass===2, frame=frameIn(), fit=bellFitOK(), L=[lm.userData.desc];
   if (glass) L.push('Marlo\'s bell is down here on the sand, wrapped in sailcloth, waiting for something to hang from.');
+  if (glass && frameArrived(W0) && !countItem('bellframe')) L.push('A bell frame from the mainland is stacked beside it, still tied with rope.');
   if (glass && frame && fit) return dialog(nm, 420, L, null, [
-    { label:'Put the bell together', fn:()=>{ if (noEdit() || !countItem('bellframe') || countItem('fitting')<6) return; removeItem('bellframe',1); removeItem('fitting',6); W0.bell=true; save(); addBell(lm); Snd.fanfare();
-        dialog(nm, 420, ['The frame goes up on the sand, the bell hangs from it on six iron fittings, and the winch takes the weight.',`${holderName('wreck')} is going to want to go first. You could go now, though. Nobody\'s looking.`]); } },
+    { label:'Put the bell together', fn:()=>{ if (noEdit() || !frameIn() || !bellFitOK()) return; const iron=!forgeUp(); if (countItem('bellframe')) removeItem('bellframe',1); else delete W0.frameDay; takeFor(mainland(BELL_FIT)); W0.bell=true; save(); addBell(lm); Snd.fanfare();
+        dialog(nm, 420, [iron ? `Marlo sends your ${6*FIT_IRON} iron off to the mainland, and six iron fittings come back on the next boat. The frame goes up on the sand, the bell hangs from it, and the winch takes the weight.` : 'The frame goes up on the sand, the bell hangs from it on six iron fittings, and the winch takes the weight.',`${holderName('wreck')} is going to want to go first. You could go now, though. Nobody\'s looking.`]); } },
     { label:'Not yet', alt:true, fn:()=>{} } ]);
   dialog(nm, 420, L); }
 function makeWreckRoom(){
@@ -4335,8 +4358,14 @@ function wreckMarlo(k, menu){
         'The glass I can do. Portholes are another matter. You want proper ones, cast for the sea, and nobody makes those any more.',
         `But the Saltwren had brass portholes, and the storms keep throwing bits of her up on the beach. Find me ${PORTHOLES} and I\'ll cast the rest for ${fmt(BELL_GLASS)}.`], menu); } });
     else if (ph<PORTHOLES) out.push({ label:'About the diving bell...', fn:()=>dialog(nm, v, [ph ? `${ph} porthole${ph>1?'s':''}! ${PORTHOLES-ph} more and we\'re in business.` : `Still need those ${PORTHOLES} portholes. Walk the beaches after a blow. They wash up a lot like the sea glass does.`], menu) });
-    else out.push({ label:'I found the portholes', fn:()=>dialog(nm, v, [`All ${PORTHOLES}! Green with age, but the brass is sound. ${fmt(BELL_GLASS)} clams for the glass and the casting.`,`I'll have it down on the sand by the wreck by morning. It'll want iron fittings and a frame to hang from, mind.`], null, [
+    else out.push({ label:'I found the portholes', fn:()=>dialog(nm, v, [`All ${PORTHOLES}! Green with age, but the brass is sound. ${fmt(BELL_GLASS)} clams for the glass and the casting.`,`I'll have it down on the sand by the wreck by morning. It'll want ${viaFittings(BELL_FIT) ? `six iron fittings and a frame to hang from, mind. There's no forge here, but I know a fellow on the mainland who makes fittings. He'll need ${6*FIT_IRON} iron. Leave it with the bell and I'll send it off` : 'iron fittings and a frame to hang from, mind'}.`], null, [
       { label:`Make it (${fmt(BELL_GLASS)})`, fn:()=>{ if (noEdit()) return; if (S.clams<BELL_GLASS){ dialog(nm, v, ['Bit short, mate. No rush.'], menu); return; } if (countItem('porthole')<PORTHOLES) return; removeItem('porthole',PORTHOLES); S.clams-=BELL_GLASS; W0.glass=1; W0.glassDay=sday2(); updateHUD(); save(); Snd.coin(); dialog(nm, v, ['Lovely. Down on the dunes by morning.'], menu); } },
+      { label:'Not yet', alt:true, fn:menu } ]) }); }
+  // v1.104 before the workshop opens, Marlo sends wood to a mill on the mainland for the bell frame; it arrives at the wreck the next day
+  if (!W0.bell && W0.glass && !countItem('bellframe') && !workshopUp()){ const F=mainland(BELL_FRAME);
+    if (W0.frameDay!=null) out.push({ label:'About the bell frame...', fn:()=>dialog(nm, v, [frameArrived(W0) ? 'The frame came in on the boat. It\'s down by the wreck with the bell.' : 'It\'s on the boat from the mainland. Down at the wreck tomorrow.'], menu) });
+    else out.push({ label:'A frame for the bell?', fn:()=>dialog(nm, v, ['The bell wants a frame to hang from. Good timber, 25 planks of it.',...mainlandSay(BELL_FRAME),`So that's ${needText(F)}. The frame comes back on tomorrow's boat and I'll have it carried down to the wreck.`], null, [
+      { label:'Send it off', fn:()=>{ if (noEdit()) return; if (!F.every(x=>haveNeed(x))){ dialog(nm, v, ['Need the wood first, mate.'], menu); return; } takeFor(F); W0.frameDay=sday2(); save(); Snd.thunk(); dialog(nm, v, ['Off it goes. Tomorrow, then.'], menu); } },
       { label:'Not yet', alt:true, fn:menu } ]) }); }
   if (wreckOpen('hold') && !wreckOpen('cabin') && !countItem('wrecklens')){
     if (W0.lens===2) out.push({ label:'Is the lens ready?', fn:()=>{ if (!canAdd('wrecklens')){ dialog(nm, v, ['Your bag\'s full, mate.'], menu); return; } addItem('wrecklens'); W0.lens=3; save(); itemToast('wrecklens', true, 'Received'); dialog(nm, v, ['Here she is. Hold it up to a lamp and it\'ll throw light clear across a bay.'], menu); } });
@@ -4350,10 +4379,12 @@ function wreckMarlo(k, menu){
       { label:'Not yet', alt:true, fn:menu } ] : null) }); } }
   return out; }
 function wreckPemberton(k, menu){
-  if (VISIT || GUEST || !SY.wreck || !SY.wreck.bell || wreckOpen('hold') || countItem('crowbar') || !(SY.forge && SY.forge.st==='open')) return []; const v=k.voice, nm=k.name;
-  return [{ label:'A crowbar for the wreck?', fn:()=>dialog(nm, v, ['Pry open a ship\'s hold? You want a proper bar for that. Forged, not bought.',`${CROW.iron} iron and ${fmt(CROW.clams)} clams. I can make it while you wait.`], null, [
-    { label:`Make it (${fmt(CROW.clams)})`, fn:()=>{ if (noEdit()) return; if (countItem('iron')<CROW.iron || S.clams<CROW.clams){ dialog(nm, v, [countItem('iron')<CROW.iron?'Need the iron first.':'Bit short on clams.'], menu); return; } if (!canAdd('crowbar')){ toast('Your bag is full.'); return; }
-        removeItem('iron', CROW.iron); S.clams-=CROW.clams; addItem('crowbar'); updateHUD(); save(); Snd.thunk(); itemToast('crowbar', true, 'Made'); dialog(nm, v, ['There. Mind your toes.'], menu); } },
+  if (VISIT || GUEST || !SY.wreck || !SY.wreck.bell || wreckOpen('hold') || countItem('crowbar')) return []; const v=k.voice, nm=k.name, fg=forgeUp();
+  // v1.104 no forge yet: a smith on the mainland makes the bar for the same iron, and Pemberton keeps one in the back
+  return [{ label:'A crowbar for the wreck?', fn:()=>dialog(nm, v, fg ? ['Pry open a ship\'s hold? You want a proper bar for that. Forged, not bought.',`${CROW.iron} iron and ${fmt(CROW.clams)} clams. I can make it while you wait.`]
+      : ['Pry open a ship\'s hold? You want a proper bar for that. Forged, not bought.','There\'s no forge on the island, but the smith on the mainland makes good ones, and I keep one in the back for the price of the iron.',`${CROW.iron} iron and ${fmt(CROW.clams)} clams and it\'s yours.`], null, [
+    { label:`${fg?'Make it':'Buy it'} (${fmt(CROW.clams)})`, fn:()=>{ if (noEdit()) return; if (countItem('iron')<CROW.iron || S.clams<CROW.clams){ dialog(nm, v, [countItem('iron')<CROW.iron?'Need the iron first.':'Bit short on clams.'], menu); return; } if (!canAdd('crowbar')){ toast('Your bag is full.'); return; }
+        removeItem('iron', CROW.iron); S.clams-=CROW.clams; addItem('crowbar'); updateHUD(); save(); Snd.thunk(); itemToast('crowbar', true, fg?'Made':'Received'); dialog(nm, v, ['There. Mind your toes.'], menu); } },
     { label:'Not yet', alt:true, fn:menu } ]) }]; }
 // chart pieces wash up on trip islands once the cabin is open: Shipwreck Cove half the time, a themed isle 15%, a plain one 6%
 function rollTripChart(theme){ const W0=SY.wreck; if (VISIT || GUEST || !W0 || !wreckOpen('cabin') || wreckOpen('vault') || countItem('chartpiece')>=CHARTS) return false; const r=Math.random();
@@ -4401,7 +4432,7 @@ function proj3HTML(){ let h='';
     h+=`<div class="notice"><b>${nm}'s ${J.name}</b><br><span class="muted">${J.blurb}</span>
       <div style="margin-top:8px"><b>${fmt(fund)}</b> of ${fmt(P.clams)} clams raised</div><div class="bar" style="margin:6px 0"><div style="width:${Math.min(100,fund/P.clams*100)}%"></div></div>
       ${left>0?`<div style="display:flex;gap:6px;flex-wrap:wrap">${[1000,10000].map(n=>`<button class="btn alt" data-pf="${key}:${n}" ${S.clams<Math.min(n,left)?'disabled':''}>Chip in ${fmt(Math.min(n,left))}</button>`).join('')}<button class="btn" data-pf="${key}:${left}" ${S.clams<1?'disabled':''}>Chip in ${fmt(Math.min(left,S.clams))}</button></div>`:''}
-      <div style="margin-top:8px">${mat?'Building materials delivered.':`The builders need ${needText(P.need)}.`}</div>${mat?'':`<button class="btn alt" data-pm="${key}" style="margin-top:6px" ${P.need.every(x=>haveNeed(x))?'':'disabled'}>Hand over the materials</button>`}
+      <div style="margin-top:8px">${mat?'Building materials delivered.':`The builders need ${needText(P.need)}.${mainlandNote(P.raw)}`}</div>${mat?'':`<button class="btn alt" data-pm="${key}" style="margin-top:6px" ${P.need.every(x=>haveNeed(x))?'':'disabled'}>Hand over the materials</button>`}
       ${ok?`<button class="btn" data-pg="${key}" style="margin-top:8px">Start building</button>`:''}</div>`; }
   return h; }
 function bindProj3(render){
@@ -4413,14 +4444,20 @@ function bindProj3(render){
 function story3Choices(res, menu){
   if (VISIT || GUEST || TRIP) return []; const id=res.spec.id, nm=res.spec.name, v=res.spec.voice, out=[];
   if (SY.wreck && isFor('wreck', id) && (SY.wreck.pages||0)>0) out.push({ label:'The logbook', fn:openLogbook });
+  // v1.104 no workshop yet: the mill's keeper sends wood and sailcloth to a sailmaker on the mainland; the sails come back the next day
+  { const M0=SY.mill; if (M0 && M0.st==='sails' && isFor('mill', id) && !countItem('millsails') && !workshopUp()){ const raw=[['plank',15],['sailcloth',3]], F=mainland(raw);
+    if (M0.mainDay!=null) out.push({ label:'About the sails...', fn:()=>dialog(nm, v, [sday2()>M0.mainDay ? 'They came in on the boat! They\'re up at the windmill, waiting to go on.' : 'On the boat from the mainland. They\'ll be at the windmill tomorrow.'], menu) });
+    else out.push({ label:'New sails for the mill?', fn:()=>dialog(nm, v, ['New sails want good timber for the frames, 15 planks, and 3 bolts of sailcloth for the canvas.',...mainlandSay(raw),`So that's ${needText(F)}. The sails come back on tomorrow's boat and I'll have them carried up to the windmill.`], null, [
+      { label:'Send it off', fn:()=>{ if (noEdit()) return; if (!F.every(x=>haveNeed(x))){ dialog(nm, v, ['Not quite enough yet. No rush.'], menu); return; } takeFor(F); M0.mainDay=sday2(); save(); Snd.thunk(); dialog(nm, v, ['Off they go. Tomorrow, then.'], menu); } },
+      { label:'Not yet', alt:true, fn:menu } ]) }); } }
   if (SY.bath && isFor('bath', id) && bathOpen()){ const up=BATH_UP.find(u=>(SY.bath[u.key]||0)<2);
     if (up && SY.bath.lounge){ const P=up, pend=SY.bath[up.key]===1;
-      out.push({ label:pend?'About the bathhouse...':'Plans for the bathhouse?', fn:()=>pend ? dialog(nm, v, ['The builders are in tonight! Tomorrow it\'s ready.'], menu) : dialog(nm, v, [up.key==='steam' ? 'What this place wants is a steam room. Cedar walls, hot stones, a bucket of water and a ladle. You come out feeling like a new dog.' : 'One more thing. Rock pools down the slope, looking out to sea. Sit in hot water and watch the boats come in.', `${fmt(P.clams)} clams and ${needText(P.need)}, and the builders can do it overnight.`], null, [
+      out.push({ label:pend?'About the bathhouse...':'Plans for the bathhouse?', fn:()=>pend ? dialog(nm, v, ['The builders are in tonight! Tomorrow it\'s ready.'], menu) : dialog(nm, v, [up.key==='steam' ? 'What this place wants is a steam room. Cedar walls, hot stones, a bucket of water and a ladle. You come out feeling like a new dog.' : 'One more thing. Rock pools down the slope, looking out to sea. Sit in hot water and watch the boats come in.', ...mainlandSay(P.raw||[]),`${fmt(P.clams)} clams and ${needText(P.need)}, and the builders can do it overnight.`], null, [
         { label:`Build it (${fmt(P.clams)})`, fn:()=>{ if (noEdit()) return; if (S.clams<P.clams || !P.need.every(x=>haveNeed(x))){ dialog(nm, v, ['Not quite enough yet. No rush.'], menu); return; } takeFor(P.need); S.clams-=P.clams; SY.bath[up.key]=1; SY.bath.upDay=sday2(); updateHUD(); save(); Snd.fanfare(); dialog(nm, v, ['Hup hup! Tomorrow, then.'], menu); } },
         { label:'Not yet', alt:true, fn:menu } ]) }); } }
   return out; }
 const BEATS3 = {
-  mill:{ dream:['Have you seen the old windmill on the meadow? I keep going up there to look at it.','Sails rotted, stones cracked. A mill like that fed a whole town once.',`New sails would want planks and good canvas. Bramble could make them, if anyone could. The stone is another matter.`],
+  mill:{ dream:['Have you seen the old windmill on the meadow? I keep going up there to look at it.','Sails rotted, stones cracked. A mill like that fed a whole town once.',`New sails would want planks and good canvas. Bramble could make them, if anyone could, and if not there's a sailmaker on the mainland. The stone is another matter.`],
     dreamg:['Barley always went on about that old windmill on the meadow. Sails rotted, stones cracked.','A mill like that fed a whole town once. New sails would want planks and good canvas. Bramble could make them.'],
     stone:['The sails turn! I stood there an hour just watching.','Now it needs a millstone. The old one is cracked right through. They don\'t make them like that anymore. Somebody must have kept one somewhere. Somebody who keeps old things.'],
     grain:['The stone\'s in! Bring me wheat. Two sheaves make a sack of flour, ground overnight.','Sprig will have the seed. Wheat grows easy, and fast. Plant a whole field.'],
@@ -7501,7 +7538,7 @@ function storyLog(){
   // the mill
   tryAdd(()=>{ const M0=SY.mill; if (!M0 || M0.st==='pending') return; const nm=holderName('mill'), t=`${nm}'s Mill`;
     if (M0.st==='grain') return add(true, t, M0.wheel ? 'Sails and water wheel turn the old mill on Clover Meadow. It grinds wheat into flour.' : 'The old mill on Clover Meadow grinds wheat into flour overnight.');
-    add(false, t, 'Get the old windmill on Clover Meadow grinding again.', M0.st==='sails' ? (commNext('millsails') || 'Fit the new sails at the windmill.')
+    add(false, t, 'Get the old windmill on Clover Meadow grinding again.', M0.st==='sails' ? (M0.mainDay!=null ? (sday2()>M0.mainDay ? 'The sails from the mainland are at the windmill. Fit them.' : 'The sails are on the boat from the mainland. They reach the windmill tomorrow.') : !workshopUp() && !countItem('millsails') ? `Ask ${holderName('mill')} about sending for sails from the mainland: ${needText(mainland([['plank',15],['sailcloth',3]]))}.` : (commNext('millsails') || 'Fit the new sails at the windmill.'))
       : M0.stone===1 ? 'The millstone is on its way. It arrives overnight.' : `Ask Thistle at the museum about a spare millstone.`); });
   // the post office
   tryAdd(()=>{ const P=SY.post; if (!P || P.st==='pending') return; const nm=holderName('post'), t=`${nm}'s Post Office`;
@@ -7524,11 +7561,13 @@ function storyLog(){
     if (wreckOpen('vault') && (W0.pages||0)>=PAGES_AT.vault) return add(true, t, `All twelve logbook pages are found, and ${nm} has read every one.`);
     let n=null; for (const k of ['deck','hold','cabin','vault']) if (wreckOpen(k) && (W0.pages||0)<PAGES_AT[k]){ n = k==='vault' ? 'Open the strongbox in the vault.' : `Dive and pick up the logbook pages in the ${k==='deck'?'wreck':k}.`; break; }
     if (!n){ if (!W0.bell){ const ph=countItem('porthole');
-        if (W0.glass===2){ const f=commNext('bellframe'), ft=countItem('fitting'); n = f ? f+(ft<6?` You also need ${6-ft} more iron fittings.`:'') : ft<6 ? `Bring ${6-ft} more iron fittings to the wreck.` : 'Put the diving bell together at the wreck.'; }
+        if (W0.glass===2){ const fr=countItem('bellframe')>0 || frameArrived(W0), f = fr ? null : W0.frameDay!=null ? 'The bell frame is on the boat from the mainland. It reaches the wreck tomorrow.' : !workshopUp() ? `Ask Marlo to send for a bell frame from the mainland (${needText(mainland(BELL_FRAME))}).` : commNext('bellframe');
+          const fi=forgeUp(), have=countItem(fi?'fitting':'iron'), want=fi?6:6*FIT_IRON, miss=Math.max(0,want-have), what = fi ? `${miss} more iron fitting${miss>1?'s':''}` : `${miss} more iron for the mainland fittings`;
+          n = f ? f+(miss?` You also need ${what}.`:'') : miss ? `Bring ${what} to the wreck.` : 'Put the diving bell together at the wreck.'; }
         else if (W0.glass===1) n='Marlo is casting the bell glass. It\'s on the sand by the wreck tomorrow.';
         else if (!W0.portAsk) n='Ask Marlo about glass for a diving bell.';
         else n = ph<PORTHOLES ? `Find ${PORTHOLES} portholes on the beaches for Marlo (you have ${ph}).` : 'Take the portholes to Marlo.'; }
-      else if (!wreckOpen('hold')) n = countItem('crowbar') ? 'Dive and open the hold with the crowbar.' : SY.forge && SY.forge.st==='open' ? 'Ask Pemberton to forge a crowbar for the hold.' : 'The hold is stuck shut. It needs a forged crowbar.';
+      else if (!wreckOpen('hold')) n = countItem('crowbar') ? 'Dive and open the hold with the crowbar.' : forgeUp() ? 'Ask Pemberton to forge a crowbar for the hold.' : 'Ask Pemberton about a crowbar from the mainland smith for the hold.';
       else if (!wreckOpen('cabin')) n = countItem('wrecklens') ? 'Dive and light up the cabin with the lens.' : W0.lens===2 ? 'Pick up the lens from Marlo.' : W0.lens===1 ? 'Marlo is grinding the lens. It\'s ready tomorrow.'
         : countItem('shiplantern') ? 'Take the ship\'s lantern to Marlo, with a moonpearl.' : 'The cabin is too dark. Look around the hold for the ship\'s lantern.';
       else { const c=countItem('chartpiece'); n=`Find ${CHARTS} chart pieces on trip islands to open the vault (you have ${c}).`; } }
@@ -10728,6 +10767,7 @@ window.__game.gardenEdit = { GE, start:o=>startGardenEdit(o) };   // v1.71 garde
 window.__game.sewMachine = { open:()=>SX.open(), choices:()=>SX.keeperChoices({ name:'Pemberton', voice:1 }, ()=>{}).map(c=>c.label), buy:()=>SX.keeperChoices({ name:'Pemberton', voice:1 }, ()=>{})[0].fn(), place:()=>{ const P=player.pos, rec={ id:'sewmachine', x:P.x+1.6, z:P.z, rot:0 }; S.placed.push(rec); const f=new Furniture(rec); return f.label(); } };   // v1.64 tests   // v1.64 sewing tests   // v1.63 custom furniture tests
 // v1.26 test hooks
 window.__game.v198 = { sharesNewDay, shareRoll, shareRange, townGrowth, shareWaiting, shareChoices, investBox, doInvest, talkShop };
+window.__game.v1104 = { mainland, mainlandSay, mainlandNote, forgeUp, workshopUp, shortOf, boatNeed, bathMarlo, reefHallMarlo, wreckMarlo, wreckPemberton, wreckAct, millAct, story3Choices, PIPE, REEF_TANK, TEA_PROJECT, POST_PROJECT, BATH_PROJECT, BATH_UP, proj3HTML, teaProjectHTML, addItem, countItem, dreamHolder, sday2, wreckMarloFn:wreckMarlo, get dlg(){ return dlgState; }, get SY(){ return SY; } };
 window.__game.v126 = { townNewDay, applyTown, findHomeSpot, claimHomeSpot, townCap, incomeNewDay, refreshIncome, talkIncome, incCollect, incOf, INCOME, incEnts, openMap, talkSkipperHome, talkSkipperTrip, tripGoHome, tripRecap, storyWho, askToLeave, canAskToLeave, pitchOnBuy, merchantDay, get peddler(){ return peddler; }, get skipper(){ return skipper; }, newSquares, LOAN_MAX_SQ, TRIP, TRIP_THEME, residents, residentHomes, plotEnts, KEEPOUT, Q, PATHS, camTarget, updateCamera, set camDist(v){ camDist=v; }, get camDist(){ return camDist; }, set camYaw(v){ camYaw=v; } };
 window.__game.LETTERS = LETTERS;
 window.__game.v147 = { makeTowerRooms, towerFloor, towerRoof, get balcony(){ return TB; }, towerHello, openEyepiece, refreshTowerLook, outdoors, get towerL(){ return towerL; }, get topL(){ return topL; }, get wizard(){ return wizard; }, get tower(){ return towerEnt; }, TW };   // v1.47 test hooks

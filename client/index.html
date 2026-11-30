@@ -121,7 +121,10 @@ html.magicret #start{visibility:hidden}
 .slot .nm{position:absolute;left:4px;right:4px;bottom:3px;font-size:10px;text-align:center;font-weight:600;line-height:1.1}
 /* v1.107 selling several at once: a tick on each picked slot or tea room row, and the picked things in the footer */
 .slot.pick{background:#eef8e4}
+/* v1.111 already in the museum: a small plain brown check in the top-left corner, no circle (the sell tick is a green circle, top-right) */
+.slot .mu{position:absolute;left:8px;top:5px;width:5px;height:10px;border:solid var(--brown);border-width:0 3px 3px 0;border-radius:1px;transform:rotate(45deg);pointer-events:none;filter:drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff)}
 .slot .ck,.row .ckb{position:absolute;left:4px;top:4px;width:20px;height:20px;border-radius:50%;background:var(--leaf);border:2px solid var(--leafd);box-sizing:border-box;pointer-events:none}
+.slot .ck{left:auto;right:4px}   /* v1.111 the sell tick sits top-right, so the top-left stays for the museum check */
 .slot .ck::after,.row.on .ckb::after{content:'';position:absolute;left:5px;top:1px;width:5px;height:10px;border:solid #fff;border-width:0 3px 3px 0;transform:rotate(45deg)}
 .row.tpick{position:relative;cursor:pointer;padding-left:34px}
 .row.tpick .ckb{left:8px;top:50%;margin-top:-10px;background:#fff;border-color:var(--line)}

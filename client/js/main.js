@@ -109,6 +109,9 @@ function migrate(s){
 const MUSEUM_IDS = Object.fromEntries(MUSEUM.kinds.map(k=>[k, Object.values(ITEMS).filter(i=>i.kind===k).map(i=>i.id)]));
 const MUSEUM_TOTAL = Object.values(MUSEUM_IDS).reduce((a,l)=>a+l.length,0);
 const donatedCount = () => Object.keys(S.museum.items).length;
+// v1.111 a small check in the top-left of a bag icon once that fish, bug, fossil or beach find is in the museum (bag, shops' Sell tab, storage chest)
+const inMuseum = id => !!(S.museum && S.museum.items && S.museum.items[id] && ITEMS[id] && MUSEUM.kinds.includes(ITEMS[id].kind));
+const museumMark = id => inMuseum(id) ? '<span class="mu" title="In the museum"></span>' : '';
 const MUSEUM_ORDER = MUSEUM.kinds.flatMap(k=>MUSEUM_IDS[k]);
 const BOOT = window.__BOOT || { mode:'guest' };
 const GUEST = BOOT.mode==='guest', VISIT = BOOT.mode==='visit', CAN_EDIT = !VISIT || BOOT.role==='resident';
@@ -1553,7 +1556,7 @@ function bagRoomFor(e){ const st=ITEMS[e.id].stack; if (e.m) return S.inv.length
   let room=S.inv.reduce((a,x)=>a+(x.id===e.id && !x.m ? Math.max(0,st-x.n) : 0),0); room+=(slotsMax()-S.inv.length)*st; return room; }
 function openChest(rec){
   rec.store=rec.store||[];
-  const cell=(s,i,key)=>`<div class="slot" data-${key}="${i}" data-tip="${escAttr(ITEMS[s.id].name+(s.n>1?' x'+s.n:'')+'|'+bagValue(s).replace(/<[^>]+>/g,''))}"><img src="${thumb(s.id)}" alt="">${s.n>1?`<span class="n">${s.n}</span>`:''}</div>`;
+  const cell=(s,i,key)=>`<div class="slot" data-${key}="${i}" data-tip="${escAttr(ITEMS[s.id].name+(s.n>1?' x'+s.n:'')+'|'+bagValue(s).replace(/<[^>]+>/g,''))}"><img src="${thumb(s.id)}" alt="">${museumMark(s.id)}${s.n>1?`<span class="n">${s.n}</span>`:''}</div>`;
   const render=()=>{
     const bag=S.inv.map((s,i)=>cell(s,i,'put')).join('') + '<div class="slot empty"></div>'.repeat(Math.max(0,slotsMax()-S.inv.length));
     const box=rec.store.map((s,i)=>cell(s,i,'take')).join('') + '<div class="slot empty"></div>'.repeat(Math.min(6, CHEST_SLOTS-rec.store.length));
@@ -7196,7 +7199,7 @@ const canPlant = it => it.kind==='seed' || it.kind==='sapling' || (it.kind==='fr
 /* Bag: tap an item and its actions appear in the bar pinned to the bottom of the panel */
 // tip: what the mouse-hover label says for a slot (v1.51). Defaults to the best price any shop pays today.
 // v1.107: sel can be a Set of picked slots (selling several at once); each gets a tick once more than one is picked
-function invGrid(sel, dim, tip=bagValue){ let h='<div class="grid">'; const N=slotsMax(), many=sel instanceof Set, ticks=many&&sel.size>1, on=i=>many?sel.has(i):sel===i; for(let i=0;i<N;i++){ const s=S.inv[i]; if(!s){ h+='<div class="slot empty"></div>'; continue; } h+=`<div class="slot${on(i)?' sel':''}${ticks&&on(i)?' pick':''}" data-i="${i}" data-tip="${escAttr(ITEMS[s.id].name+(s.n>1?' x'+s.n:'')+'|'+tip(s).replace(/<[^>]+>/g,''))}" style="${dim&&dim(s)?'opacity:.35':''}"><img src="${thumb(s.id)}" alt="">${s.n>1?`<span class="n">${s.n}</span>`:''}${ticks&&on(i)?'<span class="ck"></span>':''}</div>`; } return h+'</div>'; }
+function invGrid(sel, dim, tip=bagValue){ let h='<div class="grid">'; const N=slotsMax(), many=sel instanceof Set, ticks=many&&sel.size>1, on=i=>many?sel.has(i):sel===i; for(let i=0;i<N;i++){ const s=S.inv[i]; if(!s){ h+='<div class="slot empty"></div>'; continue; } h+=`<div class="slot${on(i)?' sel':''}${ticks&&on(i)?' pick':''}" data-i="${i}" data-tip="${escAttr(ITEMS[s.id].name+(s.n>1?' x'+s.n:'')+'|'+tip(s).replace(/<[^>]+>/g,''))}" style="${dim&&dim(s)?'opacity:.35':''}"><img src="${thumb(s.id)}" alt="">${museumMark(s.id)}${s.n>1?`<span class="n">${s.n}</span>`:''}${ticks&&on(i)?'<span class="ck"></span>':''}</div>`; } return h+'</div>'; }
 const escAttr = x => String(x).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
 /* v1.51: what a bag entry is worth, using the same prices the shops pay (sellPrice), so it matches what you get.
    Pemberton buys anything; Marlo, Sprig and the tea room pay more for their things, so name them when they pay the most. */

@@ -734,3 +734,10 @@ Code: `main.js` (search `v1.107`: `invGrid`, `pick` in `openShop` and `openTeaRo
 - Rules unchanged: same `sellPrice` / `teaPrice`, `CU.sold` and `SX.sold` per picked slot for first-sale bonuses, `addTrade`, `track('sold')` and `track('earned')` at the shops (the tea room tracks earned only, as before). A guest whose wallet can't hold the whole pile gets the usual wallet toast and nothing sells.
 - Tests: `/mnt/project-files/driftwood-plans/tests/multisell/t-multisell.mjs` (also with PHONE=1).
 - Save: nothing new.
+
+## v1.108: The garden editor shows the garden's menu
+The garden editor bar shows the garden you're working on (`E.ctx`: the one you opened it from or last tapped, or the nearest): its most-grown plant, squares, planted, ready and how many need water, plus a Garden / Hide button. Open, the same menu a garden's stake gives sits in a scrolling box (at most 38vh or 360px) above the tool row: harvest all, water all, plant, fences, move the gate, decorations, take out an empty garden. The garden's squares get a faint white outline while the box is open. The box hides while moving or on a Take out question, keeps its scroll when the bar redraws, and stays open or shut (`S.settings.geMenu`, open by default).
+In the editor the "Garden editor" row is left out, Move the gate uses the side nearest the middle of the view (`E.camT`), and seed buttons end the editor and open the planting panel.
+Code: main.js `gardenFacts`, `fillGardenMenu` (the old `openGarden` body, shared; `openGarden` now calls it), GE wiring (`gardenFacts`, `gardenMenu`, `settings`); gardenedit.js `gardenRow`, `refresh`, `menuGarden`, the outline in `drawMarks`. Wiki: Gardening, The garden editor.
+- Tests: `/mnt/project-files/driftwood-plans/tests/garden-info` (`t-info.mjs`, also with PHONE=1).
+- Save: `S.settings.geMenu` (true or false).

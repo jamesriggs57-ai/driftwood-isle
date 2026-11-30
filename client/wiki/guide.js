@@ -150,8 +150,9 @@ ${note('Guest mode caps your wallet at 10,000 clams. Make an account to lift it.
 <p>Clementine the hedgehog runs the town from a tent near the plaza. Chip in clams to upgrade it; builders work overnight.</p>
 <table class="t"><tr><th>Tier</th><th>Cost</th><th>Needs</th><th>Opens</th></tr>
 <tr><td>Town Tent</td><td>Start</td><td></td><td>Home loans</td></tr>
-<tr><td>Town Hall</td><td>60,000</td><td>A house of your own</td><td>New islanders, flower beds and benches, passive income characters, many stories</td></tr>
-<tr><td>Grand Town Hall</td><td>220,000</td><td>Museum outgrows its cottage, one shop backed</td><td>Fountain, Old Pinewood (with other conditions)</td></tr></table>
+<tr><td>Town Hall</td><td>60,000</td><td>A house of your own</td><td>New islanders, a fountain, flower beds and benches in the plaza, passive income characters, many stories, a bigger Driftwood Festival</td></tr>
+<tr><td>Grand Town Hall</td><td>220,000</td><td>Museum outgrows its cottage, one shop backed</td><td>A two-tier fountain and lanterns in the plaza, Old Pinewood (with other conditions), a bigger Driftwood Festival</td></tr></table>
+<p>See <a href="#events">The plaza, the festival and the holidays</a> for what the plaza and the festival look like at each tier.</p>
 <h3>Islanders moving in and out</h3>
 <ul><li>New islands start with <b>Pippa, Bramble and Mabel</b>.</li>
 <li>Nobody moves in while the town is a tent. After the Town Hall, newcomers come about a week apart: nobody new for 5 days after the last arrival, then a 40% chance each day, until 10 live there. A "Moving in!" sign and boxes appear the day before. A keeper turning up (see Passive income) also resets the 5 days.</li>
@@ -831,7 +832,7 @@ ${steps(['The Reef (Gill, Sprig, Marlo) and Bramble\'s workshop dream start earl
  'Reef Thriving: Thistle\'s Reef Hall.',
  'Alongside: Wren\'s trade routes, Tobin\'s bathhouse and Lumi\'s firefly glade.',
  'Small threads once the town hall is up: Juniper\'s reading nook, Otis\'s race course, Marigold\'s flower show and a newcomer who wants to meet people.',
- 'The Island Charter, then the Driftwood Festival every season.',
+ 'The Island Charter, which makes the Driftwood Festival bigger.',
  'Last of all: Starfall Isle.'])}
 `},
 
@@ -1012,14 +1013,41 @@ ${steps(['Talk to them and pick <b>Come and meet people</b>. They follow you for
 <p>Once they have, they can help on island projects straight away, without the usual friendship 10.</p>
 `},
 
+{ id:'events', group:'island', title:'The plaza, the festival and the holidays', html:`
+<h3>The plaza</h3>
+<p>The middle of town is a paved circle of cut stone with a compass rose in the center and a raised stone curb. Paths end at the curb.</p>
+<table class="t"><tr><th>Town hall</th><th>In the plaza</th></tr>
+<tr><td>Town Tent</td><td>The paving only</td></tr>
+<tr><td>Town Hall</td><td>A small fountain in the middle, and four flower beds and benches round the edge</td></tr>
+<tr><td>Grand Town Hall</td><td>A two-tier fountain, six flower beds and benches, and two lanterns</td></tr></table>
+<h3>The Driftwood Festival</h3>
+<p>The first Saturday and Sunday of March, June, September and December, 9 in the morning to 9 at night, on every island. Islanders run stalls around the plaza, a different few each day, under bunting on lantern posts. Each stall sells two festival things that suit its owner (candy apples, hand pies, pinwheels, fish kites, paper star lanterns, bunting).</p>
+<p>It grows with the town. Each level of the town hall adds to it, and signing the Island Charter adds one more:</p>
+<table class="t"><tr><th>Town</th><th>Stalls</th><th>Bunting posts</th><th>Extra at the stalls</th></tr>
+<tr><td>Town Tent</td><td>3</td><td>6</td><td>Winter festival only: one holiday piece at each stall</td></tr>
+<tr><td>Town Hall</td><td>4</td><td>8</td><td>One seasonal piece at each stall; about 1 stall in 5 also has a rare piece</td></tr>
+<tr><td>Grand Town Hall</td><td>5</td><td>10</td><td>Seasonal piece; about 1 stall in 3 has a rare piece</td></tr>
+<tr><td>Grand Town Hall and the charter</td><td>6</td><td>12</td><td>Seasonal piece; about half the stalls have a rare piece</td></tr></table>
+<p>There are never more stalls than islanders. The winter festival's seasonal and rare pieces are the holiday ones (below); other seasons' come from the season's furniture. Guest islands only see common and uncommon pieces.</p>
+<p>Visit every stall on a festival day and Clementine gives you that season's keepsake: a Blossom Festival Lantern, Summer Festival Drum, Harvest Festival Wreath or Winter Festival Snow Globe.</p>
+<p>About five days before a festival, islanders start talking about it, and the Island Board and a note when you arrive say it's coming. They do the same before the spring flower show, once the island has one.</p>
+<h3>The holidays (December 1 to January 6)</h3>
+<ul><li><b>The plaza tree.</b> With a Town Hall, the fountain makes way for a big fir on December 1, bare at first. It is dressed a little more every day: lights, then ornaments from about December 4, gold garland from about December 10, the star on December 23 and presents underneath from December 24. Look at it to hear how it's coming along.</li>
+<li><b>Lights around the island.</b> String lights go up along roofs and on trees, a few on December 1 and more every day. Shops, the hall, the museum and the other town buildings are all lit by December 19, every house by December 22, and most pines by Christmas. Pines near buildings go first. Bare trees and palms near buildings get fairy lights too (about half and a third of them by Christmas). Some lit roofs have a little snow on them. The lights glow after dark.</li>
+<li><b>Holiday lights for you.</b> On your own island, the first islander you talk to in the season gives you a box of Holiday Lights and has already strung lights on your house. Once each season.</li>
+<li><b>Pemberton's holiday shelf.</b> All December he has one extra holiday piece a day (two once the shop is at tier 2), and the rare ones turn up twice as often as his usual rare stock. Holiday pieces are also in his everyday stock in December and January.</li>
+<li><b>Presents.</b> From December 1 to 25, wrapped presents turn up in the grass: one a day, two from December 8, three from December 16. Each holds a holiday piece. Unopened ones are gone the next day.</li>
+<li><b>Talk.</b> Islanders talk about the lights and the tree through December, count down the last days to Christmas, and wish you a merry Christmas and a happy new year.</li></ul>
+<p>Everything comes down after January 6. The holiday pieces: Holiday Lights, Holly Wreath, Pile of Presents, Candy Cane Lamp, Little Holiday Pine, Toy Soldier, Brass Menorah, Gingerbread House, Holiday Tree, Ice Lantern, Wooden Sleigh and Hot Cocoa Cart (see the Furniture catalog for prices and rarity).</p>
+`},
+
 { id:'charter', group:'stories', title:'The Island Charter and the Driftwood Festival', html:`
 <p><b>Starts:</b> Clementine brings it up ("You look pleased with yourself") once all of these are in place: Gill's Trawler, the workshop on Old Pinewood, the tea room, the lighthouse lit, the forge and 10 islanders. Before that, ask her "What's next for the town?" and she says what's still missing.</p>
 <p><b>Cost:</b> 500,000 clams (chip in at the town projects, any amount), 50 planks, 20 iron fittings and 10 honey. Sign it, the whole town signs overnight, and the next day it's official.</p>
 <ul><li>The hall becomes the <b>Charter Hall</b>, with flags and bunting at the door. Ask Clementine about the charter for a brass copy to hang up.</li>
 <li>The day after, Wendell writes his last letter. That opens Starfall Isle (see <a href="#isles">Wendell's isles</a>).</li></ul>
 <h3>The Driftwood Festival</h3>
-<p>The first one is two days after the charter. After that it's the first Saturday and Sunday of March, June, September and December, 9 in the morning to 9 at night. Up to six islanders run stalls around the plaza, a different few each day. Each stall sells two festival things that suit its owner (candy apples, hand pies, pinwheels, fish kites, paper star lanterns, bunting).</p>
-<p>Visit every stall on a festival day and Clementine gives you that season's keepsake: a Blossom Festival Lantern, Summer Festival Drum, Harvest Festival Wreath or Winter Festival Snow Globe.</p>
+<p>The festival happens every season on every island (see <a href="#events">The plaza, the festival and the holidays</a>). Signing the charter adds an extra opening festival two days later, and makes every festival after it bigger: with the Grand Town Hall and the charter, six stalls and twelve bunting posts, and rare pieces at about half the stalls.</p>
 `},
 
 /* ============================== CATALOG (live) ============================== */
@@ -1122,7 +1150,8 @@ export const SUMS = {
   race: "A bike race right round the island",
   flowershow: "Marigold's flower show, step by step",
   newcomer: "Helping a new islander meet people",
-  charter: "Signing the charter and the festival",
+  charter: "Signing the charter, and a bigger festival",
+  events: "The plaza, the Driftwood Festival and December",
   fish: "Every fish: where, when, rarity and price",
   bugs: "Every bug: where, when, rarity and price",
   fossils: "Every fossil, shell, coral and beach find",

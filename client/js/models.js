@@ -76,7 +76,7 @@ export function buildTree(r, type, opt={}){
   const barkC = tone2(type==='birch'?0xf4f0e8:type==='palm'?0xb89468:0x8a6040, r);
   if (type==='palm'){
     const h=3.9*size, lean=[0.6+r()*0.5, (r()-0.5)*0.6];
-    const tr=new THREE.Mesh(trunkGeo({ h, r0:0.2, r1:0.14, bend:lean, color:barkC }, r), barkMat(false)); tr.castShadow=tr.receiveShadow=true; top.add(tr);
+    const tr=new THREE.Mesh(trunkGeo({ h, r0:0.2, r1:0.14, bend:lean, color:barkC }, r), barkMat(false)); tr.castShadow=tr.receiveShadow=true; top.add(tr); g.userData.trunk=tr; g.userData.form='palm';
     for (let i=1;i<9;i++){ const t=i/9; const ring=mk(G.tor(0.18-t*0.05,0.025,5,12), M(0x8a6a44), lean[0]*t*t, t*h, lean[1]*t*t, top); ring.rotation.x=Math.PI/2; ring.castShadow=false; }
     const tp=new THREE.Vector3(lean[0],h,lean[1]);
     top.add(leafy(new THREE.Mesh(frondsGeo(tp, 9, 2.3*size, season==='winter'?[0x5a9a50,0x6aa858]:[0x4fae46,0x5fbe52,0x6ac25a], r, tint), foliageMat('frond')), foliageMat('frond')));
@@ -92,7 +92,8 @@ export function buildTree(r, type, opt={}){
     const tr=new THREE.Mesh(trunkGeo({ h:h+1.2, r0:0.24, r1:0.06, bend:[(r()-0.5)*0.25,(r()-0.5)*0.25], color:tone2(0x7a5232,r), flare:true }, r), barkMat(false)); tr.castShadow=tr.receiveShadow=true; top.add(tr);
     const tiers=[]; const n=pine?4:6; for (let i=0;i<n;i++){ const t=i/(n-1); tiers.push(pine ? [h+0.2+i*0.85*size, (1.75-t*1.3)*size, 1.5*size] : [h+i*0.55*size, (1.3-t*0.95)*size, 0.95*size]); }
     const pal = pine ? [0x2f7a44,0x3f8f4e,0x4a9a58] : [0x26684a,0x2f7a50,0x3a8a5a];
-    top.add(leafy(new THREE.Mesh(coniferGeo(tiers, pal, r, tint), foliageMat('needle')), foliageMat('needle')));
+    const fol=leafy(new THREE.Mesh(coniferGeo(tiers, pal, r, tint), foliageMat('needle')), foliageMat('needle')); top.add(fol);
+    g.userData.foliage=fol; g.userData.trunk=tr; g.userData.form='conifer';   // v1.113 for the holiday decorations
     return g;
   }
   // deciduous
@@ -113,7 +114,7 @@ export function buildTree(r, type, opt={}){
     const dx=cx-sx, dz=cz-sz, Hd=Math.hypot(dx,dz)*0.8, Vd=(cy-cs*0.15-by)*0.8, ang=Math.atan2(dz,dx);
     let lo=-1, hi=4; for (let k=0;k<30;k++){ const up=(lo+hi)/2, v=Hd*up+0.25*Hd*Math.sqrt(1+up*up); if (v>Vd) hi=up; else lo=up; }
     const up=(lo+hi)/2; branches.push([by, ang, Hd*Math.sqrt(1+up*up), up]); }
-  const tr=new THREE.Mesh(trunkGeo({ h:trunkH, r0:type==='birch'?0.2:0.3, r1:pal?0.12:0.035, rb:0.12, bend, color:barkC, branches, flare:true, twigs:!pal }, r), barkMat(type==='birch')); tr.castShadow=tr.receiveShadow=true; top.add(tr);
+  const tr=new THREE.Mesh(trunkGeo({ h:trunkH, r0:type==='birch'?0.2:0.3, r1:pal?0.12:0.035, rb:0.12, bend, color:barkC, branches, flare:true, twigs:!pal }, r), barkMat(type==='birch')); tr.castShadow=tr.receiveShadow=true; top.add(tr); g.userData.trunk=tr; g.userData.form=pal?'leafy':'bare';
   if (!pal){ // winter: bare branches; the snow pass dusts their tops
     if (opt.fruit && stage===3){ const fm=M(ITEMS[opt.fruit].model.c); for(let i=0;i<6;i++){ const a=i/6*TAU+r()*0.4; fruits.push(hangFruit(top, fm, Math.cos(a)*0.85+bend[0], tall+0.55+(i%2)*0.35, Math.sin(a)*0.85+bend[1], opt.fruit)); } }
     return g;

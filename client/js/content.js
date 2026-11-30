@@ -578,6 +578,21 @@ furn('fest_spring','Blossom Festival Lantern',6000,0.4,{shop:'story',glow:true,s
 furn('fest_summer','Summer Festival Drum',6000,0.45,{shop:'story',stack:1});
 furn('fest_autumn','Harvest Festival Wreath',6000,0.45,{shop:'story',stack:1});
 furn('fest_winter','Winter Festival Snow Globe',6000,0.35,{shop:'story',glow:true,stack:1});
+// v1.113 the holidays: in Pemberton's stock in December and January (more of them in December), in the presents that turn up
+// around the island in December, and at the winter festival's stalls. holiday:true marks them for all three.
+const HOL={ months:[12,1], holiday:true };
+furn('holidaylights','Holiday Lights',1200,0.65,{glow:true,...HOL,...C});
+furn('wreath','Holly Wreath',900,0.35,{...HOL,...C});
+furn('presentpile','Pile of Presents',1100,0.55,{...HOL,...C});
+furn('candycanelamp','Candy Cane Lamp',1600,0.35,{glow:true,...HOL,...U});
+furn('pottedpine','Little Holiday Pine',1400,0.35,{glow:true,...HOL,...U});
+furn('nutcracker','Toy Soldier',1800,0.3,{...HOL,...U});
+furn('menorah','Brass Menorah',2200,0.25,{glow:true,...HOL,...U});
+furn('gingerbread','Gingerbread House',3200,0.5,{glow:true,...HOL,...R});
+furn('holidaytree','Holiday Tree',4800,0.8,{glow:true,...HOL,...R});
+furn('icelantern','Ice Lantern',3600,0.35,{glow:true,...HOL,...R});
+furn('sleigh','Wooden Sleigh',8000,0.95,{...HOL,...V});
+furn('cocoacart','Hot Cocoa Cart',7500,0.8,{...HOL,...V});
 furn('racecup','Island Race Cup',12000,0.4,{shop:'story',stack:1});
 furn('showribbon','Flower Show Rosette',5000,0.4,{shop:'story',stack:1});
 // Fennick's cart

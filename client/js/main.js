@@ -50,6 +50,10 @@ import './furn.js';
 import './decor2.js';
 import './decor3.js';   // v1.97 kitchen and living room furniture
 import './decor4.js';   // v1.106 bathroom furniture
+import './decor5.js';   // v1.113 holiday furniture
+import { PLAZA_R, buildPlazaPaving, buildPlazaFountain, buildPlazaTree } from './plaza.js';   // v1.113 the paved plaza and its centerpiece
+import * as HOL from './holiday-core.js';   // v1.113 the holiday season and the events calendar
+import { createHoliday } from './holiday.js';   // v1.113 December decorations across the island
 import './shoprare-models.js';   // v1.44 shop rewards: models
 import { createShopRare } from './shoprare.js';   // v1.44 back room, rare shelves, what's biting
 import { addAura, buildBottle } from './rare.js';
@@ -818,6 +822,7 @@ function seaClear(I,x,z,rr){ return Math.hypot(x,z) > islandR(Math.atan2(z,x))*1
 
 /* ---------- Terrain (smooth, vertex colored) ---------- */
 const PAL = PALETTE[World.season];
+const plazaD = (x,z) => (PLACES.plaza && !TRIP) ? Math.hypot(x-PLACES.plaza[0], z-PLACES.plaza[1]) : 1e9;   // v1.113 distance to the plaza's center (the paved circle is PLAZA_R across)
 const visPathDist = (x,z) => { let m=1e9; for(const p of PATHS) m=Math.min(m, polyDist(x,z,p)); return m; };
 const CLIFF_ROCK=new THREE.Color(0x9a8a74), TIER_EDGE=new THREE.Color(0x6f8c3c), SAND=new THREE.Color(0xf3dca6), WETSAND=new THREE.Color(0xd9be86), DIRT=new THREE.Color(0xc9a06a), SEABED=new THREE.Color(0x6fc8c0), DEEP=new THREE.Color(0x2f7f9a), RIVERBED=new THREE.Color(0x8ab89a);
 // Painted ground: a tiling brush-stroke texture sampled in world space at two scales, strongest on grass
@@ -892,6 +897,7 @@ function buildTerrain(o={}){
       const n=fbm(x*0.08,z*0.08); c.copy(grass[0]).lerp(grass[1], n).lerp(grass[2], smooth(0.55,0.85,vnoise(x*0.2,z*0.2))*0.7);
       c.offsetHSL(0,0,(vnoise(x*2.2,z*2.2)-0.5)*0.05);
       const pd=PD(x,z); if (pd<1.4) c.lerp(DIRT, smooth(1.4,0.6,pd)*(World.season==='winter'?0.35:0.7));
+      if (!I){ const qd=plazaD(x,z); if (qd<PLAZA_R+0.9) c.lerp(DIRT, smooth(PLAZA_R+0.9,PLAZA_R,qd)*0.55); }   // v1.113 a worn edge round the plaza
       gw[i]=(1-smooth(1.4,0.6,pd)*0.8)*(inland?1:smooth(SAND_H, SAND_H+0.3, y));
       { const w=vnoise(x*0.045+7,z*0.045-3); c.offsetHSL((w-0.5)*0.035, (w-0.5)*0.12, (vnoise(x*0.6,z*0.6)-0.5)*0.05); }   // broad warm/cool meadow patches
       if (!inland) c.lerp(SAND, smooth(SAND_H+0.2, SAND_H, y)); else if (y<SAND_H) c.lerp(new THREE.Color(0x9a8a6a), smooth(SAND_H,0.2,y));
@@ -1122,7 +1128,7 @@ const PATH_STONES=[];   // [x, y, z, s] for each stone, for the glowing paths' s
   for (const P of PATHS) for(let i=0;i<P.length-1;i++){ const [ax,az]=P[i], [bx,bz]=P[i+1]; const L=Math.hypot(bx-ax,bz-az); const nx=-(bz-az)/L, nz=(bx-ax)/L;
     for(let d=r()*0.25; d<L; d+=0.24+r()*0.16){ const per=r()<0.5?2:1;
       for (let q=0;q<per;q++){ const off=(r()*2-1)*0.72; const x=ax+(bx-ax)*d/L+nx*off, z=az+(bz-az)*d/L+nz*off;
-        if (!walkable(x,z) || onBridge(x,z) || onDock(x,z) || rawHeight(x,z)<0.3 || r()<0.06) continue;
+        if (!walkable(x,z) || onBridge(x,z) || onDock(x,z) || rawHeight(x,z)<0.3 || plazaD(x,z)<PLAZA_R+0.12 || r()<0.06) continue;   // v1.113 paths stop at the plaza's curb
         const k=Math.floor(r()*K); if (cnt[k]>=N) continue; const s=0.55+r()*0.6*(1-Math.abs(off)*0.35);
         dm.position.set(x, groundY(x,z)-0.015-r()*0.02, z); dm.rotation.set((r()-0.5)*0.08, r()*TAU, (r()-0.5)*0.08); dm.scale.set(s,0.8+r()*0.5,s); dm.updateMatrix(); ims[k].setMatrixAt(cnt[k], dm.matrix);
         sArr[k][cnt[k]]=run+d; PATH_STONES.push([x, dm.position.y, z, run+d]);
@@ -1270,10 +1276,14 @@ class DigSpot extends Ent {
     if (!GUEST && Math.random()<0.004){ const tk=randomTicket(), p=this.pos.clone(); setTimeout(()=>{ dropNear(tk, p, 0.9); Snd.jingle(); toast('A boat ticket was buried here!', thumb(tk), 'new'); }, 1100); }   // v1.26
     if (toolTier('shovel')>=2 && Math.random()<0.3){ addClams(300); toast(`Your ${TOOLS.shovel.tiers[toolTier('shovel')].name.toLowerCase()} turned up 300 clams too!`); Snd.coin(); } save(); }
 }
+// v1.113 a wrapped present on the grass (December finds)
+function buildPresent(seed){ const r=mulberry32(Math.floor(Math.abs(seed))+1), wrap=[0xd8382a,0x2a8a4a,0x3a6ad8,0xe8c040,0xb84a9a], c=wrap[Math.floor(r()*5)], rb=c===0xe8c040?0xd8382a:0xf4e8c8, g=new THREE.Group();
+  const w=0.42, h=0.34; mk(G.box(w,h,w), M(c,{ roughness:0.45 }), 0,h/2,0,g); mk(G.box(w+0.01,h+0.01,0.06), M(rb,{ roughness:0.4 }), 0,h/2,0,g); mk(G.box(0.06,h+0.012,w+0.01), M(rb,{ roughness:0.4 }), 0,h/2,0,g);
+  for (const s of [-1,1]){ const l=mk(G.tor(0.06,0.022,6,12), M(rb,{ roughness:0.4 }), s*0.06,h+0.05,0,g); l.rotation.y=Math.PI/2+s*0.3; } return g; }
 class GroundItem extends Ent {
-  constructor(rec){ super('item',rec.x,rec.z,0.35); this.rec=rec; this.reach=1.2; const it=ITEMS[rec.id]; const m=rec.bottle?buildBottle(rec.id):buildItemModel(rec.id); m.scale.setScalar(it.kind==='furniture'?0.6:0.95); const g=new THREE.Group(); g.add(m);
-    if (it.rare || it.kind==='plan') this.aura=addAura(g, RARITY_COLORS[rarityLabel(it.rarity)], 0.35, 1.3); this.attach(g); this.hitSphere(0.45,0.3); this.spin=Math.random()*TAU; this.bounce=rec.fresh?1:0; delete rec.fresh; }
-  label(){ return 'Pick up'; }
+  constructor(rec){ super('item',rec.x,rec.z,0.35); this.rec=rec; this.reach=1.2; const it=ITEMS[rec.id]; const m=rec.wrap?buildPresent(rec.x*7+rec.z*13):rec.bottle?buildBottle(rec.id):buildItemModel(rec.id); if (!rec.wrap) m.scale.setScalar(it.kind==='furniture'?0.6:0.95); const g=new THREE.Group(); g.add(m);
+    if (!rec.wrap && (it.rare || it.kind==='plan')) this.aura=addAura(g, RARITY_COLORS[rarityLabel(it.rarity)], 0.35, 1.3); this.attach(g); this.hitSphere(0.45,0.3); this.spin=Math.random()*TAU; this.bounce=rec.fresh?1:0; delete rec.fresh; }
+  label(){ return this.rec.wrap ? 'Unwrap' : 'Pick up'; }
   act(mode){ if (this.rec.note){ const i=S.ground.indexOf(this.rec); if (i>=0) S.ground.splice(i,1); this.remove(); save(); Snd.pop(); openNote(this.rec); return; }   // v1.27 bottles with a map or a letter
     if (!this.rec.beach && noEdit()) return;
     if (!this.take()){ toast('Your bag is full. Sell or drop something first.'); return; }
@@ -1285,7 +1295,7 @@ class GroundItem extends Ent {
     if (ITEMS[id].kind==='plan'){ const fresh=learnPlan(id); if (!fresh){ addClams(ITEMS[id].price); toast(`You already know that plan. Pemberton gave you ${fmt(ITEMS[id].price)} clams for the paper.`); }
       if (!quiet) Snd.pop(); const i=S.ground.indexOf(this.rec); if(i>=0) S.ground.splice(i,1); this.remove(); save(); return true; }
     const res=addItem(id, this.rec.m); if(!res) return false;
-    for (let k=1;k<(this.rec.n||1);k++){ if (!addItem(id)) break; pickNote(id,'Picked up'); } if (!quiet) Snd.pop(); const i=S.ground.indexOf(this.rec); if(i>=0) S.ground.splice(i,1); if (VISIT && this.rec.beach){ (S.day.vpicked=S.day.vpicked||[]).push(Math.round(this.rec.x*10)+','+Math.round(this.rec.z*10)); } this.remove(); { const kd=ITEMS[id].kind; if (kd==='fruit') track('fruit', this.rec.n||1); else if (kd==='shell') track('shell', this.rec.n||1); } save(); itemToast(id, res==='new', 'Picked up'); craftNudge(id); return true; }
+    for (let k=1;k<(this.rec.n||1);k++){ if (!addItem(id)) break; pickNote(id,'Picked up'); } if (!quiet) Snd.pop(); const i=S.ground.indexOf(this.rec); if(i>=0) S.ground.splice(i,1); if (VISIT && this.rec.beach){ (S.day.vpicked=S.day.vpicked||[]).push(Math.round(this.rec.x*10)+','+Math.round(this.rec.z*10)); } this.remove(); { const kd=ITEMS[id].kind; if (kd==='fruit') track('fruit', this.rec.n||1); else if (kd==='shell') track('shell', this.rec.n||1); } save(); itemToast(id, res==='new', this.rec.wrap?'Unwrapped a present':'Picked up'); if (this.rec.wrap) Snd.jingle(); craftNudge(id); return true; }
   update(dt,t){ if (this.aura) this.aura(t,dt); this.obj.children[0].rotation.y=this.spin+Math.sin(t*1.5+this.spin)*0.2; if(this.bounce>0){ this.bounce=Math.max(0,this.bounce-dt*2.2); this.obj.position.y=this.pos.y+Math.abs(Math.sin(this.bounce*Math.PI*2))*this.bounce*1.4; } }
 }
 // v1.56: the other things on the ground from the same drop as e (same tree or rock), nearest first
@@ -2517,21 +2527,40 @@ function applyTown(){
   if (SY.reef && SY.reef.tankNews){ SY.reef.tankNews=false; setTimeout(()=>{ Snd.fanfare(); toast('Marlo finished the coral tank!', null, 'new', 'It\'s set up beside Sprig\'s shop. She can start growing coral now.'); }, 3400); }
   if (SY.shop && SY.shop.news){ SY.shop.news=false; setTimeout(()=>{ Snd.fanfare(); toast(`${npcName(SY.shop.owner)}'s Workshop is open!`, null, 'new', 'Out on Old Pinewood. Bring wood, take planks.'); }, 3600); }
   if (T.departed){ const R=RESIDENTS.find(x=>x.id===T.departed); T.departed=null; if (R) setTimeout(()=>toast(`${R.name} moved away.`, null, '', 'Their plot is empty now. Someone new may take it.'), 2600); }
-  if (T.hallNews){ T.hallNews=false; setTimeout(()=>{ Snd.fanfare(); toast(`The ${HALL_NAMES[T.hall]} is finished!`, null, 'new', T.hall===1?'Newcomers may start to notice the island, and the plaza got flower beds.':'A fountain in the plaza, and Wendell can now make new land.'); }, 3200); }
+  if (T.hallNews){ T.hallNews=false; setTimeout(()=>{ Snd.fanfare(); toast(`The ${HALL_NAMES[T.hall]} is finished!`, null, 'new', T.hall===1?'Newcomers may start to notice the island, and the plaza got a fountain, flower beds and benches.':'A grander fountain and lanterns in the plaza, and Wendell can now make new land.'); }, 3200); }
   if (S.museum.tidyNews && !VISIT){ S.museum.tidyNews=false; setTimeout(()=>toast('The museum was rearranged!', null, 'new', 'Professor Thistle had the builders put the collection closer together. Everything you donated is still on display.'), 4400); }
   if (S.museum.grewNews){ const g=S.museum.grewNews; S.museum.grewNews=false; setTimeout(()=>toast('The museum grew overnight!', null, 'new', Array.isArray(g)?'New: '+g.join(', ')+'.':''), 4000); }
   if (S.museum.news){ const nw=S.museum.news; S.museum.news=null; if (nw.clams) setTimeout(()=>{ Snd.coin(); toast(`+${fmt(nw.clams)} clams`, null, 'new', 'Someone left a donation at the museum. Professor Thistle sent it your way.'); }, 5000); }
   save();
 }
-/* The plaza gets nicer as the town hall grows: flower beds and benches, then a fountain and lanterns */
-const plazaDeco=[];
+/* The plaza gets nicer as the town hall grows: a paved circle from the start; with the Town Hall, flower beds, benches and
+   a small fountain; with the Grand Town Hall, more beds and benches, lanterns and a two-tier fountain.
+   v1.113 From December 1 to January 6 the fountain makes way for the holiday tree, dressed a little more every day. */
+const plazaDeco=[]; let plazaPave=null, plazaMid=null, plazaMidKey='';
 function buildPlaza(){
-  for (const e of plazaDeco) e.remove(); plazaDeco.length=0; const t=S.town.hall||0; if (!t) return;
-  const spots=[]; for (let k=0;k<16 && spots.length<(t>=2?6:4);k++){ const a=k/16*TAU+0.2, r=5.4, x=Math.cos(a)*r, z=Math.sin(a)*r;
+  for (const e of plazaDeco) e.remove(); plazaDeco.length=0; if (!PLACES.plaza || TRIP) return; const [px,pz]=PLACES.plaza, t=S.town.hall||0;
+  if (!plazaPave){ plazaPave=buildPlazaPaving(hashStr('plaza:'+S.seed)); plazaPave.position.set(px, groundY(px,pz)-0.03, pz); OUT.add(plazaPave); }
+  plazaMidKey=''; refreshPlazaMid(); if (!t) return;
+  const spots=[]; for (let k=0;k<16 && spots.length<(t>=2?6:4);k++){ const a=k/16*TAU+0.2, r=5.75, x=px+Math.cos(a)*r, z=pz+Math.sin(a)*r;
     if (!walkable(x,z) || visPathDist(x,z)<1.4 || Math.hypot(x-PLACES.board[0],z-PLACES.board[1])<2.6 || inRects(x,z,1) || spots.some(q=>Math.hypot(q[0]-x,q[1]-z)<3)) continue; spots.push([x,z,a]); }
   spots.forEach(([x,z,a],i)=>{ const b = i%2 ? 'bench' : 'planter'; plazaDeco.push(new Decor(b, x, z, -a+Math.PI/2)); });
-  if (t>=2){ plazaDeco.push(new Decor('fountain', 0, 0, 0)); for (const [x,z] of [[2.2,2.2],[-2.2,2.2]]) if (walkable(x,z) && visPathDist(x,z)>0.9) plazaDeco.push(new Decor('lantern', x, z, 0)); }
+  if (t>=2){ for (const [x,z] of [[px+3.3,pz+2.0],[px-3.3,pz+2.0]]) if (walkable(x,z)) plazaDeco.push(new Decor('lantern', x, z, 0)); }
 }
+// the middle of the plaza: nothing before the Town Hall, then the fountain, or the holiday tree in season
+function plazaHoliday(){ return TRIP ? null : HOL.holidayOf(Time.now()); }
+function refreshPlazaMid(){
+  if (!PLACES.plaza || TRIP) return; const t=S.town.hall||0, H=plazaHoliday(), day=Time.now().getDate(), gifts=!!H && ((H.month===12 && day>=24) || H.month===1);
+  const key = !t ? '' : H ? `tree:${t}:${Math.round(HOL.plazaTreeLevel(H.p)*24)}:${gifts?1:0}` : `fount:${t}`;
+  if (key===plazaMidKey && (plazaMid || !key)) return; plazaMidKey=key; if (plazaMid){ plazaMid.remove(); plazaMid=null; } if (!key) return;
+  const [px,pz]=PLACES.plaza, m = H ? buildPlazaTree(t, HOL.plazaTreeLevel(H.p), gifts, hashStr('ptree:'+S.seed)) : buildPlazaFountain(t);
+  const lv=H ? HOL.plazaTreeLevel(H.p) : 0;
+  plazaMid=new Thing('plazamid', px, pz, m.userData.radius, m, H ? 'Look' : null, H ? ()=>{
+    const L = lv<=0 ? ['The town\'s holiday tree. Nothing on it yet. Everyone says they\'ll start dressing it tomorrow.'] :
+      lv<0.35 ? ['The town\'s holiday tree. A string of lights so far, and a few ornaments.', 'More go up every day until Christmas.'] :
+      lv<0.9 ? ['The holiday tree is filling up. Lights, ornaments, gold garland.', 'The star goes on last.'] :
+      ['The holiday tree, all dressed. Lights, ornaments, garland and the star on top.', ...(gifts?['Someone has been leaving presents underneath.']:[])];
+    dialog('Holiday tree', 420, L); } : null, { reach:m.userData.radius+1.4, update:(e,dt,tt)=>runAnims(e.obj, e.obj, tt, dt) });
+  plazaMid.pos.y=groundY(px,pz); plazaMid.obj.position.copy(plazaMid.pos); }
 function talkHall(){
   const k=KEEPERS.clementine, v=k.voice, T=S.town, t=T.hall||0;
   if (T.moveOffer && !VISIT && PLACES.hall){ T.moveOffer=false; save(); dialog(k.name, v, [`The ${HALL_NAMES[t]} is finished! Isn't it something?`], ()=>offerMove('hall', k, MOVE_OFFER.hall, ()=>talkHall())); return; }
@@ -4731,47 +4760,60 @@ function refreshCharter(){
   setRects('charter', g.userData.rects.map(q=>[q[0]+hx, q[1]+fz, q[2]+hx, q[3]+fz])); }
 
 /* =====================================================================
-   THE DRIFTWOOD FESTIVAL: the opening, two days after the charter, then the first weekend of
-   March, June, September and December, 9 in the morning to 9 at night
+   THE DRIFTWOOD FESTIVAL: the first weekend of March, June, September and December, 9 in the morning to 9 at night,
+   on every island. v1.113 It grows with the town: more stalls and bunting with each town hall and the charter, and more
+   rare things on the stalls. Signing the charter still throws an extra opening festival two days later.
    ===================================================================== */
 const FEST_GOODS = { cheerful:['candyapple','pinwheel'], sporty:['festpie','fishkite'], caring:['festpie','candyapple'], elegant:['paperstar','festbunting'], dreamy:['paperstar','pinwheel'], gruff:['festbunting','festpie'], lazy:['candyapple','fishkite'] };
 const FEST_MONTHS = [3,6,9,12];
-function festDay(){ if (!charterBuilt() || TRIP || GUEST) return null; const C=SY.charter, now=sday2();
-  if (C.done && now===C.done+2) return { key:'open', season:seasonOf(Time.month()) };
-  const d=Time.now(), m=d.getMonth()+1; if (!FEST_MONTHS.includes(m) || !C.done || now<C.done+2) return null;
+function festDay(){ if (TRIP) return null; const C=SY.charter||{}, now=sday2();
+  if (charterBuilt() && C.done && now===C.done+2) return { key:'open', season:seasonOf(Time.month()) };
+  const d=Time.now(), m=d.getMonth()+1; if (!FEST_MONTHS.includes(m)) return null;
   const sat=1+((6-new Date(d.getFullYear(), m-1, 1).getDay()+7)%7); if (d.getDate()!==sat && d.getDate()!==sat+1) return null;
   return { key:d.getFullYear()+'-'+m, season:seasonOf(m) }; }
 const festOn = () => { const h=Time.hour(); return h>=9 && h<21 && !!festDay(); };
+// v1.113 how big the festival is: 0 with the Town Tent, 1 Town Hall, 2 Grand Town Hall, 3 with the charter signed
+const festLevel = () => Math.min(3, (S.town.hall||0) + (charterBuilt()?1:0));
+const FEST_STALLS = [3,4,5,6], FEST_POSTS = [6,8,10,12], FEST_RARE = [0, 0.2, 0.35, 0.55];   // stalls, bunting posts, chance a stall has a rare piece
+// seasonal pieces at the stalls (from the Town Hall on); the winter festival sells the holiday things
+const FEST_SEASON = { winter:{ c:['wreath','presentpile','holidaylights','candycanelamp','pottedpine','nutcracker','menorah'], r:['gingerbread','icelantern','holidaytree','sleigh','cocoacart'] } };
+function festSeasonPool(season, rare){ const F=FEST_SEASON[season]; if (F) return (rare?F.r:F.c).filter(id=>ITEMS[id] && allowedFind(ITEMS[id]));
+  const m=Time.month(); return generalPool(m).filter(i=>rare ? (i.rarity??FR.c)<3 : (i.rarity??FR.c)>=3).map(i=>i.id); }
+// a stall's goods: the islander's two festival treats, then (bigger festivals) a seasonal piece and sometimes a rare one
+function festGoods(id, F){ const R=RESIDENTS.find(q=>q.id===id), base=(FEST_GOODS[R && R.personality]||FEST_GOODS.cheerful).slice(), L=festLevel(), r=mulberry32(hashStr(today()+':fg:'+id+':'+S.seed));
+  if (L>=1 || F.season==='winter'){ const pool=festSeasonPool(F.season, false); if (pool.length) base.push(pool[Math.floor(r()*pool.length)]); }
+  if (r()<FEST_RARE[L]){ const pool=festSeasonPool(F.season, true); if (pool.length) base.push(pool[Math.floor(r()*pool.length)]); }
+  return [...new Set(base)]; }
 const FEST_KEEP = { spring:'fest_spring', summer:'fest_summer', autumn:'fest_autumn', fall:'fest_autumn', winter:'fest_winter' };
 function festSpots(){ const [px,pz]=PLACES.plaza||[0,0], out=[];
-  for (let i=0;i<12 && out.length<6;i++){ const a=i/12*TAU+0.26, x=px+Math.cos(a)*5.6, z=pz+Math.sin(a)*5.6, ry=Math.atan2(px-x, pz-z);
+  for (let i=0;i<12 && out.length<6;i++){ const a=i/12*TAU+0.26, x=px+Math.cos(a)*6.6, z=pz+Math.sin(a)*6.6, ry=Math.atan2(px-x, pz-z);   // v1.113 just outside the benches round the paved plaza
     const ok=[[0,0],[0.9,0.4],[-0.9,0.4],[0.9,-0.9],[-0.9,-0.9]].every(([lx,lz])=>{ const wx=x+lx*Math.cos(ry)+lz*Math.sin(ry), wz=z-lx*Math.sin(ry)+lz*Math.cos(ry); return walkable(wx,wz) && !inRects(wx,wz,0.2) && !onBridge(wx,wz); });
     if (ok && !out.some(o=>Math.hypot(o[0]-x,o[1]-z)<2.6)) out.push([x,z,ry]); }
   return out; }
 function refreshFest(){
-  const F=festDay(), on=festOn() && !World.inside, key = on ? F.key+':'+S.town.res.length : '';
+  const F=festDay(), on=festOn() && !World.inside, key = on ? F.key+':'+S.town.res.length+':'+festLevel() : '';
   if (key===S4B.festKey) return; S4B.festKey=key;
   if (S4B.fest){ OUT.remove(S4B.fest); S4B.fest=null; setRects('festring',[]); } for (const e of S4B.stalls) e.remove(); S4B.stalls=[]; S4B.stallIds=[]; setRects('feststall',[]);
   for (const r of residents) if (typeof r.teaK==='string' && r.teaK[0]==='f') teaUnsit(r);
   if (!key) return; const [px,pz]=PLACES.plaza||[0,0];
   // bunting on lantern posts around the plaza (a post goes only where there's open ground)
-  const posts=[]; for (let i=0;i<10;i++){ const a=i/10*TAU+0.15, x=px+Math.cos(a)*8.6, z=pz+Math.sin(a)*8.6; if (walkable(x,z) && !inRects(x,z,0.4) && !onBridge(x,z)) posts.push([x,z]); }
+  const NP=FEST_POSTS[festLevel()], posts=[]; for (let i=0;i<NP;i++){ const a=i/NP*TAU+0.15, x=px+Math.cos(a)*8.6, z=pz+Math.sin(a)*8.6; if (walkable(x,z) && !inRects(x,z,0.4) && !onBridge(x,z)) posts.push([x,z]); }
   S4B.fest=new THREE.Group(); S4B.fest.position.set(px, 0, pz); OUT.add(S4B.fest);
   const ring=S4.buildFestRing(posts.map(([x,z])=>[x-px, groundY(x,z), z-pz]), hashStr(today())); S4B.fest.add(ring); setRects('festring', posts.map(([x,z])=>[x-0.15,z-0.15,x+0.15,z+0.15]));
   // the stalls: up to six islanders, a different few each festival day
   const r=mulberry32(hashStr(today()+':fest:'+S.seed)), pool=S.town.res.filter(id=>id!==(SY.newb&&SY.newb.follow?SY.newb.id:null)).slice().sort(()=>r()-0.5), spots=festSpots(), rects=[];
-  spots.slice(0, Math.min(6, pool.length)).forEach(([x,z,ry],i)=>{ const id=pool[i], R=RESIDENTS.find(q=>q.id===id); if (!R) return; const goods=FEST_GOODS[R.personality]||FEST_GOODS.cheerful;
+  spots.slice(0, Math.min(FEST_STALLS[festLevel()], pool.length)).forEach(([x,z,ry],i)=>{ const id=pool[i], R=RESIDENTS.find(q=>q.id===id); if (!R) return; const goods=festGoods(id, F);
     const m=S4.buildFestStall(hashStr(id+today()), goods); m.rotation.y=ry; const e=new Thing('feststall', x, z, 1.1, m, 'Stall', ()=>openStall(id), { reach:2.3 }); e.pos.y=groundY(x,z); e.obj.position.copy(e.pos);
     e.stand=[x-Math.sin(ry)*0.85, z-Math.cos(ry)*0.85, ry]; S4B.stalls.push(e); S4B.stallIds.push(id); rects.push([x-0.9,z-0.9,x+0.9,z+0.9]); });
   setRects('feststall', rects); }
 function festSeatOf(res){ if (!S4B.stallIds.length || !festOn()) return null; const i=S4B.stallIds.indexOf(res.spec.id); return i<0 ? null : 'f'+i; }
 function festSeatXZ(k){ const e=S4B.stalls[+k.slice(1)]; if (!e) return [0,0,0,0]; const [x,z,ry]=e.stand; return [x, z, ry, 0]; }
 function openStall(id){
-  const R=RESIDENTS.find(q=>q.id===id), nm=npcName(id), goods=FEST_GOODS[R && R.personality]||FEST_GOODS.cheerful, F=festDay();
+  const nm=npcName(id), F=festDay();
   if (VISIT || !F){ dialog(`${nm}'s stall`, 420, ['Bunting, sweets and paper lanterns.']); return; }
-  const Fv=(SY.fest=SY.fest||{}); if (Fv.key!==F.key){ Fv.key=F.key; Fv.seen=[]; Fv.gave=false; } if (!Fv.seen.includes(id)){ Fv.seen.push(id); save(); }
+  const goods=festGoods(id, F), Fv=(SY.fest=SY.fest||{}); if (Fv.key!==F.key){ Fv.key=F.key; Fv.seen=[]; Fv.gave=false; } if (!Fv.seen.includes(id)){ Fv.seen.push(id); save(); }
   const render=()=>{ let h=`<div class="notice"><b>${nm}'s stall</b><br><span class="muted">The Driftwood Festival${F.key==='open'?', the very first one':''}. ${Fv.seen.length} of ${S4B.stallIds.length} stalls visited.</span></div><div class="notice">`;
-    for (const gid of goods){ const it=ITEMS[gid]; h+=`<div class="row"><img src="${thumb(gid)}"><div class="grow"><div class="nm">${it.name}</div><div class="sub">${fmt(it.buy)} clams</div></div><button class="btn alt" data-fs="${gid}" ${S.clams<it.buy?'disabled':''}>Buy</button></div>`; }
+    for (const gid of goods){ const it=ITEMS[gid]; h+=`<div class="row"><img src="${thumb(gid)}"><div class="grow"><div class="nm">${it.name}</div><div class="sub">${fmt(it.buy)} clams${it.kind==='furniture'?' · '+rarityTag(it):''}</div></div><button class="btn alt" data-fs="${gid}" ${S.clams<it.buy?'disabled':''}>Buy</button></div>`; }
     h+='</div>'; pBody.innerHTML=h;
     pBody.querySelectorAll('[data-fs]').forEach(b=>b.onclick=()=>{ if (noEdit()) return; const gid=b.dataset.fs, it=ITEMS[gid]; if (S.clams<it.buy) return; if (!canAdd(gid)){ toast('Your bag is full.'); return; }
       S.clams-=it.buy; const r=addItem(gid); track('spent', it.buy); updateHUD(); save(); Snd.coin(); itemToast(gid, r==='new', 'Bought'); render(); }); };
@@ -4983,6 +5025,9 @@ function story4News(){ const N=[];
   if (SY.show && SY.show.news){ SY.show.news=false; N.push([`${holderName('show')}'s ${showName()} won the flower show!`, 'First prize, by the plaza.']); }
   const C=SY.charter; if (C && C.news){ C.news=false; N.push(['The Island Charter is official!', 'The hall is the Charter Hall now. The first Driftwood Festival is in two days.']); }
   if (C && C.wl){ C.wl=false; N.push(['A letter from Wendell', 'Read it from Menu > Pen pals.']); }
+  { const nf=HOL.nextFestival(Time.now()); if (!TRIP && !GUEST && nf && nf.days>=1 && nf.days<=5){ const k=nf.start.getFullYear()+'-'+nf.month; if ((SY.fest||{}).soon!==k){ (SY.fest=SY.fest||{}).soon=k;
+    N.push(['The Driftwood Festival is '+(nf.days===1?'tomorrow!':'this weekend!'), 'Stalls around the plaza, Saturday and Sunday, 9 in the morning till 9 at night.']); } } }
+  { const H=HOL.holidayOf(Time.now()), y=holSeasonYear(); if (H && !TRIP && ((S.town&&S.town.hol)||{}).told!==y){ (S.town.hol=S.town.hol||{}).told=y; N.push(['The holidays are here!', 'Lights go up around the island a little more every day until Christmas. Watch the plaza tree.']); } }
   const F=festDay(); if (F && (SY.fest||{}).told!==F.key){ (SY.fest=SY.fest||{}).told=F.key; N.push([F.key==='open'?'The first Driftwood Festival is today!':'The Driftwood Festival is on!', 'Stalls around the plaza from 9 in the morning till 9 at night.']); }
   if (N.length){ save(); N.forEach(([a,b],i)=>setTimeout(()=>toast(a, null, 'new', b), 4600+i*2600)); } }
 const GOSSIP4 = {
@@ -4992,11 +5037,42 @@ const GOSSIP4 = {
   charter:['I signed the charter twice. Once wasn\'t official enough.','Clementine had the charter framed. And then framed the frame.'],
   fest:['Is the festival on? I want a candy apple. Two candy apples.','I won a pinwheel at the last festival. I didn\'t even play a game. They just gave it to me.'],
   sky:['Have you seen the lights in the sky at night? Green and purple. I stayed up till two.','The paths glow at night now. I walked the whole island just to look.'] };
+/* v1.113 the seasonal events coming up: for about five days before the Driftwood Festival (and the spring flower show, once
+   there is one), islanders talk about it, and through December they talk about the holidays. {when} is "this Saturday",
+   "tomorrow" or "today". */
+const EVENT_TALK = {
+  fest:{
+    cheerful:['The Driftwood Festival is {when}, {c}! I\'m going to eat one of everything!','{When} is the festival! I\'ve been practicing my stall voice. HELLO! WELCOME! See? Perfect.','Bunting, lanterns, candy apples. The festival is {when} and I can\'t sit still!'],
+    sporty:['Festival {when}, {c}! I\'m running my stall at full speed. Customers won\'t know what hit them.','The festival is {when}. I\'ve been carrying crates all week. Great workout.'],
+    caring:['The festival is {when}, dear. I\'m baking hand pies for the stall. Come by hungry.','Are you coming to the festival {when}? Wrap up warm, {c}.'],
+    elegant:['The Driftwood Festival, {c}. {When}. I\'ve ordered new bunting, naturally.','{When} is the festival. I intend to have the most tasteful stall on the island.'],
+    dreamy:['The festival is {when}. I like the lanterns best. They look like they\'re thinking.','{When}, the plaza will be full of lanterns. I\'ve been dreaming about it, {c}.'],
+    gruff:['Hrmph. Festival {when}. Brings in the crowds. Good for business, I suppose.','Festival\'s {when}. I\'ll be at my stall. Don\'t expect me to smile. Much.'],
+    lazy:['Festival\'s {when}. Food on sticks. I\'ll be there, {c}.','I\'m saving my energy for the festival {when}. That\'s why I\'m lying down.'],
+    any:['The Driftwood Festival brings new customers. Pemberton\'s been restocking all week.','Looking forward to the festival {when}. Stalls all round the plaza.','Clementine says the festival is {when}, from nine in the morning till nine at night.'] },
+  festBig:['Clementine says this festival will be the biggest one yet. More stalls than ever.','I heard there\'ll be rare things at some of the festival stalls this time.'],
+  festWinter:['The winter festival is my favorite. Lights on the bunting and snow on the stalls.','I hope the stalls have holiday things at the winter festival. I need a wreath for my door.'],
+  show:['The flower show is {when}! I hope the weather holds.','{When} is the flower show. Everyone is fussing over their flowerbeds.'],
+  dec:['Have you seen the lights going up? A few more houses every day.','The tree in the plaza gets a little fuller every morning. I check on it.','I put lights on my roof. Then I put more lights on my roof.','Happy holidays, {c}! It\'s the coziest time of year.','Pemberton has holiday things in the shop this month. I got there early.','I found a present out by the trees this morning. No name on it. Who leaves presents in the grass?'],
+  decSoon:['Only {n} days till Christmas, {c}!','{N} days till Christmas. I still haven\'t wrapped anything.'],
+  eve:['It\'s Christmas Eve, {c}! Look at the plaza tree. All done.','Christmas Eve! There are presents under the plaza tree. Don\'t peek!'],
+  xmas:['Merry Christmas, {c}! Happy holidays!','Merry Christmas! Every house on the island is lit up. Isn\'t it something?'],
+  newyear:['Happy New Year, {c}! The lights stay up till the sixth.','Happy New Year! I\'m keeping my lights up as long as Clementine lets me.'] };
+const whenWord = days => days<=0 ? 'today' : days===1 ? 'tomorrow' : 'this Saturday';
+function eventTalk(R){ if (TRIP) return []; const d=Time.now(), out=[], P=R.personality;
+  const F=HOL.nextFestival(d); if (F && F.days<=5 && F.days>=-1){ const w=whenWord(F.days), W=w[0].toUpperCase()+w.slice(1), fx=l=>l.replace(/\{when\}/g,w).replace(/\{When\}/g,W);
+    out.push(...(EVENT_TALK.fest[P]||[]).map(fx), ...EVENT_TALK.fest.any.map(fx)); if (festLevel()>=2) out.push(...EVENT_TALK.festBig); if (F.month===12) out.push(...EVENT_TALK.festWinter); }
+  if (!GUEST && SY.show && SY.show.won){ const sh=HOL.nextFlowerShow(d); if (sh && sh.days<=5){ const w=sh.days<=0?'today':sh.days===1?'tomorrow':'this Saturday', W=w[0].toUpperCase()+w.slice(1); out.push(...EVENT_TALK.show.map(l=>l.replace(/\{when\}/g,w).replace(/\{When\}/g,W))); } }
+  const H=HOL.holidayOf(d); if (H){ const day=d.getDate();
+    if (H.month===1) out.push(...EVENT_TALK.newyear);
+    else if (day===24) out.push(...EVENT_TALK.eve); else if (day===25 || day===26) out.push(...EVENT_TALK.xmas);
+    else { out.push(...EVENT_TALK.dec); const n=25-day; if (n<=10 && n>1) out.push(...EVENT_TALK.decSoon.map(l=>l.replace(/\{n\}/g,n).replace(/\{N\}/g, String(n)))); } }
+  return out; }
 function storyGossip4(R){ const out=[];
   if (nookOpen() && !isFor('nook', R.id)) out.push(...GOSSIP4.nook.map(l=>l.replace(/Juniper/g, holderName('nook'))));
   if (raceOpen() && !isFor('race', R.id)) out.push(...GOSSIP4.race.map(l=>l.replace(/Otis/g, holderName('race'))));
   if (SY.show && SY.show.won && !isFor('show', R.id)) out.push(...GOSSIP4.show.map(l=>l.replace(/Marigold/g, holderName('show'))));
-  if (charterBuilt()) out.push(...GOSSIP4.charter, ...(festOn() ? GOSSIP4.fest : []));
+  if (charterBuilt()) out.push(...GOSSIP4.charter); if (festOn()) out.push(...GOSSIP4.fest);
   if (spellOn('aurora') || spellOn('paths')) out.push(...GOSSIP4.sky);
   return out; }
 function storiesHTML4(){ const L=[];
@@ -5006,6 +5082,8 @@ function storiesHTML4(){ const L=[];
   const N=SY.newb; if (N && N.st==='intro') L.push(`${npcName(N.id)} would like to meet ${NEWB_MEET-Object.keys(N.met||{}).length} more islanders.`);
   const C=SY.charter; if (C) L.push(C.st==='project' ? 'Clementine is raising clams for the Island Charter.' : C.st==='building' ? 'The whole town is signing the Island Charter tonight.' : 'The Island Charter hangs in the Charter Hall.');
   if (festOn()) L.push('The Driftwood Festival is on around the plaza today!');
+  else { const nf=HOL.nextFestival(Time.now()); if (!TRIP && !GUEST && nf && nf.days>=1 && nf.days<=5) L.push(`The Driftwood Festival is ${nf.days===1?'tomorrow':'this weekend'}, around the plaza.`); }
+  { const H=HOL.holidayOf(Time.now()); if (H && !TRIP){ const n=25-Time.now().getDate(); L.push(H.month===12 && n>0 ? `Holiday lights are going up all over the island. ${n} day${n===1?'':'s'} till Christmas.` : 'Every house on the island is lit for the holidays. The lights come down after January 6.'); } }
   if (spellOn('aurora')) L.push('Wendell\'s aurora lights up the sky on clear nights.');
   return L; }
 
@@ -5029,7 +5107,7 @@ function story4Tick(dt, t){
         const run=Math.pow(0.5+0.5*Math.sin(q[3]*0.42-t*2.2), 12); if (Math.random()>0.12+run+castP) continue;   // most rise where the light is running
         m.x=q[0]+(Math.random()-0.5)*0.3; m.y=q[1]+0.08; m.z=q[2]+(Math.random()-0.5)*0.3; m.vx=(Math.random()-0.5)*0.15; m.vy=0.5+Math.random()*0.9; m.vz=(Math.random()-0.5)*0.15; m.max=1.6+Math.random()*2.2; m.c=Math.floor(Math.random()*4); return true; }
       return false; }, 5 + Math.round(night*4) + (castP>0 ? 10 : 0)); }
-  if ((S4B.festT-=dt)<=0){ S4B.festT=4; if (!TRIP && !GUEST){ try { refreshFest(); refreshShow(); } catch(e){ console.warn('v1.41', e); } } }
+  if ((S4B.festT-=dt)<=0){ S4B.festT=4; if (!TRIP){ try { refreshFest(); if (!GUEST) refreshShow(); } catch(e){ console.warn('v1.41', e); } } }
   raceTick(); }
 
 /* ---------- dev shortcuts ---------- */
@@ -5302,6 +5380,11 @@ function pickWeighted(r, pool, k, have, wf){ const a=pool.filter(i=>!have.includ
   while (out.length<k && a.length){ const tot=a.reduce((s,i)=>s+wf(i),0); if (tot<=0) break; let x=r()*tot, j=0; for (;j<a.length-1;j++){ x-=wf(a[j]); if (x<=0) break; } out.push(a.splice(j,1)[0].id); }
   return out; }
 const generalPool = m => Object.values(ITEMS).filter(i=>i.kind==='furniture' && i.shop==='stall' && inMonths(m,i.months) && allowedFind(i));
+// v1.113 in December Pemberton keeps a holiday shelf: one extra holiday piece a day (two from shop tier 2), rare ones more often than usual
+function holidayShelf(t, have){ if (Time.month()!==12 || TRIP) return []; const r=mulberry32(hashStr(S.day.key+':holshelf:'+S.seed));
+  const pool=generalPool(12).filter(i=>i.holiday); return pickWeighted(r, pool, t>=2?2:1, have, i=>stockWeight(i,t)*((i.rarity??FR.c)<3?2:1)); }
+// v1.113 what's inside a present found on the island in December: a holiday piece, now and then a rare one
+function holidayPresent(r){ const pool=generalPool(12).filter(i=>i.holiday && allowedFind(i)); if (!pool.length) return null; return pickWeighted(r, pool, 1, [], i=>stockWeight(i, 1)*((i.rarity??FR.c)<3?1.6:1))[0]; }
 const isRarePiece = id => { const it=ITEMS[id]; return it && it.kind==='furniture' && it.rarity!==undefined && it.rarity<3; };
 function drinkPotion(slot){
   const s=S.inv[slot]; if(!s) return; const it=ITEMS[s.id]; if (it.kind!=='potion') return;
@@ -6372,7 +6455,7 @@ const changedSpot = p => { const [x,z]=p;
   if (MOVED || PLACES.tower || LAY.gen || REROUTED || PLACES.hall || PLACES.portal){ if (visPathDist(x,z)<2.0) return true;
     for (const k in PLACES){ if (k==='plaza'||k==='board') continue; if (!LAY.gen && PLACES0[k] && PLACES0[k][0]===PLACES[k][0] && PLACES0[k][1]===PLACES[k][1]) continue; const d=door(k, doorOff(k)); if (Math.hypot(x-d[0],z-d[1])<2.6) return true; } }
   return false; };
-const clearForNew = p => !!inRects(p[0],p[1],2.4) || newPathDist(p[0],p[1])<2.3 || inLotZone(p[0],p[1],1.4) || ['museum','aquarium','garden'].some(k=>Math.hypot(p[0]-PLACES[k][0], p[1]-PLACES[k][1]-(k==='museum'?6:4))<3.2)
+const clearForNew = p => !!inRects(p[0],p[1],2.4) || plazaD(p[0],p[1])<PLAZA_R+1.0 ||   /* v1.113 nothing grows on the paved plaza */ newPathDist(p[0],p[1])<2.3 || inLotZone(p[0],p[1],1.4) || ['museum','aquarium','garden'].some(k=>Math.hypot(p[0]-PLACES[k][0], p[1]-PLACES[k][1]-(k==='museum'?6:4))<3.2)
   || ((ALTERED || REROUTED || !!PLACES.hall || !!PLACES.portal) && changedSpot(p)) || keptOut(p[0],p[1]);
 { const r=mulberry32(S.seed); let idx=0, TS=(LAY.treeMul||1)>2?0.55:1; const add=(type,fruit,minH,maxH)=>{ const p=randLand(r,minH,maxH,2.8*TS); if(!p) return; reserve(p[0],p[1],2.3*TS); const key='n'+(idx++);
     if (typeof type==='function') type=type(p); if(S.cut[key]==='gone' || (EXT ? onOldGround(()=>clearForNew(p)) : clearForNew(p))){ return; } trees.push(new Tree(key,p[0],p[1],type,fruit)); };   // v1.58 judged on the ground as it was, so old trees stay exactly as they were
@@ -6422,7 +6505,7 @@ function spawnPlants(){ for(const e of plantEnts) if(!e.removed) e.remove(); pla
 // grass tufts, wild flowers, fallen leaves, driftwood (instanced)
 const COVER0=OUT.children.length;
 { const r=mulberry32(S.seed+7); const dummy=new THREE.Object3D(); const col=new THREE.Color();
-  const okGrass=(x,z,pd=1.3)=>{ const h=rawHeight(x,z); return !(h<SAND_H+0.15||pathDist(x,z)<pd||polyDist(x,z,RIVER)<4.3||(LAY.sand && vnoise(x*0.15,z*0.15)<0.78)); };   // v1.27: only the odd tuft on Dune Isle
+  const okGrass=(x,z,pd=1.3)=>{ const h=rawHeight(x,z); return !(h<SAND_H+0.15||pathDist(x,z)<pd||plazaD(x,z)<PLAZA_R+0.55||polyDist(x,z,RIVER)<4.3||(LAY.sand && vnoise(x*0.15,z*0.15)<0.78)); };   // v1.27: only the odd tuft on Dune Isle
   // grass: tufts of curved blades in three shapes, gathered into clumps that are denser in some places, swaying in the wind
   { const tuftN=Math.round((isMobile?3600:5800)*Math.min(1.7,SC*SC)*EXT_COVER), TV=3, per=Math.ceil(tuftN/TV)+8, gm=GC.swayMat({ height:0.45, amp:0.05 });
     const tms=[...Array(TV)].map((_,v)=>{ const im=new THREE.InstancedMesh(GC.tuftGeo(v), gm, per); im.count=0; im.receiveShadow=true; im.castShadow=false; return im; }); GC.tickWind(tms[0]);
@@ -6445,7 +6528,7 @@ const COVER0=OUT.children.length;
     const stems=new THREE.InstancedMesh(GC.flowerStemGeo(), sm, fN), daisy=new THREE.InstancedMesh(GC.petalsDaisyGeo(), pm, fN), cup=new THREE.InstancedMesh(GC.petalsCupGeo(), pm, fN), ctr=new THREE.InstancedMesh(GC.flowerCenterGeo(), pm, fN);
     daisy.count=cup.count=0; let m=0;
     for(let k=0;k<Math.round(150*SC*SC*(LAY.flora?LAY.flora.flowers:1)*EXT_COVER)&&m<fN;k++){ const p=randLand(r,SAND_H+0.2,9,0.3,10); if(!p) continue; const fc=new THREE.Color(PAL.flower[Math.floor(r()*PAL.flower.length)]), isCup=r()<0.35; wildFlowerSpots.push(p);
-      for(let j=0;j<7&&m<fN;j++){ const x=p[0]+(r()-0.5)*1.7, z=p[1]+(r()-0.5)*1.7; if(rawHeight(x,z)<SAND_H+0.1||pathDist(x,z)<1.2) continue;
+      for(let j=0;j<7&&m<fN;j++){ const x=p[0]+(r()-0.5)*1.7, z=p[1]+(r()-0.5)*1.7; if(rawHeight(x,z)<SAND_H+0.1||pathDist(x,z)<1.2||plazaD(x,z)<PLAZA_R+0.4) continue;
         dummy.position.set(x,rawHeight(x,z)-0.02,z); dummy.rotation.set((r()-0.5)*0.15,r()*TAU,(r()-0.5)*0.15); dummy.scale.setScalar(1.15+r()*0.55); dummy.updateMatrix();
         stems.setMatrixAt(m,dummy.matrix); ctr.setMatrixAt(m,dummy.matrix); const hm=isCup?cup:daisy; hm.setMatrixAt(hm.count,dummy.matrix); hm.setColorAt(hm.count, col.copy(fc).offsetHSL(0,0,(r()-0.5)*0.06)); hm.count++; m++; } }
     stems.count=ctr.count=m; for (const o of [stems,daisy,cup,ctr]){ o.castShadow=false; o.receiveShadow=true; OUT.add(o); } GC.tickWind(stems); }
@@ -6457,7 +6540,7 @@ const COVER0=OUT.children.length;
       if (r()<0.7){ const P=PATHS[Math.floor(r()*PATHS.length)]; if(!P||P.length<2) continue; const i=Math.floor(r()*(P.length-1)), t=r(), [ax,az]=P[i], [bx,bz]=P[i+1], L=Math.hypot(bx-ax,bz-az)||1, s=r()<0.5?1:-1, off=0.85+r()*0.8;
         x=ax+(bx-ax)*t+(-(bz-az)/L)*s*off; z=az+(bz-az)*t+((bx-ax)/L)*s*off; }
       else [x,z]=coverXY(r);
-      if (rawHeight(x,z)<0.25 || !walkable(x,z) || onBridge(x,z) || onDock(x,z)) continue; const im=pbs[Math.floor(r()*3)]; if(im.count>=per) continue;
+      if (rawHeight(x,z)<0.25 || !walkable(x,z) || onBridge(x,z) || onDock(x,z) || plazaD(x,z)<PLAZA_R+0.1) continue; const im=pbs[Math.floor(r()*3)]; if(im.count>=per) continue;
       dummy.position.set(x, groundY(x,z)-0.01, z); dummy.rotation.set(0,r()*TAU,0); dummy.scale.setScalar(0.55+r()*0.9); dummy.updateMatrix(); im.setMatrixAt(im.count,dummy.matrix); im.setColorAt(im.count, col.copy(pc[Math.floor(r()*pc.length)]).offsetHSL(0,0,(r()-0.5)*0.06)); im.count++; placed++; }
     pbs.forEach(im=>OUT.add(im)); }
   // mushrooms: small clusters at the foot of some trees
@@ -6751,6 +6834,10 @@ function rollDay(){
   // (beach finds are never sent back to the host, see online.js worldForPush)
   { const cr=mulberry32(hashStr(key+':coral:'+S.seed)), n = TRIP ? (TRIP_THEME==='coral' ? 15+Math.floor(cr()*6) : Math.floor(cr()*2)) : 10+Math.floor(cr()*4);
     for (let i=0, put=0; put<n && i<n*4; i++){ const p=beachSpot(cr); if (p){ S.ground.push({ id:'frag_'+coralKind(cr), x:p[0], z:p[1], beach:true }); put++; } } }
+  // v1.113 December: wrapped presents turn up around the island, one a day at first and up to three by the middle of the month
+  { const d=Time.now(); if (!TRIP && d.getMonth()===11 && d.getDate()<=25){ const pr=mulberry32(hashStr(key+':presents:'+S.seed)), n=1+(d.getDate()>=8?1:0)+(d.getDate()>=16?1:0);
+    for (let i=0;i<n;i++){ const id=holidayPresent(pr); if (!id) break; let p=null; for (let k=0;k<20 && !p;k++){ const q=randLand(pr, SAND_H+0.2, 9, 0.6); if (q && visPathDist(q[0],q[1])>1.0 && !blocked(q[0],q[1],0.5)) p=q; }
+      if (p) S.ground.push({ id, x:p[0], z:p[1], beach:true, wrap:true }); } } }
   townNewDay(key); save(); return true;
 }
 function spawnDaily(){
@@ -6968,6 +7055,7 @@ function greetingFor(res){
   const P=DIALOGUE[res.spec.personality], h=Time.hour(), c={ c:res.spec.catch };
   let pool = res.loc==='in' ? P.home : World.weather==='rain'?P.rain : World.weather==='snow'?P.snow : h<10?P.morning : h<17?P.day : h<20?P.evening : P.night;
   if (friendLevel(res.spec.id)===2 && Math.random()<0.4) pool=P.best;
+  if (res.loc!=='in' || Math.random()<0.5){ const ev=eventTalk(res.spec); if (ev.length && Math.random()<0.35) return tfill(ev[Math.floor(Math.random()*ev.length)], res.spec); }   // v1.113 the festival or the holidays coming up
   return fill(pool[Math.floor(Math.random()*pool.length)], c);
 }
 function talkTo(res){
@@ -6978,6 +7066,7 @@ function talkTo(res){
     dialog(res.spec.name, res.spec.voice, (ARRIVE[res.spec.personality]||ARRIVE.cheerful).map(l=>fill(l,c)), end); return; }
   if (res.spec.id==='bramble' && !S.craft && (countItem('wood')+countItem('softwood'))>0 && teachWoodworking(res, end)) return;
   if (mentorMoment(res, end)) return;
+  if (holidayGift(res, end)) return;   // v1.113
   const menu=()=>dialog(res.spec.name, res.spec.voice, [], end, [
     ...favorChoices(npcOf(res.spec.id), ()=>menu()),
     ...EN.teachChoices(res.spec.id, ()=>menu(), res.spec),   // v1.40 Pippa's charms
@@ -7022,7 +7111,8 @@ function tfill(line, R, extra={}){
   return fill(s, { c:R.catch, ...extra }); }
 // a line that names a neighbor only makes sense if that neighbor lives here
 const linesOk = (L, R) => (L||[]).filter(l=>{ const ids=[...String(l).matchAll(/\[([a-z]+)\]/g)].map(m=>m[1]); return ids.every(id=>id!==R.id && livesHere(id)); });
-function chatLine(R, P, c){ const gs=storyGossip(R); if (gs && Math.random()<0.3) return tfill(gs, R, c);   // v1.37 talk of the island's stories
+function chatLine(R, P, c){ const ev=eventTalk(R); if (ev.length && Math.random()<0.45) return tfill(ev[Math.floor(Math.random()*ev.length)], R, c);   // v1.113 events coming up
+  const gs=storyGossip(R); if (gs && Math.random()<0.3) return tfill(gs, R, c);   // v1.37 talk of the island's stories
   const own=linesOk(TALK.CHAT[R.id], R), gen=P.chat||[];
   if (own.length && (Math.random()<0.8 || !gen.length)){ const seen=(S.day.said=S.day.said||{}), fresh=own.filter(l=>!(seen[R.id]||[]).includes(own.indexOf(l)));
     const pool=fresh.length?fresh:own, l=pool[Math.floor(Math.random()*pool.length)]; (seen[R.id]=seen[R.id]||[]).push(own.indexOf(l)); return tfill(l, R); }
@@ -7300,6 +7390,23 @@ function teachWoodworking(res, end){
   });
   return true;
 }
+/* v1.113 Holiday lights: in December (or up to January 6), the first islander you talk to gives you a box of holiday lights
+   and has already strung some on your roof. Once a season, on your own island. */
+const HOL_GIFT = {
+  cheerful:['{p}! {p}! Happy holidays, {c}! I got you something!','Holiday lights! I bought SO many. I already put a string on your roof while you were out. Surprise!','The rest are for you. Put them anywhere. Everywhere!'],
+  sporty:['{p}, catch! Holiday lights, {c}.','I climbed up and strung some on your roof this morning. Two minutes flat. New record.','Spares are in the box. Light up the island!'],
+  caring:['{p}, dear, I couldn\'t let your house be the only dark one on the island, {c}.','I hung a string of lights along your roof. I hope you don\'t mind. I used the ladder, I promise.','And here\'s a box of your own, for the garden or inside. Happy holidays.'],
+  elegant:['{p}, darling. The holidays are here, and your roof was simply bare, {c}.','I had a string of lights put up along the eaves. Tasteful. You\'re welcome.','Take these as well. Holiday lights, for wherever needs a little sparkle.'],
+  dreamy:['{p}... the nights are long now, {c}. I thought your house should glow.','I put some lights on your roof. They look like little stars that came down to rest.','These are for you. Hang them somewhere you like to sit.'],
+  gruff:['Hrmph. {p}. Your house was the only one without lights, {c}. Bad for the street.','So I put some up. Don\'t make a fuss.','Here. Spare lights. Holidays. You know.'],
+  lazy:['Oh, {p}. Happy holidays, {c}. I got you lights.','I was going to put them on my roof but your roof was closer. So they\'re on your roof now.','Here\'s the rest. Less for me to carry.'] };
+function holidayGift(res, end){
+  if (VISIT || TRIP || S.day.mentor || !HOL.holidayOf(Time.now())) return false; const T=S.town, y=holSeasonYear(); if (!T || (T.hol||{}).gift===y) return false;
+  (T.hol=T.hol||{}).gift=y; T.hol.lit=y; S.day.mentor=true; S.friend[res.spec.id]=(S.friend[res.spec.id]||0)+1; save();
+  const R=res.spec, L=(HOL_GIFT[R.personality]||HOL_GIFT.cheerful).map(l=>fill(l,{ c:R.catch }));
+  Snd.jingle(); dialog(R.name, R.voice, L, ()=>{ if (!addItem('holidaylights')) dropNear('holidaylights', player.pos); itemToast('holidaylights', true, 'Received'); try { HOLI.refresh(true); } catch(e){}
+    setTimeout(()=>toast('Your house has holiday lights!', thumb('holidaylights'), 'new', 'Lights go up on more of the island every day until Christmas.'), 800); save(); end(); });
+  return true; }
 /* Islanders' gifts (see MENTOR in content.js): once a neighbor knows you, they share something. Never all at once. */
 function mentorMoment(res, end){
   if (VISIT || S.day.mentor) return false; S.mentor=S.mentor||{};
@@ -7761,7 +7868,8 @@ function shopStock(which){
   const r=mulberry32(hashStr(S.day.key+':'+id+':'+S.seed));
   const pickN=(pool,k,have=[])=>{ const a=pool.filter(i=>!have.includes(i.id)), o=[]; while(o.length<k && a.length) o.push(a.splice(Math.floor(r()*a.length),1)[0].id); return o; };
   if (id==='general'){ const base=S.day.stock.slice(0,Math.min(4,n)).filter(x=>ITEMS[x]);
-    return [...base, ...pickWeighted(r, generalPool(m), n-base.length, base, i=>stockWeight(i,t)), ...(r()<0.5?['chest']:[]), ...story3Stock(id)]; }   // v1.36: a storage chest is on the shelf about half the days (it was always there)
+    const out0=[...base, ...pickWeighted(r, generalPool(m), n-base.length, base, i=>stockWeight(i,t)), ...(r()<0.5?['chest']:[]), ...story3Stock(id)];
+    return [...out0, ...holidayShelf(t, out0)]; }   // v1.36: a storage chest is on the shelf about half the days (it was always there)
   const pool=Object.values(ITEMS).filter(i=>i.kind==='furniture' && i.shop===id && (i.tier||0)<=t && !i.special);   // v1.44 specials only come on the rare shelf
   let out=[...pool.filter(i=>(i.tier||0)===t).map(i=>i.id).slice(0,1)]; out=[...out, ...pickN(pool, n-out.length, out)];
   if (id==='garden'){ const seeds=Object.values(ITEMS).filter(i=>!i.story && (i.kind==='seed'||(i.kind==='sapling'&&i.buy>0&&(t>=1||PLANTS[i.plant].ptype!=='tree')))); out=[...out, ...pickN(seeds, 1+t)]; }
@@ -8046,6 +8154,11 @@ function anonDonation(r){
 // The museum grows overnight once the collection outgrows it
 function museumGrowCheck(){ if ((museumNeeds().length || museumTierNow()>(S.museum.tier||0)) && !S.museum.grow){ S.museum.grow=1; save(); return true; } return false; }
 if (!TRIP){ initTownBuildings(); applyTown(); }
+/* v1.113 December on the island (holiday.js): lights on roofs and trees, a little snow on some roofs, more every day till Christmas.
+   Your own house is lit as soon as an islander gives you holiday lights. */
+function holSeasonYear(){ const d=Time.now(); return d.getMonth()===0 ? d.getFullYear()-1 : d.getFullYear(); }
+const HOLI = createHoliday({ OUT, renderer, ents, trees, S:()=>S, Time, World, groundY, TRIP, isIsleKey:k=>/^x\d+_/.test(String(k)), litOwn:()=>!!(S.town && S.town.hol && S.town.hol.lit===holSeasonYear()) });
+let holT=0; function holidayTick(dt){ if ((holT-=dt)>0) return; holT=3; if (World.inside) return; try { HOLI.refresh(); refreshPlazaMid(); } catch(e){ console.warn('holiday', e); } }
 /* =====================================================================
    v1.26: BOAT TRIPS. Skipper Wick waits at the dock with her boat. Pay a flat fee for a random little island (mostly
    ones like yours, now and then a themed one), or hand her a ticket for a named island. You stay as long as you like;
@@ -10369,7 +10482,7 @@ function frame(now){
     for(const c of clouds){ c.position.x+=c.userData.v*dt; if(c.position.x>150) c.position.x=-150; }
     const lnOn=activeEvents().some(e=>e.id==='lantern-night');
     for(const l of lanterns){ l.visible=lnOn; if(lnOn){ const u=l.userData; u.y+=dt*u.s; if(u.y>18){ u.y=0; u.a=Math.random()*TAU; } l.position.set(Math.cos(u.a+t*0.01)*u.d, 1+u.y, Math.sin(u.a+t*0.01)*u.d); l.children[1].material.opacity=Math.min(1,u.y/2)*(1-u.y/18)*0.9; } } }
-  updatePrecip(dt,t); updateParticles(dt); updateFX(dt); updateCamera(dt);
+  updatePrecip(dt,t); updateParticles(dt); updateFX(dt); updateCamera(dt); holidayTick(dt); HOLI.update(t);
   if (tankView){ tankView.update(t, dt, innerWidth/innerHeight); renderer.render(tankView.scene, tankView.cam); } else renderer.render(scene,camera);
 }
 // v1.30 battery saver: 1x resolution, no shadows, half the grass and clover
@@ -10818,7 +10931,7 @@ function runWorldSync(){
     syncPend.clear();
   }
 }
-window.__game = { v140:EN.dev, v140b:BN.dev, v123:{ toolPitch, pitchTool, buyTool, talkShop, get storeVisit(){ return storeVisit; } }, v120:{ track, checkAch, achValue, grantWear, ownsWear, openAchievements, makeFavor, rollFavors, favorChoices, npcOf, clothesStock, wardrobeOwned, get Q(){ return Q; } }, party:PARTY, race:RACE, v119:{ tierPick, openChest, townCap:()=>townCap() }, v13:{ shopStock:w=>shopStock(w), learnPlan, rareRoll, knowsPlan, unfoundPlans, stockWeight, RARE_WORK, GroundItem, ShopItem, Furniture }, v1:{ scene, camera, OUT, updateSky, updateHUD, snowPass, SNOW_U, townNewDay, applyTown, talkHall, openHallPanel, buildPlaza, refreshStoreItems, buildStoreAll, buildShop, buildMuseumAll, spawnExhibits, mentorMoment, teachWoodworking, openCraft, doCook, nearStation, toggleSled, setSled, get sledding(){ return sledding; }, sledV, eatFood, Plant, fullBagCatch, KB, landSeaTap, terraLand, LAMPS:()=>LAMPS, hasUpstairs, ShopItem, Stairs, get exhibits(){ return exhibits; }, onDisplay, museumNeeds, museumExpand, museumFitState, museumTanks, renderer, nearestEnt:()=>nearestEnt(), doAction:()=>doAction(), openTankView, closeTankView, get tankView(){ return tankView; }, KEEPOUT, dayKeyOf, World, startPlacing, checkPlace, get placing(){ return placing; }, FX, homeStock, buyHome, draftUnowned, get homeRack(){ return homeRack; }, openShop, openBuild:(o)=>openBuild(o), closeBuild, get buildMode(){ return buildMode; }, ents, Tree, Stump, Weed, Bug, bugs, player, interact, layoutBar, pickNote, itemToast, reel, Fishing, fishes, spawnFish, WU, relayout, enterRoom:(id)=>enterRoom(id), trees }, get S(){ return S; }, dbg:{ setCine:(c)=>{ cine=c; }, showChoices:(t,c)=>showChoices(t,c), dialog:(...a)=>dialog(...a), setRiding:(v)=>setRiding(v), enterRoom:(id)=>enterRoom(id), openBuild:()=>openBuild(), rooms:()=>Object.keys(ROOMS), get yaw(){ return camYaw; }, set yaw(v){ camYaw=v; }, get riding(){ return riding; }, get snow(){ return SNOW_U.value; }, setWeather:(w)=>{ weatherOverride=w; World.weather=w; snowT=0; }, get dlg(){ return !!dlgState; } }, walkable, blocked, groundY, launchRag, ragdolls, swing, meBody, refreshPortals, portalArches, get portalEnt(){ return portalEnt; }, enterRoom, PLACES, net:{ party:(id,d)=>{ if (d && d.cc) CATCH.onNet(id,d); else if (d && typeof d.k==='string' && d.k.slice(0,2)==='R:') RACE.onNet(id,d); else PARTY.onNet(id,d); }, trip:(id,name,d)=>onTripNet(id,name,d), bonked, visibleRemotes:()=>[...remotes.values()].filter(r=>r.obj.visible).map(r=>[r.name,+r.pos.x.toFixed(1),+r.pos.z.toFixed(1)]), remoteUpsert, remotePos, remoteLeave, remoteEmote, playerState, setInventory, toast:(m)=>toast(m), updateHUD:()=>updateHUD(), get started(){ return started; } }, ITEMS, itemThumb:(id)=>thumb(id), layoutInfo:()=>({ id:LAYOUT_ID, PLACES, PATHS, LOT, rects:RECTS.map(r=>r.slice(0,4)), lot:lotRect() }), terrainH:(x,z)=>rawHeight(x,z), terrainSlope:(x,z)=>hillSlope(x,z), interact, spawnBug:(id,x,z)=>new Bug(id,x,z), tapOdds:()=>Object.fromEntries(Object.keys(TAP_BASE).map(k=>[k, +tapChance({rarity:k}).toFixed(2)])), placingObj:()=>placing&&placing.m, toScreen:v=>{ const p=v.clone().project(camera); return [(p.x*0.5+0.5)*innerWidth, (-p.y*0.5+0.5)*innerHeight]; }, rebuildHome:()=>{ buildPlayerHouse(); rebuildHomeRoom(); }, openBuild, closeBuild, get buildMode(){ return buildMode; }, talkShop, openDonate, talkCurator, spawnMossby, onFelled, findPath, startPlacing, LOT, RECTS, shopEnts, museumEnt, houseEnt:()=>houseEnt, Time, player, ents, ITEMS, residents, World, ROOMS, goTo, handleTap, doAction, updateSky, rollDay, spawnDaily, castAt, Fishing, fishes, bugs, openBag, openBook, openShop, openBoard, openMenu, openCraft, doCraft, WOODWORK, enterRoom, exitRoom, equip, startLayout, endLayout, trees, applyControls, magic:{ startMagic, endMagic, landTap, magicPlace, castMagic, get mode(){ return magicMode; }, raiseTower, talkWizard, drinkPotion, potionOn, luckW, rollFavors, Q, favorChoices, findTowerSpot, get tower(){ return towerEnt; }, PLACES, TERRA, FALLS } };
+window.__game = { v113:{ HOLI, refreshPlazaMid, buildPlaza, festDay, festOn, festLevel, eventTalk, holidayShelf, holidayPresent, holidayGift, refreshFest, get plazaMid(){ return plazaMid; } }, v140:EN.dev, v140b:BN.dev, v123:{ toolPitch, pitchTool, buyTool, talkShop, get storeVisit(){ return storeVisit; } }, v120:{ track, checkAch, achValue, grantWear, ownsWear, openAchievements, makeFavor, rollFavors, favorChoices, npcOf, clothesStock, wardrobeOwned, get Q(){ return Q; } }, party:PARTY, race:RACE, v119:{ tierPick, openChest, townCap:()=>townCap() }, v13:{ shopStock:w=>shopStock(w), learnPlan, rareRoll, knowsPlan, unfoundPlans, stockWeight, RARE_WORK, GroundItem, ShopItem, Furniture }, v1:{ scene, camera, OUT, updateSky, updateHUD, snowPass, SNOW_U, townNewDay, applyTown, talkHall, openHallPanel, buildPlaza, refreshStoreItems, buildStoreAll, buildShop, buildMuseumAll, spawnExhibits, mentorMoment, teachWoodworking, openCraft, doCook, nearStation, toggleSled, setSled, get sledding(){ return sledding; }, sledV, eatFood, Plant, fullBagCatch, KB, landSeaTap, terraLand, LAMPS:()=>LAMPS, hasUpstairs, ShopItem, Stairs, get exhibits(){ return exhibits; }, onDisplay, museumNeeds, museumExpand, museumFitState, museumTanks, renderer, nearestEnt:()=>nearestEnt(), doAction:()=>doAction(), openTankView, closeTankView, get tankView(){ return tankView; }, KEEPOUT, dayKeyOf, World, startPlacing, checkPlace, get placing(){ return placing; }, FX, homeStock, buyHome, draftUnowned, get homeRack(){ return homeRack; }, openShop, openBuild:(o)=>openBuild(o), closeBuild, get buildMode(){ return buildMode; }, ents, Tree, Stump, Weed, Bug, bugs, player, interact, layoutBar, pickNote, itemToast, reel, Fishing, fishes, spawnFish, WU, relayout, enterRoom:(id)=>enterRoom(id), trees }, get S(){ return S; }, dbg:{ setCine:(c)=>{ cine=c; }, showChoices:(t,c)=>showChoices(t,c), dialog:(...a)=>dialog(...a), setRiding:(v)=>setRiding(v), enterRoom:(id)=>enterRoom(id), openBuild:()=>openBuild(), rooms:()=>Object.keys(ROOMS), get yaw(){ return camYaw; }, set yaw(v){ camYaw=v; }, get riding(){ return riding; }, get snow(){ return SNOW_U.value; }, setWeather:(w)=>{ weatherOverride=w; World.weather=w; snowT=0; }, get dlg(){ return !!dlgState; } }, walkable, blocked, groundY, launchRag, ragdolls, swing, meBody, refreshPortals, portalArches, get portalEnt(){ return portalEnt; }, enterRoom, PLACES, net:{ party:(id,d)=>{ if (d && d.cc) CATCH.onNet(id,d); else if (d && typeof d.k==='string' && d.k.slice(0,2)==='R:') RACE.onNet(id,d); else PARTY.onNet(id,d); }, trip:(id,name,d)=>onTripNet(id,name,d), bonked, visibleRemotes:()=>[...remotes.values()].filter(r=>r.obj.visible).map(r=>[r.name,+r.pos.x.toFixed(1),+r.pos.z.toFixed(1)]), remoteUpsert, remotePos, remoteLeave, remoteEmote, playerState, setInventory, toast:(m)=>toast(m), updateHUD:()=>updateHUD(), get started(){ return started; } }, ITEMS, itemThumb:(id)=>thumb(id), layoutInfo:()=>({ id:LAYOUT_ID, PLACES, PATHS, LOT, rects:RECTS.map(r=>r.slice(0,4)), lot:lotRect() }), terrainH:(x,z)=>rawHeight(x,z), terrainSlope:(x,z)=>hillSlope(x,z), interact, spawnBug:(id,x,z)=>new Bug(id,x,z), tapOdds:()=>Object.fromEntries(Object.keys(TAP_BASE).map(k=>[k, +tapChance({rarity:k}).toFixed(2)])), placingObj:()=>placing&&placing.m, toScreen:v=>{ const p=v.clone().project(camera); return [(p.x*0.5+0.5)*innerWidth, (-p.y*0.5+0.5)*innerHeight]; }, rebuildHome:()=>{ buildPlayerHouse(); rebuildHomeRoom(); }, openBuild, closeBuild, get buildMode(){ return buildMode; }, talkShop, openDonate, talkCurator, spawnMossby, onFelled, findPath, startPlacing, LOT, RECTS, shopEnts, museumEnt, houseEnt:()=>houseEnt, Time, player, ents, ITEMS, residents, World, ROOMS, goTo, handleTap, doAction, updateSky, rollDay, spawnDaily, castAt, Fishing, fishes, bugs, openBag, openBook, openShop, openBoard, openMenu, openCraft, doCraft, WOODWORK, enterRoom, exitRoom, equip, startLayout, endLayout, trees, applyControls, magic:{ startMagic, endMagic, landTap, magicPlace, castMagic, get mode(){ return magicMode; }, raiseTower, talkWizard, drinkPotion, potionOn, luckW, rollFavors, Q, favorChoices, findTowerSpot, get tower(){ return towerEnt; }, PLACES, TERRA, FALLS } };
 window.__game.net.applyWorld = applyWorld;
 window.__game.v1105 = { refreshBath, placeVents, get S3B(){ return S3B; } };   // v1.105 test hooks
 window.__game.v183 = { pickFor, storyLog, storyLogHTML, favorLog, finishStory, get SY(){ return SY; } };   // v1.83 test hooks

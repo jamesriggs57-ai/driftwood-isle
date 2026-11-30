@@ -3669,13 +3669,25 @@ function refreshTea(){
 function openTeaRoom(){
   const D=SY.tea, own=npcName(D.owner||dreamHolder('tea'));
   if (VISIT){ dialog(`${own}'s Tea Room`, 420, ['Cakes under glass, a pot always on, and a window seat with a view of the sea.']); return; }
+  const pick=new Map();   // v1.107: rows picked to sell together (bag slot -> item id)
   const render=()=>{ let h=`<div class="notice"><b>${own}'s Tea Room</b><br><span class="muted">${own} buys fruit, honey and anything from the garden at half again what it's worth, for the cakes and jam. ${fmt(D.nsold||0)} sold so far.</span></div>`;
     const rows=[]; S.inv.forEach((s,i)=>{ const p=teaPrice(s); if (p!==null) rows.push([i,s,p]); });
+    for (const [i,id] of pick) if (!S.inv[i] || S.inv[i].id!==id || teaPrice(S.inv[i])===null) pick.delete(i);
     if (!rows.length) h+=`<div class="notice"><span class="muted">Nothing in your bag ${own} can bake with right now.</span></div>`;
-    else { h+=`<div class="notice"><b>Sell to ${own}</b>`; for (const [i,s,p] of rows) h+=`<div class="row"><img src="${thumb(s.id)}"><div class="grow"><div class="nm">${ITEMS[s.id].name}${s.n>1?' x'+s.n:''}</div><div class="sub">${fmt(p)} clams each</div></div><button class="btn alt" data-ts="${i}">Sell 1</button>${s.n>1?` <button class="btn" data-ta="${i}">All</button>`:''}</div>`; h+='</div>'; }
+    else { h+=`<div class="notice"><b>Sell to ${own}</b>${rows.length>1?' <span class="muted">· tap rows to sell several together</span>':''}`; for (const [i,s,p] of rows) h+=`<div class="row tpick${pick.has(i)?' on':''}" data-tp="${i}"><span class="ckb"></span><img src="${thumb(s.id)}"><div class="grow"><div class="nm">${ITEMS[s.id].name}${s.n>1?' x'+s.n:''}</div><div class="sub">${fmt(p)} clams each</div></div><button class="btn alt" data-ts="${i}">Sell 1</button>${s.n>1?` <button class="btn" data-ta="${i}">All</button>`:''}</div>`; h+='</div>'; }
     h+=stakeHTML('tea'); pBody.innerHTML=h; bindStake('tea', render);
-    const sell=(i,n)=>{ if (noEdit()) return; const s=S.inv[i]; if (!s) return; const p=teaPrice(s); if (p===null) return; n=Math.min(n,s.n); removeAt(i,n); addClams(p*n); track('earned',p*n); D.nsold=(D.nsold||0)+n; Snd.coin(); save(); render(); };
-    pBody.querySelectorAll('[data-ts]').forEach(b=>b.onclick=()=>sell(+b.dataset.ts,1)); pBody.querySelectorAll('[data-ta]').forEach(b=>b.onclick=()=>sell(+b.dataset.ta,1e9)); };
+    const P=[...pick.keys()].map(i=>S.inv[i]), tot=P.reduce((a,s)=>a+teaPrice(s)*s.n,0), cnt=P.reduce((a,s)=>a+s.n,0);
+    setFoot(pick.size ? `<div class="detail"><div class="grow"><div class="nm">${pick.size} picked · ${fmt(cnt)} thing${cnt>1?'s':''}</div><div class="sub">${own} pays <b>${fmt(tot)}</b> clams in all. Whole stacks go.</div></div><div class="acts"><button class="btn" id="tPick">Sell for ${fmt(tot)}</button>${pick.size<rows.length?'<button class="btn alt" id="tAll">Pick all</button>':''}<button class="btn alt" id="tClr">Clear</button></div></div>`
+      : rows.length>1 ? '<div class="detail"><div class="grow sub">Tap rows to pick them, then sell them in one go.</div><div class="acts"><button class="btn alt" id="tAll">Pick all</button></div></div>' : '');
+    const after=(n0)=>{ if (S.inv.length!==n0) pick.clear(); };   // a slot emptied, so the picks point at the wrong rows now
+    const sell=(i,n)=>{ if (noEdit()) return; const s=S.inv[i]; if (!s) return; const p=teaPrice(s); if (p===null) return; n=Math.min(n,s.n); const n0=S.inv.length; removeAt(i,n); addClams(p*n); track('earned',p*n); D.nsold=(D.nsold||0)+n; Snd.coin(); after(n0); save(); render(); };
+    pBody.querySelectorAll('[data-ts]').forEach(b=>b.onclick=e=>{ e.stopPropagation(); sell(+b.dataset.ts,1); }); pBody.querySelectorAll('[data-ta]').forEach(b=>b.onclick=e=>{ e.stopPropagation(); sell(+b.dataset.ta,1e9); });
+    pBody.querySelectorAll('[data-tp]').forEach(r=>r.onclick=()=>{ const i=+r.dataset.tp; if (pick.has(i)) pick.delete(i); else if (S.inv[i]) pick.set(i,S.inv[i].id); Snd.click(); render(); });
+    const ta=pFoot.querySelector('#tAll'); if (ta) ta.onclick=()=>{ for (const [i,s] of rows) pick.set(i,s.id); Snd.click(); render(); };
+    const tc=pFoot.querySelector('#tClr'); if (tc) tc.onclick=()=>{ pick.clear(); Snd.click(); render(); };
+    const tp=pFoot.querySelector('#tPick'); if (tp) tp.onclick=()=>{ if (noEdit()) return; let got=0, n=0;
+      for (const i of [...pick.keys()].sort((a,b)=>b-a)){ const x=S.inv[i]; if (!x || x.id!==pick.get(i)) continue; const p=teaPrice(x); if (p===null) continue; got+=p*x.n; n+=x.n; S.inv.splice(i,1); }
+      pick.clear(); if (n){ addClams(got); track('earned',got); D.nsold=(D.nsold||0)+n; Snd.coin(); save(); toast(`Sold ${fmt(n)} thing${n>1?'s':''} for ${fmt(got)} clams`); } render(); }; };
   openPanel(`${own}'s Tea Room`); render(); }
 // Clementine's project (in the town hall panel)
 function teaProjectHTML(){ const D=SY.tea; if (!D || !['project','building'].includes(D.st)) return ''; const nm=holderName('tea');
@@ -7181,7 +7193,8 @@ const canPlant = it => it.kind==='seed' || it.kind==='sapling' || (it.kind==='fr
 
 /* Bag: tap an item and its actions appear in the bar pinned to the bottom of the panel */
 // tip: what the mouse-hover label says for a slot (v1.51). Defaults to the best price any shop pays today.
-function invGrid(sel, dim, tip=bagValue){ let h='<div class="grid">'; const N=slotsMax(); for(let i=0;i<N;i++){ const s=S.inv[i]; if(!s){ h+='<div class="slot empty"></div>'; continue; } h+=`<div class="slot${sel===i?' sel':''}" data-i="${i}" data-tip="${escAttr(ITEMS[s.id].name+(s.n>1?' x'+s.n:'')+'|'+tip(s).replace(/<[^>]+>/g,''))}" style="${dim&&dim(s)?'opacity:.35':''}"><img src="${thumb(s.id)}" alt="">${s.n>1?`<span class="n">${s.n}</span>`:''}</div>`; } return h+'</div>'; }
+// v1.107: sel can be a Set of picked slots (selling several at once); each gets a tick once more than one is picked
+function invGrid(sel, dim, tip=bagValue){ let h='<div class="grid">'; const N=slotsMax(), many=sel instanceof Set, ticks=many&&sel.size>1, on=i=>many?sel.has(i):sel===i; for(let i=0;i<N;i++){ const s=S.inv[i]; if(!s){ h+='<div class="slot empty"></div>'; continue; } h+=`<div class="slot${on(i)?' sel':''}${ticks&&on(i)?' pick':''}" data-i="${i}" data-tip="${escAttr(ITEMS[s.id].name+(s.n>1?' x'+s.n:'')+'|'+tip(s).replace(/<[^>]+>/g,''))}" style="${dim&&dim(s)?'opacity:.35':''}"><img src="${thumb(s.id)}" alt="">${s.n>1?`<span class="n">${s.n}</span>`:''}${ticks&&on(i)?'<span class="ck"></span>':''}</div>`; } return h+'</div>'; }
 const escAttr = x => String(x).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
 /* v1.51: what a bag entry is worth, using the same prices the shops pay (sellPrice), so it matches what you get.
    Pemberton buys anything; Marlo, Sprig and the tea room pay more for their things, so name them when they pay the most. */
@@ -7798,7 +7811,7 @@ function storeWoodPlan(){ if (!S.craft || GUEST) return null; if (S.day.wplan===
 // v1.36 one kind of tool is out of stock each day
 const toolOutToday = () => { const ks=Object.keys(TOOLS); return ks[hashStr(today()+':toolout:'+(S.seed|0))%ks.length]; };
 function openShop(which, startTab){
-  let tab=startTab||'buy', sel=-1; const sid=shopKey(which);
+  let tab=startTab||'buy'; const sid=shopKey(which), pick=new Map();   // v1.107 pick: bag slots picked in the Sell tab (slot -> item id), sold together
   const tabs = which==='rare' ? [['buy','Rare finds'],['sell','Sell']] : which==='stall' ? [['buy','Furniture'],...(SR.backOpen()?[['back','Back room']]:[]),['clothes','Clothes'],['home','Home goods'],['garden','Garden'],['tools','Tools'],['packs','Bags & bike'],['sell','Sell'],['invest','Invest']] : [['buy','Shop'],['sell','Sell'],['invest','Invest']];
   const buyRow=(id,i,sold,price,orig)=>{ const it=ITEMS[id]; return `<div class="row"><img src="${thumb(id)}"><div class="grow"><div class="nm">${it.name}${it.kind==='furniture'&&it.rarity!==undefined?' '+rarityTag(it):''}</div><div class="sub">${fmt(price)} clams${orig&&orig!==price?` <s>${fmt(orig)}</s>`:''}${SR.onRareShelf(id)?' · <b style="white-space:nowrap">rare shelf</b>':''}${it.buyOnly?' · <span style="white-space:nowrap">can\'t be made</span>':''}${it.kind==='seed'?' · plant on grass':''}${it.kind==='sapling'?' · needs a shovel to plant':''}</div></div><button class="btn" data-b="${i}" ${sold||S.clams<price?'disabled':''}>${sold?'Sold':'Buy'}</button></div>`; };
   let list=[];
@@ -7840,12 +7853,20 @@ function openShop(which, startTab){
         h+=`<div class="row"><div class="slot" style="width:56px;border-width:2px;font-weight:700">${p.slots}</div><div class="grow"><div class="nm">${p.name}${next?' <span style="color:#d08a10;font-weight:600">New!</span>':''}</div><div class="sub">${p.slots} slots · ${fmt(p.cost)} clams</div></div>${owned?'<span class="muted">Owned</span>':`<button class="btn" data-pack="${i}" ${S.clams<p.cost?'disabled':''}>Buy</button>`}</div>`; }); }
     if (tab==='sell'){
       const sh=SHOPS[sid]; const pays = which==='rare' ? '' : sh.buys ? `${KEEPERS[sh.keeper].name} pays <b>${Math.round(sh.sell[shopTier(sid)]*100)}%</b> for ${buysText(sh)}. Nothing else.` : `Pemberton buys anything${shopTier('general')?` at <b>${Math.round(sh.sell[shopTier('general')]*100)}%</b>`:''}. Specialists pay more for their thing.`;
-      h+=`<div class="muted" style="margin-bottom:8px">${pays} Bigger catches are worth more.</div>`+invGrid(sel, s=>sellPrice(s,which)===null, s=>{ const p=sellPrice(s,which); return p===null ? (ITEMS[s.id].noSell?'Can\'t be sold':'Not bought here') : `Sells here for ${fmt(p)} clams${s.n>1?' each':''}`; });
-      const s=S.inv[sel]; if(s){ const it=ITEMS[s.id], pr=sellPrice(s,which); const same=S.inv.filter(x=>x.id===s.id && !x.m).reduce((a,x)=>a+x.n,0);
+      for (const [i,id] of pick) if (!S.inv[i] || S.inv[i].id!==id) pick.delete(i);   // the bag changed under the picks
+      h+=`<div class="muted" style="margin-bottom:8px">${pays} Bigger catches are worth more. Tap several things to sell them together.</div>`+invGrid(new Set(pick.keys()), s=>sellPrice(s,which)===null, s=>{ const p=sellPrice(s,which); return p===null ? (ITEMS[s.id].noSell?'Can\'t be sold':'Not bought here') : `Sells here for ${fmt(p)} clams${s.n>1?' each':''}`; });
+      if (pick.size===1){ const i0=[...pick.keys()][0], s=S.inv[i0], it=ITEMS[s.id], pr=sellPrice(s,which); const same=S.inv.filter(x=>x.id===s.id && !x.m).reduce((a,x)=>a+x.n,0);
         if (pr===null) setFoot(`<div class="detail">${itemDetail(s)}<div class="acts muted" style="max-width:220px">${KEEPERS[SHOPS[sid].keeper].refuse}</div></div>`);
         else { setFoot(`<div class="detail">${itemDetail(s, `Sells here for <b>${fmt(pr)}</b> clams${s.n>1?' each':''}${CU.sellNote(s.id)}${SX.sellNote(s.id)}`)}<div class="acts"><button class="btn" id="s1">Sell 1</button>${!s.m&&same>1?`<button class="btn alt" id="sA">Sell all ${fmt(pr*same)}</button>`:''}</div></div>`);
-          pFoot.querySelector('#s1').onclick=()=>{ if(!walletOK(pr)) return; removeAt(sel,1); addClams(pr); addTrade(which,pr); track('sold'); track('earned',pr); CU.sold(s.id); SX.sold(s.id); Snd.coin(); if(!S.inv[sel]||S.inv[sel].id!==s.id) sel=-1; render(); };
-          const sa=pFoot.querySelector('#sA'); if(sa) sa.onclick=()=>{ if(!walletOK(pr*same)) return; removeItem(s.id,same); addClams(pr*same); addTrade(which,pr*same); CU.sold(s.id); SX.sold(s.id); track('sold',same); track('earned',pr*same); Snd.coin(); sel=-1; render(); }; }
+          pFoot.querySelector('#s1').onclick=()=>{ if(!walletOK(pr)) return; removeAt(i0,1); addClams(pr); addTrade(which,pr); track('sold'); track('earned',pr); CU.sold(s.id); SX.sold(s.id); Snd.coin(); if(!S.inv[i0]||S.inv[i0].id!==s.id) pick.clear(); render(); };
+          const sa=pFoot.querySelector('#sA'); if(sa) sa.onclick=()=>{ if(!walletOK(pr*same)) return; removeItem(s.id,same); addClams(pr*same); addTrade(which,pr*same); CU.sold(s.id); SX.sold(s.id); track('sold',same); track('earned',pr*same); Snd.coin(); pick.clear(); render(); }; }
+      } else if (pick.size>1){   // v1.107: several picked, whole stacks, one button
+        const P=[...pick.keys()].map(i=>[i,S.inv[i],sellPrice(S.inv[i],which)]), tot=P.reduce((a,[,x,p])=>a+p*x.n,0), cnt=P.reduce((a,[,x])=>a+x.n,0), more=P.length>5?P.length-4:0;
+        setFoot(`<div class="detail"><div class="picks">${P.slice(0,more?4:5).map(([,x])=>`<img src="${thumb(x.id)}" alt="">`).join('')}${more?`<span>+${more}</span>`:''}</div><div class="grow"><div class="nm">${P.length} picked · ${fmt(cnt)} thing${cnt>1?'s':''}</div><div class="sub">Sells here for <b>${fmt(tot)}</b> clams in all. Whole stacks go.</div></div><div class="acts"><button class="btn" id="sPick">Sell for ${fmt(tot)}</button><button class="btn alt" id="sClr">Clear</button></div></div>`);
+        pFoot.querySelector('#sClr').onclick=()=>{ pick.clear(); Snd.click(); render(); };
+        pFoot.querySelector('#sPick').onclick=()=>{ if(!walletOK(tot)) return; let got=0, n=0;
+          for (const i of [...pick.keys()].sort((a,b)=>b-a)){ const x=S.inv[i]; if(!x || x.id!==pick.get(i)) continue; const p=sellPrice(x,which); if(p===null) continue; got+=p*x.n; n+=x.n; CU.sold(x.id); SX.sold(x.id); S.inv.splice(i,1); }
+          pick.clear(); if(!n){ render(); return; } addClams(got); addTrade(which,got); track('sold',n); track('earned',got); Snd.coin(); save(); toast(`Sold ${fmt(n)} thing${n>1?'s':''} for ${fmt(got)} clams`); render(); };
       } else setFoot('');
       // quick sell-everything-they-want button for specialists
       if (which!=='stall' && which!=='rare'){ const total=S.inv.reduce((a,x)=>{ const p=sellPrice(x,which); return a+(p===null?0:p*x.n); },0); if(total>0) h+=`<button class="btn" id="sAllShop" style="margin-top:10px">Sell all ${buysText(SHOPS[sid])} for ${fmt(total)}</button>`; } }
@@ -7870,9 +7891,15 @@ function openShop(which, startTab){
       if (VISIT){ toast('You can try styles on your own house when you\'re home.'); return; }
       if (!S.home.built){ toast('Get a house first. Clementine at the town hall does home loans.'); Snd.fail(); return; }
       panelClose=null; closePanel(); openBuild({ tryItem:it }); });
-    pBody.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{ tab=b.dataset.t; sel=-1; Snd.click(); render(); pBody.scrollTop=0; });
-    pBody.querySelectorAll('.slot[data-i]').forEach(el=>el.onclick=()=>{ sel=+el.dataset.i; Snd.click(); render(); });
-    const sAll=pBody.querySelector('#sAllShop'); if(sAll) sAll.onclick=()=>{ let tot=0, cnt=0; for(let i=S.inv.length-1;i>=0;i--){ const x=S.inv[i], p=sellPrice(x,which); if(p===null) continue; if(GUEST && S.clams+tot+p*x.n>GUEST_CAP.clams) continue; tot+=p*x.n; cnt+=x.n; CU.sold(x.id); SX.sold(x.id); S.inv.splice(i,1); } addClams(tot); addTrade(which,tot); track('sold',cnt); track('earned',tot); Snd.coin(); save(); sel=-1; render(); };
+    pBody.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{ tab=b.dataset.t; pick.clear(); Snd.click(); render(); pBody.scrollTop=0; });
+    pBody.querySelectorAll('.slot[data-i]').forEach(el=>el.onclick=()=>{ const i=+el.dataset.i, s=S.inv[i]; if (!s) return; Snd.click();
+      // v1.107: a tap picks or unpicks. Something this shop won't buy shows on its own, and can't join a pile of things it will.
+      if (pick.has(i)) pick.delete(i);
+      else if (sellPrice(s,which)!==null){ for (const j of [...pick.keys()]) if (!S.inv[j] || sellPrice(S.inv[j],which)===null) pick.delete(j); pick.set(i,s.id); }
+      else if ([...pick.keys()].some(j=>S.inv[j] && sellPrice(S.inv[j],which)!==null)){ toast(ITEMS[s.id].noSell?`${ITEMS[s.id].name} can't be sold.`:`${KEEPERS[SHOPS[sid].keeper].name} won't buy that.`); return; }
+      else { pick.clear(); pick.set(i,s.id); }
+      render(); });
+    const sAll=pBody.querySelector('#sAllShop'); if(sAll) sAll.onclick=()=>{ let tot=0, cnt=0; for(let i=S.inv.length-1;i>=0;i--){ const x=S.inv[i], p=sellPrice(x,which); if(p===null) continue; if(GUEST && S.clams+tot+p*x.n>GUEST_CAP.clams) continue; tot+=p*x.n; cnt+=x.n; CU.sold(x.id); SX.sold(x.id); S.inv.splice(i,1); } addClams(tot); addTrade(which,tot); track('sold',cnt); track('earned',tot); Snd.coin(); save(); pick.clear(); render(); };
     pBody.querySelectorAll('[data-is]').forEach(b=>b.onclick=()=>{ const [id,k0]=b.dataset.is.split(':'), k=+k0, price=ISLAND_SEED_BUY*k; if (S.clams<price) return; if (!roomFor([[id,k]])){ toast('Your bag is full.'); return; }
       S.clams-=price; addTrade(which,price); let isNew=false; for (let q=0;q<k;q++) if (addItem(id)==='new') isNew=true; Snd.coin(); updateHUD(); toast(`${isNew?'New! ':''}Bought ${k} ${ITEMS[id].name.toLowerCase()}.`, thumb(id), isNew?'new':''); save(); render(); });
     pBody.querySelectorAll('[data-b]').forEach(b=>b.onclick=()=>{ const i=+b.dataset.b; const id=list[i], it=ITEMS[id], price=buyPrice(which,it);

@@ -44,6 +44,7 @@ import { createPets, registerPetModels } from './pets.js';   // v1.67 pets
 import * as PETS_CORE from './pets-core.js';
 import { createGardenEdit } from './gardenedit.js';   // v1.71 the garden editor
 import { tidyGardens } from './gardenedit-core.js';   // v1.85 one fence per side, only on the outside edge
+import { fenceAxis, snapFenceAt, fenceClash } from './fence-core.js';   // v1.114 Wooden Fence placing
 import { buildBike, MODEL, M, mk, G, outline, windowMat, glowMats, glowMat, glowSprites, addGlow, textSprite, PALETTE, buildItemModel, thumb, hasThumb, toolThumb, FURN_BUILDERS, MF,
   buildTree, buildStump, buildShrub, buildFlower, buildWildFlower, buildTool, buildAnimal, buildPlayer, buildHouse, buildStall, buildBoard, buildPlankDeck, buildRoom, buildBird, buildGull, buildDuck, buildWeedClump, ITEM_BUILDERS } from './models.js';
 import './furn.js';
@@ -9882,13 +9883,12 @@ function startPlacing(id, mode, moving){ if (noEdit()) return;
 /* Fences: they snap end to end with fences already placed, sit right next to each other, turn in 45 degree steps,
    and after each one the next fence is ready at the end of the line until you tap Done. */
 const isFence = id => id==='fence';
-const fenceAxis = rot => [Math.cos(rot), -Math.sin(rot)];
-function snapFence(){ const p=placing.m.position, a=fenceAxis(placing.rot); let best=null, bd=0.65;
-  for (const e of ents){ if (!(e instanceof Furniture) || e.removed || !isFence(e.rec.id) || e===placing.moving || !entVisible(e)) continue; const af=fenceAxis(e.rec.rot||0);
-    for (const se of [-1,1]){ const ex=e.pos.x+af[0]*0.5*se, ez=e.pos.z+af[1]*0.5*se;
-      for (const sg of [-1,1]){ const cx=ex-a[0]*0.5*sg, cz=ez-a[1]*0.5*sg; if (Math.hypot(cx-e.pos.x,cz-e.pos.z)<0.3) continue; const d=Math.hypot(cx-p.x,cz-p.z); if (d<bd){ bd=d; best=[cx,cz]; } } } }
-  if (best){ p.set(best[0], World.inside?0:groundY(best[0],best[1]), best[1]); } }
-function blockedFence(x,z,self){ if (inRects(x,z,0.3)) return true; for (const e of ents){ if (!e.solid||e.removed||e===self) continue; if (e instanceof Furniture && isFence(e.rec.id)){ if (Math.hypot(x-e.pos.x,z-e.pos.z)<0.3) return true; continue; } if (Math.hypot(x-e.pos.x,z-e.pos.z)<e.r+0.3) return true; } return false; }
+// v1.114 snapping and overlap checks live in fence-core.js: only free ends snap, and a piece can't stack on, cross or double up another
+const placedFences = skip => ents.filter(e=>e instanceof Furniture && !e.removed && isFence(e.rec.id) && e!==skip && entVisible(e)).map(e=>({ x:e.pos.x, z:e.pos.z, rot:e.rec.rot||0 }));
+function snapFence(){ const p=placing.m.position, at=snapFenceAt([p.x,p.z], placing.rot, placedFences(placing.moving));
+  if (at){ p.set(at[0], World.inside?0:groundY(at[0],at[1]), at[1]); } }
+function blockedFence(x,z,self){ if (inRects(x,z,0.3)) return true; if (fenceClash({ x, z, rot:placing?placing.rot:0 }, placedFences(self))) return true;
+  for (const e of ents){ if (!e.solid||e.removed||e===self) continue; if (e instanceof Furniture && isFence(e.rec.id)) continue; if (Math.hypot(x-e.pos.x,z-e.pos.z)<e.r+0.3) return true; } return false; }
 // v1.34: one place that decides whether a tree, shrub or flower can go in the ground here (single planting and orchards)
 function plantSpotOk(x,z,it,skip){ const P=PLANTS[it.plant], h=rawHeight(x,z); if (!walkable(x,z) || onDock(x,z) || onBridge(x,z) || x>=500) return false;
   if (!(P.sand ? (h>0.15&&h<SAND_H) : h>SAND_H+0.05) || blocked(x,z,P.ptype==='flower'||P.ptype==='crop'?0.3:0.8)) return false;

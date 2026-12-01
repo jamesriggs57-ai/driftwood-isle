@@ -5317,7 +5317,7 @@ function devTrip(theme, kind){
   const plan=VY.tripPlan(theme, seed), T=TRIP_THEMES[theme], fruits=NATIVE_FRUITS.filter(f=>f!==S.nativeFruit);
   const trip={ seed, theme, name:plan.name||T.name, fruit:fruits[Math.floor(Math.random()*fruits.length)], start:invCounts(), seen:Object.keys(S.seen||{}), from:S.island };
   const relic=rollTripRelic(theme); if (relic) trip.relic=relic; if (rollTripChart(theme)) trip.chart=1;
-  closePanel(); save(); try { sessionStorage.setItem('dw-trip', JSON.stringify(trip)); sessionStorage.removeItem('dw-trip-world'); } catch(e){}
+  closePanel(); save(); try { snapStoryLog(); save(); } catch(e){} try { sessionStorage.setItem('dw-trip', JSON.stringify(trip)); sessionStorage.removeItem('dw-trip-world'); } catch(e){}
   toast(`Sailing to ${trip.name}...`); (async()=>{ try { if (BOOT.flush) await BOOT.flush(); } catch(e){} location.reload(); })(); }
 const TOWN_KIND_NAMES = { hamlet:'Hamlet', monastery:'Abbey', circus:'Circus camp', lighthouse:'Lighthouse Point', smugglers:'Smugglers\' cove' };
 // v1.58 dev: everyone at once (newcomers normally come about a week apart, keepers a few days after anyone new)
@@ -5802,7 +5802,8 @@ const resById = id => residents.find(r=>r.spec.id===id);
 function npcOf(id){ const r=resById(id); if (r) return { id, name:r.spec.name, voice:r.spec.voice, c:r.spec.catch, pos:r.pos, res:r };
   if (id==='wendell') return { id, name:WIZARD.name, voice:WIZARD.voice, c:FAVOR_THEMES.wendell.c, pos:player.pos };
   const k=KEEPERS[id]; return k ? { id, name:k.name, voice:k.voice, c:(FAVOR_THEMES[id]||{}).c||'', pos:player.pos } : null; }
-const npcName = id => (npcOf(id)||{}).name || 'Someone';
+const npcName = id => { const n=npcOf(id); if (n) return n.name;   // on a boat trip nobody from home is around: use the cast list and your contacts
+  const R=RESIDENTS.find(x=>x.id===id); if (R) return R.name; const C=S.contacts && S.contacts[id]; return (C && C.name) || 'Someone'; };
 const keeperAround = id => id==='wendell' ? !!S.magic.tower : KEEPER_IDS.includes(id);
 const favorFor = id => Q.active.find(f=>f.who===id);
 const KIND_WORD={ fish:['fish','fish'], bug:['bug','bugs'], fossil:['fossil','fossils'], shell:['beach find','beach finds'], flower:['flower','flowers'], fruit:['piece of fruit','pieces of fruit'],
@@ -7832,13 +7833,16 @@ let logDoneOpen=false;
 const logRow = (e, done) => `<div class="slog${done?' done':''}${e.ready?' ready':''}"><div class="st">${esc(e.t)}</div><div class="ss">${esc(e.s)}</div>${e.n?`<div class="sn"><b>Next:</b> ${esc(e.n)}</div>`:''}</div>`;
 function storyLogHTML(){
   if (VISIT) return '<div class="muted">Favors and stories show in the book on your own island.</div>';
-  const L=storyLog(); let h='';
+  const away=TRIP && Q.logSnap, L = TRIP ? (Q.logSnap || { active:[], done:[] }) : snapStoryLog(); let h='';
   h+=`<div class="achGrp">Favors <span>· ${Q.active.length} of ${MAX_FAVORS}</span></div>`;
   h+=Q.active.length ? Q.active.map(f=>logRow(favorLog(f))).join('') : '<div class="muted">No favors right now. Islanders and shopkeepers sometimes need a hand, so stop and talk.</div>';
   h+=`<div class="achGrp">Stories <span>· ${L.active.length} going</span></div>`;
+  if (TRIP) h+=`<div class="muted" style="margin-bottom:4px">${away ? 'Your island\'s stories as they were when you set sail.' : 'Your island\'s stories show here once you\'re back home.'}</div>`;
   h+=L.active.length ? L.active.map(e=>logRow(e)).join('') : '<div class="muted">Nothing going yet. Talk to people around the island to hear what they hope for.</div>';
   if (L.done.length){ h+=`<div class="achGrp">Done <span>· ${L.done.length}</span></div><button class="btn alt" id="slDone">${logDoneOpen?'Hide':'Show'} finished stories</button>`; if (logDoneOpen) h+=L.done.map(e=>logRow(e, true)).join(''); }
   return h; }
+// at home: work out the log and keep a copy in your quests (it travels with you), so the book can show it on a boat trip
+function snapStoryLog(){ const L=storyLog(); if (!TRIP && !VISIT && !GUEST){ const k=e=>({ t:e.t, s:e.s, n:e.n||null, ready:!!e.ready }); Q.logSnap={ active:L.active.map(k), done:L.done.map(k) }; } return L; }
 function openBook(tab='story'){   // v1.102 the book opens on Stories, its first tab
   const tabs=[['story','Stories'],['fish','Fish'],['bug','Bugs'],['fossil','Fossils'],['shell','Beach'],['flower','Flowers'],['furniture','Furniture']];
   const render=()=>{
@@ -8293,7 +8297,7 @@ function talkSkipperHome(){
       : th==='plain' && plan.style==='normal' ? ['All aboard! Let\'s see where the wind takes us.'] : [`All aboard for ${name}! ${blurb}`];
     if (crew.length) say.push(`I've sent word to ${crewNames(crew, here)}. They'll catch the next boat right behind us.`);
     dialog(nm, v, say, async ()=>{
-      try { sessionStorage.setItem('dw-trip', JSON.stringify(trip)); sessionStorage.removeItem('dw-trip-world'); } catch(e){}
+      try { snapStoryLog(); save(); } catch(e){} try { sessionStorage.setItem('dw-trip', JSON.stringify(trip)); sessionStorage.removeItem('dw-trip-world'); } catch(e){}
       document.documentElement.classList.add('magicret'); Snd.swoosh();
       try { if (BOOT.flush) await BOOT.flush(); } catch(e){}
       setTimeout(()=>location.reload(), 600); });
@@ -8336,7 +8340,7 @@ function onTripNet(fromId, fromName, d){
 async function joinTrip(A){ tripAsk=null;
   const I=A.isle, trip={ seed:I.seed|0, theme:I.theme, name:(I.theme==='starfall' && I.name==='Starfall Isle') ? 'Stardrift Isle' : String(I.name||'a little island').slice(0,60),   // v1.41 the legendary trip was renamed fruit:NATIVE_FRUITS.includes(I.fruit)?I.fruit:undefined, room:A.room, leader:A.from,
     start:invCounts(), seen:Object.keys(S.seen||{}), from:VISIT?(BOOT.host&&BOOT.host.name)||'':S.island, back: VISIT && BOOT.host ? { visit:BOOT.host.id } : null };
-  try { sessionStorage.setItem('dw-trip', JSON.stringify(trip)); sessionStorage.removeItem('dw-trip-world'); } catch(e){}
+  try { snapStoryLog(); save(); } catch(e){} try { sessionStorage.setItem('dw-trip', JSON.stringify(trip)); sessionStorage.removeItem('dw-trip-world'); } catch(e){}
   document.documentElement.classList.add('magicret'); Snd.swoosh();
   try { if (BOOT.flush) await BOOT.flush(); } catch(e){}
   setTimeout(()=>{ location.href=location.pathname+location.search; }, 600); }
@@ -8721,7 +8725,7 @@ function devLighthouse(top){
   const plan=VY.tripPlan('town', seed); if (plan.kind!=='lighthouse'){ toast('Couldn\'t find a Lighthouse Point. Try again.'); return; }
   const fruits=NATIVE_FRUITS.filter(f=>f!==S.nativeFruit);
   const trip={ seed, theme:'town', name:plan.name, fruit:fruits[Math.floor(Math.random()*fruits.length)], start:invCounts(), seen:Object.keys(S.seen||{}), from:S.island };
-  try { sessionStorage.setItem('dw-trip', JSON.stringify(trip)); sessionStorage.removeItem('dw-trip-world'); if (top) sessionStorage.setItem('dw-dev-lhtop','1'); } catch(e){}
+  try { snapStoryLog(); save(); } catch(e){} try { sessionStorage.setItem('dw-trip', JSON.stringify(trip)); sessionStorage.removeItem('dw-trip-world'); if (top) sessionStorage.setItem('dw-dev-lhtop','1'); } catch(e){}
   closePanel(); save(); document.documentElement.classList.add('magicret');
   (async()=>{ try { if (BOOT.flush) await BOOT.flush(); } catch(e){} setTimeout(()=>location.reload(), 300); })(); }
 // #dev v1.60: the Lantern Bluff lighthouse. stage 0-3 goes inside showing that repair stage (only to look at, the story isn't touched); top goes up to the gallery

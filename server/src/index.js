@@ -266,6 +266,7 @@ async function api(req, env, url) {
       env.DB.prepare('INSERT INTO invites (code, owner_id, role, standing, created, expires) VALUES (?, ?, ?, ?, ?, ?)').bind(code, me.id, role, b.standing ? 1 : 0, now, now + 14 * DAY),
       env.DB.prepare('INSERT INTO mail (to_id, from_id, item, direct, created) VALUES (?, ?, ?, 0, ?)').bind(to, me.id, JSON.stringify({ letter: 'friendinvite', code, role, fromName: me.displayName, isle: cleanText(s.data.island || '', 40) }), now)]);
     if (!ok) return err(500, 'Could not send the invite. Try again.');
+    await pingMail(env, to);
     return json({ ok: true });
   }
   if ((m = p.match(/^\/api\/invites\/([a-z0-9]{6,16})\/accept$/)) && M === 'POST') {
@@ -302,6 +303,7 @@ async function api(req, env, url) {
     const waiting = await env.DB.prepare("SELECT 1 FROM mail WHERE to_id = ? AND from_id = ? AND claimed = 0 AND json_extract(item, '$.letter') = 'invited'").bind(to, me.id).first();
     if (!waiting) stmts.push(env.DB.prepare('INSERT INTO mail (to_id, from_id, item, direct, created) VALUES (?, ?, ?, 0, ?)').bind(to, me.id, JSON.stringify({ letter: 'invited', fromName: me.displayName, isle: cleanText(s.data.island || '', 40) }), Date.now()));
     if (!(await tx(env, stmts))) return err(500, 'Could not send the invite. Try again.');
+    if (!waiting) await pingMail(env, to);
     return json({ ok: true, role, standing: !!standing, letter: !waiting });
   }
   if ((m = p.match(/^\/api\/links\/([a-f0-9]+)\/([a-f0-9]+)$/))) {
@@ -377,6 +379,7 @@ async function api(req, env, url) {
       env.DB.prepare('INSERT INTO mail (to_id, from_id, item, direct, created) VALUES (?, ?, ?, ?, ?)').bind(to, me.id, JSON.stringify(payload), b.direct ? 1 : 0, Date.now()),
     ]);
     if (!ok) return json({ error: 'conflict' }, 409);
+    await pingMail(env, to);
     if (!item) return json({ version: s.version });
     return json({ version: s.version + 1, inv: s.data.inv, equip: s.data.equip ?? null });
   }
@@ -434,11 +437,18 @@ export default {
   },
 };
 
+// Tell the recipient's live room that mail arrived. Best effort: mail is already saved either way.
+async function pingMail(env, to) {
+  try { await env.ROOMS.get(env.ROOMS.idFromName(to)).fetch(new Request('https://room/notify', { method: 'POST', headers: { 'x-notify': 'mail', 'x-owner': to } })); } catch {}
+}
+
 /* ---------- Live room: one per island ---------- */
 const EMOTES = ['wave', 'happy', 'laugh', 'heart', 'surprised', 'sad', 'thinking', 'sleepy', 'thanks', 'bye'];
 export class IslandRoom {
   constructor(state, env) { this.state = state; this.env = env; this.peers = new Map(); this.trades = new Map(); }
   async fetch(req) {
+    // new mail for the island's owner: tell their open tab so the mailbox flag and doorstep package update (no socket)
+    if (req.headers.get('x-notify') === 'mail') { this.broadcast({ t: 'mail', to: req.headers.get('x-owner') }); return new Response(null, { status: 204 }); }
     const pair = new WebSocketPair(); const [client, ws] = Object.values(pair);
     ws.accept();
     const me = { id: req.headers.get('x-user'), name: decodeURIComponent(req.headers.get('x-name') || ''), role: req.headers.get('x-role'), owner: req.headers.get('x-owner'), st: null };

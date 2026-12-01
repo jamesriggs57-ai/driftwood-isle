@@ -396,7 +396,7 @@ export function buildCustomHouse(home){
   if (E.chimney!=='none' && best) best.smoke=chimneyOn(g, E.chimney, best.x, best.z, F0, best.roofY, best.top, plan.rooms.length*17+(best.x*10|0));
   mergeStatic(g);
   // mailbox by the path, to the left of the front door
-  const mb=new THREE.Group(); mb.position.set(doorPt[0]-1.9, 0, doorPt[1]+Math.max(porchD,0.7)+0.5); FURN_BUILDERS.mailbox(mb); g.add(mb);
+  const mb=new THREE.Group(); mb.name='mailbox'; mb.position.set(doorPt[0]-1.9, 0, doorPt[1]+Math.max(porchD,0.7)+0.5); FURN_BUILDERS.mailbox(mb); g.add(mb);
   const chimney = best && best.smoke ? best.smoke.clone() : null;
   g.userData={ chimney, door:doorPt, porchD, rects, size:{W:GW*EC,D:GD*EC}, house:true };
   // moss: what you've painted, or (for Mossy shingles you haven't painted) a natural sprinkling

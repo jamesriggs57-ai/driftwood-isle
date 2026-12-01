@@ -679,13 +679,18 @@ ${note('Relics can\'t be sold, gifted, mailed or traded. A storage chest holds t
 <p>About 1 visit in 20 he also has an <b>Enchanting Scroll</b> for one of Wendell's enchantments you don't know yet, at 60% of Wendell's fee (for example 60,000 for Luckiest). It teaches you the enchantment straight away, without Wendell's conditions. Guests don't get them.</p>
 `},
 
-{ id:'penpals', group:'away', title:'Pen pals and letters', html:`
-<p>Everyone you talk to goes into your contacts: islanders, shopkeepers, helpers, trip townsfolk, people from bottles, and real friends. Open them from the town hall, the desk in the Portal Station, or Menu &gt; Pen pals.</p>
+{ id:'penpals', group:'away', title:'Pen pals, letters and mail', html:`
+<p>Everyone you talk to goes into your contacts: islanders, shopkeepers, helpers, trip townsfolk, people from bottles, and real friends. Open them to write letters from the town hall (Write to pen pals), the desk in the Portal Station, or Menu &gt; Pen pals.</p>
 <ul><li>Letters are preset templates, one a day per person, with an optional gift.</li>
 <li>Replies come the next day, sometimes with a gift. Good pen pals write first now and then.</li>
 <li>A pen pal from another island at friendship 8+ who has answered at least 2 letters can be <b>invited to move in</b> (needs the Town Hall and fewer than 10 islanders). They arrive the next day.</li>
-<li>Letters to real friends go through the mail (Friends &gt; Mail).</li></ul>
+<li>Letters to real friends go to their mailbox.</li></ul>
 <p>Pen pals in trip towns are also the start of Wren's trade routes.</p>
+<h3>Your mailbox</h3>
+<p>Every letter you get lands in the mailbox beside your house: pen pal replies, letters from islanders and Wendell, letters from friends, and friend invites (with Accept and No thanks). Walk up and choose <b>Check mail</b>. The red flag is up while something in it is new or still has a gift tucked inside. A friend's letter with a gift in it puts the gift in your bag when you open it, so you need room.</p>
+<h3>Packages on the doorstep</h3>
+<p>When a friend sends you an item on its own, it waits as a wrapped package on your front doorstep, up to three boxes stacked. Choose <b>Open package</b> to unwrap them into your bag. If the bag fills up, the rest wait until you make room. Gifts handed to you in person go straight into your bag, or onto the doorstep if it's full.</p>
+<p>Visiting a friend, their mailbox has <b>Leave a gift</b>: pick an item and it waits on their doorstep. Only items can be sent, never clams.</p>
 `},
 
 { id:'portal', group:'away', title:'The Portal Station and friends', html:`
@@ -705,7 +710,7 @@ ${note('Relics can\'t be sold, gifted, mailed or traded. A storage chest holds t
 <p>Owners can switch a friend's role or remove them. When you're on an island together you see each other live with name tags.</p>
 <h3>With friends</h3>
 <ul><li>Ten preset reactions (Hi!, Yay!, Haha! and so on). No free text.</li>
-<li>Mail an item, hand one over in person, or trade items (both tap Ready). Clams can never move between players.</li>
+<li>Send an item (it waits on their doorstep), hand one over in person, or trade items (both tap Ready). Clams can never move between players.</li>
 <li>Swing a tool at a friend and they flop over like a jelly toy. Harmless.</li></ul>
 `},
 
@@ -1140,7 +1145,7 @@ export const SUMS = {
   tripislands: "Every kind of island a trip can land on",
   special: "The rarest trip islands and what makes them special",
   fennick: "The traveling merchant who comes through the portal",
-  penpals: "Writing letters and what pen pals send back",
+  penpals: "Writing letters, your mailbox and doorstep packages",
   portal: "Visiting friends and having them over",
   party: "Games to play with friends, and how to win them",
   races: "Rowboat, bike and leaky boat races on a little race island",

@@ -637,7 +637,7 @@ export function buildHouse(level, wallC=0xfff1d6, roofC=0xe0745a, accent=0x6a9ad
   const lamp=new THREE.Group(); lamp.position.set(0.75,0.35+1.6,dz+0.12); g.add(lamp); mk(G.box(0.18,0.26,0.18), glowMat(0xffd27a), 0,0,0.06,lamp); mk(G.cone(0.16,0.12,4), M(0x3a2e26), 0,0.18,0.06,lamp).rotation.y=Math.PI/4; addGlow(lamp,0,2.4);
   if (level===3){ mk(G.box(2.6,0.14,1.6), M(0xc99a6a), 0,0.36,D/2+0.85,g); for(const s of [-1,1]) mk(G.cyl(0.08,0.08,2.0,10), M(0xffffff), s*1.1,1.36,D/2+1.5,g); const pr=mk(G.box(2.9,0.14,1.8), M(roofC), 0,2.4,D/2+0.9,g); pr.rotation.x=0.18;
     const dm=new THREE.Group(); dm.position.set(-W/4,0.35+H+0.9,D/4); g.add(dm); mk(G.box(1.1,0.9,0.9),M(wallC),0,0,0,dm); windowAt(dm,0,0,0.46,0,accent,0.5,0.45); }
-  const mb=new THREE.Group(); mb.position.set(-W/2-0.4,0,D/2+1.0); FURN_BUILDERS.mailbox(mb); g.add(mb);
+  const mb=new THREE.Group(); mb.name='mailbox'; mb.position.set(-W/2-0.4,0,D/2+1.0); FURN_BUILDERS.mailbox(mb); g.add(mb);
   g.userData.size={W,D}; return g;
 }
 function buildTent(){

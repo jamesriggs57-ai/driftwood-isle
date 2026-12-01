@@ -202,6 +202,7 @@ function onLive(m) {
     case 'bonk': if (m.id === myId) break; if (m.to === myId) net.bonked('me', m.id, +m.dx || 0, +m.dz || 0, +m.p || 1); else if (peers.has(m.to)) net.bonked(m.to, m.id, +m.dx || 0, +m.dz || 0); break;
     case 'world': pullWorld(); break;   // v1.34: someone changed the island: fetch and show it live
     case 'gift': openMail(true, m.name); break;
+    case 'mail': if (m.to === myId) mailChanged(); break;   // a friend posted something to you while you're home
     case 'trade-ask': askTrade(m); break;
     case 'trade-open': trade = { id: m.trade, with: m.with, offer: {}, ok: {}, mine: [] }; openPanel('here'); break;
     case 'trade-state': if (trade && trade.id === m.trade) { trade.offer = m.offer; trade.ok = m.ok; if (panelTab === 'here') renderPanel(); } break;
@@ -232,7 +233,7 @@ let panelTab = 'island';
 function openPanel(tab) { panelTab = tab || panelTab; $('#netPanel').classList.add('show'); renderPanel(); }
 function closePanel() { $('#netPanel').classList.remove('show'); }
 const online = () => B.online && (B.mode === 'account' || B.mode === 'visit');
-const tabs = () => online() ? [['island', B.mode === 'visit' ? 'Visit' : 'Island'], ['friends', 'Friends'], ['mail', 'Mail'], ['here', 'Here now']] : [['island', 'Account']];
+const tabs = () => online() ? [['island', B.mode === 'visit' ? 'Visit' : 'Island'], ['friends', 'Friends'], ['here', 'Here now']] : [['island', 'Account']];
 
 async function renderPanel() {
   const body = $('#netBody'), S = G().S;
@@ -248,7 +249,7 @@ async function renderPanel() {
       body.innerHTML = `<div class="notice">On a boat trip to <b>${esc((B.trip && B.trip.name) || 'a little island')}</b>.<br><span class="muted">Your bag and clams are saved to your account as you go. Talk to Skipper Wick on the dock to sail home.</span></div>`;
     } else if (B.mode === 'visit') {
       body.innerHTML = `<div class="notice">Visiting <b>${esc(B.host.name)}</b>'s island${B.host.island ? ', ' + esc(B.host.island) : ''}, as a <b>${B.role}</b>.<br><span class="muted">${B.role === 'resident' ? 'You can change things here like the owner can.' : 'You can look around, pick fruit, dig fossils and shop. Your bag and clams are your own.'}</span></div>
-        <button class="btn" id="giftHost">Leave a gift in ${esc(B.host.name)}'s mailbox</button> <button class="btn alt" id="goHome">Go home</button>`;
+        <button class="btn" id="giftHost">Leave a gift for ${esc(B.host.name)}</button> <button class="btn alt" id="goHome">Go home</button>`;
       $('#giftHost').onclick = () => pickGift(B.host.id, B.host.name, false);
       $('#goHome').onclick = async () => { await flush(); travelNote('home'); location.href = location.pathname; };
     } else {
@@ -308,19 +309,6 @@ async function renderPanel() {
       if (to === 'resident' && !confirmBox('Residents can change or ruin your island. Only do this for people you know in real life and trust.')) return;
       await api(`/api/links/${B.user.id}/${b.dataset.role}`, { method: 'PATCH', body: { role: to, standing: b.dataset.s === '1' } }); renderPanel(); });
   }
-  if (panelTab === 'mail') {
-    body.innerHTML = '<div class="muted">Loading...</div>';
-    const r = await api('/api/mail'); if (panelTab !== 'mail') return;
-    const list = r.mail || [];
-    body.innerHTML = `<div class="muted" style="margin-bottom:8px">Gifts and letters from friends land here. Only items can be sent, never clams.</div>` + (list.length ? list.map(m => m.item.letter === 'friendinvite' ? `<div class="row"><span><b>Friend invite</b><br><span class="muted">from ${esc(m.from)}${m.item.isle ? ', ' + esc(m.item.isle) : ''} · to ${m.item.role === 'resident' ? 'live on' : 'visit'} their island</span></span><span><button class="btn sm" data-facc="${m.id}" data-code="${esc(m.item.code || '')}">Accept</button> <button class="btn sm alt" data-fno="${m.id}">No thanks</button></span></div>`
-      : m.item.letter && !m.item.id ? `<div class="row"><span><b>A letter</b><br><span class="muted">from ${esc(m.from)}</span></span><button class="btn sm" data-claim="${m.id}">Read</button></div>` : `<div class="row"><span class="it"><img src="${G().itemThumb(m.item.id)}"><span><b>${esc(G().ITEMS[m.item.id]?.name || m.item.id)}</b>${m.item.letter ? ' <span class="muted">and a letter</span>' : ''}<br><span class="muted">from ${esc(m.from)}</span></span></span><button class="btn sm" data-claim="${m.id}">Take</button></div>`).join('') : '<div class="muted">Your mailbox is empty.</div>');
-    body.querySelectorAll('[data-claim]').forEach(b => b.onclick = async () => { b.disabled = true; const ok = await claim(+b.dataset.claim); if (ok === true) renderPanel(); else if (!ok) b.disabled = false; });
-    // a friend invite sent by name: accept links you (their island shows under Friends), either way the letter is cleared
-    body.querySelectorAll('[data-facc]').forEach(b => b.onclick = async () => { b.disabled = true; const a = await api(`/api/invites/${b.dataset.code}/accept`, { method: 'POST' });
-      if (!a.ok) { G().net.toast(a.error || 'Could not accept. Try again.'); if (a.status !== 410) { b.disabled = false; return; } }
-      await api(`/api/mail/${b.dataset.facc}/claim`, { method: 'POST', body: { baseVersion: ownVer } }); if (a.ok) G().net.toast('You\'re friends now! Their island is under Friends.'); renderPanel(); });
-    body.querySelectorAll('[data-fno]').forEach(b => b.onclick = async () => { b.disabled = true; await api(`/api/mail/${b.dataset.fno}/claim`, { method: 'POST', body: { baseVersion: ownVer } }); renderPanel(); });
-  }
   if (panelTab === 'here') renderHere();
 }
 
@@ -367,7 +355,7 @@ function pickGift(toId, toName, direct) {
     await flush();
     const r = await api('/api/mail', { method: 'POST', body: { to: toId, slot: i, id: it.id, direct, baseVersion: ownVer } });
     if (!r.ok) { G().net.toast(r.error === 'conflict' ? 'Your bag changed. Try again.' : (r.error || 'Could not send.')); return; }
-    applyServerBag(r); G().net.toast(`Sent ${ITEMS[it.id].name} to ${toName}.`); if (direct) send({ t: 'gift', to: toId }); renderPanel();
+    applyServerBag(r); G().net.toast(direct ? `Gave ${ITEMS[it.id].name} to ${toName}.` : `Sent ${ITEMS[it.id].name} to ${toName}. It'll be waiting on their doorstep.`); if (direct) send({ t: 'gift', to: toId }); renderPanel();
   });
 }
 async function claim(id) {
@@ -376,18 +364,15 @@ async function claim(id) {
   if (!r.ok) { G().net.toast(r.error === 'full' ? 'Your bag is full. Make room first.' : r.error === 'conflict' ? 'Your bag changed. Try again.' : (r.error || 'Could not open it.')); return false; }
   if (r.inv) applyServerBag(r);   // v1.103 a plain letter leaves the save alone; its version may be newer than this tab's, so don't adopt it
   if (r.item && r.item.id) G().net.toast(`You got ${G().ITEMS[r.item.id]?.name || 'a gift'}!`);
-  if (r.item && r.item.letter){ showLetter(r.item, r.from || 'a friend'); return 'letter'; }
+  mailChanged();
   return true;
 }
-// v1.27: a friend's template letter, shown in the mail tab
-function showLetter(item, from) { const L = G().LETTERS && G().LETTERS[item.letter]; if (!L) return; const S = G().S;
-  const lines = L.text.map(l => l.replace(/\{to\}/g, S.player || 'friend').replace(/\{p\}/g, item.fromName || from).replace(/\{isle\}/g, item.isle || 'their island'));
-  const body = $('#netBody'); body.innerHTML = `<div class="letter">${lines.map(l => `<p>${esc(l)}</p>`).join('')}</div>${item.id ? `<div class="muted">A ${esc(G().ITEMS[item.id]?.name || 'gift')} was tucked inside. It's in your bag.</div>` : ''}<button class="btn alt" id="lOk" style="margin-top:8px">Back to mail</button>`;
-  $('#lOk').onclick = () => renderPanel(); }
+// the mailbox and the doorstep package in the game (main.js) refresh from the server when mail changes
+const mailChanged = () => { try { G().mailbox && G().mailbox.refresh(); } catch {} };
 // Someone handed us something in person: take it right away if there's room
 async function openMail(directOnly, fromName) {
   const r = await api('/api/mail'); const list = (r.mail || []).filter(m => !directOnly || m.direct);
-  for (const m of list) { const ok = await claim(m.id); if (!ok) { G().net.toast(`${fromName || 'A friend'} sent you something. It's in your mailbox.`); break; } }
+  for (const m of list) { const ok = await claim(m.id); if (!ok) { G().net.toast(`${fromName || 'A friend'} sent you something. It's waiting on your doorstep.`); mailChanged(); break; } }
 }
 
 // v1.100 tells the next page's loading screen where you're going ("Sailing back / Home", "Sailing to Sam's island")
@@ -419,14 +404,29 @@ export function afterGame() {
     // v1.27: a template letter (and maybe a gift from the bag) to a friend's mailbox
     letter: async (to, letter, slot) => { await flush(); const S = G().S, it = slot !== null && slot !== undefined ? S.inv[slot] : null;
       const r = await api('/api/mail', { method: 'POST', body: { to, letter, ...(it ? { slot, id: it.id } : {}), baseVersion: ownVer } });
-      if (r.ok) applyServerBag(r); return r; } };
+      if (r.ok) applyServerBag(r); return r; },
+    // the mailbox by your house and the package on your doorstep (main.js) read and open mail through these
+    mail: {
+      list: async () => { const r = await api('/api/mail'); return r.ok ? (r.mail || []) : null; },
+      // open one: a gift goes into the bag (server-checked), a letter just gets marked read. Returns the server's answer.
+      open: async id => { await flush(); const r = await api(`/api/mail/${id}/claim`, { method: 'POST', body: { baseVersion: ownVer } });
+        if (r.ok && r.inv) applyServerBag(r); return r; },
+      // a friend invite sent by name: accept links you, either way the letter is cleared
+      accept: async (id, code) => { const a = await api(`/api/invites/${code}/accept`, { method: 'POST' });
+        if (!a.ok && a.status !== 410) return a;
+        await api(`/api/mail/${id}/claim`, { method: 'POST', body: { baseVersion: ownVer } }); return a; },
+      decline: id => api(`/api/mail/${id}/claim`, { method: 'POST', body: { baseVersion: ownVer } }),
+      friends: () => openPanel('friends'),
+    },
+    // visiting: leave something in the host's mailbox (it shows up on their doorstep)
+    giftHost: B.mode === 'visit' && B.host ? () => pickGift(B.host.id, B.host.name, false) : null };
   if (online() || tripRoom()) {
     api('/api/me').then(r => { if (r.ok) { myId = r.user.id; B.myId = myId; } });
     connect(); posTimer = setInterval(tickPos, 200);
     // mail check
-    setTimeout(async () => { const r = await api('/api/mail'); const n = (r.mail || []).length; if (n) G().net.toast(`You have ${n} gift${n > 1 ? 's' : ''} in your mailbox.`); }, 6000);
+    setTimeout(mailChanged, 4000);
     addEventListener('pagehide', () => { flush(); });
-    document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); else if (B.mode === 'account') pullWorld(); });   // v1.103 coming back to a tab: check for a newer save first
+    document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); else if (B.mode === 'account') { pullWorld(); mailChanged(); } });   // v1.103 coming back to a tab: check for a newer save first
   }
 }
 // let the game send emotes from elsewhere later

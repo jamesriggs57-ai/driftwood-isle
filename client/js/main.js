@@ -2246,8 +2246,49 @@ function buildPlayerHouse(home=S.home){
   if (!home.built){ const [x,z]=PLACES.home; houseEnt=new Building('home',x,z,1.9,buildHouse(0),'Enter',()=>enterRoom('home')); houseEnt.doorPt=[x,z+3.0]; }
   else { houseEnt=placeBuilding('home', LOT.x, LOT.z, buildCustomHouse(home), 'Enter', ()=>enterRoom('home')); }
   if (ROOMS.home) ROOMS.home.exit=[houseEnt.doorPt[0], houseEnt.doorPt[1]+0.2];
-  refreshSmoke();
+  refreshSmoke(); placeMailbox();
 }
+/* ---------- The mailbox by your house, and packages on the doorstep ----------
+   Friends' gifts (a plain item, no letter) wait as a wrapped package on your front doorstep: tap it to unwrap.
+   Everything else you're sent (friends' letters and invites, pen pal and islander letters) is read at the mailbox.
+   Its red flag is up while something in it is unread. Visiting a friend, their mailbox is where you leave them a gift. */
+var mailEnt=null, pkgEnt=null, netMail=[], mailSeen=null, mailBusy=false, mailFlag=null;
+const isPkg = m => !!(m.item && m.item.id && !m.item.letter);
+const palsWaiting = () => (S.letters && S.letters.inbox || []).filter(l=>!l.read || (l.gift && !l.gift.taken)).length;
+const mailWaiting = () => palsWaiting() + netMail.filter(m=>!isPkg(m)).length;
+function mailFlagModel(){ const f=new THREE.Group(); f.position.set(0.22,1.0,0.1);
+  mk(G.box(0.045,0.78,0.045), M(0x3a2e26), 0,0.39,0,f); mk(G.box(0.3,0.22,0.04), M(0xe2483d,{ emissive:0x5a1008 }), 0.16,0.66,0,f); f.visible=false; return f; }
+function placeMailbox(){
+  if (mailEnt){ mailEnt.remove(); mailEnt=null; } if (pkgEnt){ pkgEnt.remove(); pkgEnt=null; } if (TRIP || !houseEnt) return;
+  const o=houseEnt.obj; o.updateMatrixWorld(true); const mb=o.getObjectByName('mailbox'), g=new THREE.Group(); let x, z;
+  if (mb){ const v=new THREE.Vector3(); mb.getWorldPosition(v); OUT.updateMatrixWorld(true); OUT.worldToLocal(v); x=v.x; z=v.z; }
+  else { x=houseEnt.doorPt[0]-1.8; z=houseEnt.doorPt[1]-0.4; const own=new THREE.Group(); FURN_BUILDERS.mailbox(own); g.add(own); }   // the tent has none of its own
+  const flag=mailFlagModel(); g.add(flag); mailFlag=flag; let tk=0;
+  mailEnt=new Thing('mailbox', x, z, 0.35, g, ()=> VISIT ? (BOOT.portal && BOOT.portal.giftHost ? 'Leave a gift' : null) : 'Check mail', ()=>openMailbox(),
+    { solid:false, reach:1.25, hit:[0.45,1.0], update:(e,dt)=>{ tk-=dt; if (tk>0) return; tk=0.5; flag.visible=!VISIT && mailWaiting()>0; } });
+  updatePackages(); }
+function packageModel(n){ const g=new THREE.Group(), wraps=[[0xd8a860,0xb84a3a],[0x7ab0d8,0xf4f0e8],[0xb8d890,0xd8382a]];
+  for (let i=0;i<Math.min(n,3);i++){ const [c,rib]=wraps[i], w=0.46-i*0.09, h=0.3-i*0.04, y=i===0?0:i===1?0.3:0.56, p=new THREE.Group(); p.position.set(i===1?0.03:-0.02, y, 0); p.rotation.y=i*0.5-0.2; g.add(p);
+    mk(G.box(w,h,w*0.85), M(c,{ roughness:0.6 }), 0,h/2,0,p); mk(G.box(w+0.012,h+0.012,0.05), M(rib,{ roughness:0.4 }), 0,h/2,0,p); mk(G.box(0.05,h+0.014,w*0.85+0.012), M(rib,{ roughness:0.4 }), 0,h/2,0,p);
+    for (const sx of [-1,1]){ const b=mk(G.tor(0.055,0.02,6,12), M(rib,{ roughness:0.4 }), sx*0.055,h+0.04,0,p); b.rotation.y=Math.PI/2; } }
+  return g; }
+function updatePackages(){
+  const n=VISIT ? 0 : netMail.filter(isPkg).length;
+  if (mailFlag) mailFlag.visible=!VISIT && mailWaiting()>0;
+  if (pkgEnt && pkgEnt.n!==n){ pkgEnt.remove(); pkgEnt=null; }
+  if (!n || pkgEnt || !houseEnt || TRIP) return;
+  const [dx,dz]=houseEnt.doorPt;
+  pkgEnt=new Thing('package', dx+0.85, dz-0.45, 0.3, packageModel(n), ()=> n>1 ? `Open packages (${n})` : 'Open package', ()=>openPackages(), { solid:false, reach:1.1, hit:[0.4,0.3] });
+  pkgEnt.n=n; }
+// ask the server what's waiting (called when the game starts, when you come back to the tab, and when a friend sends something)
+async function refreshMail(){
+  if (TRIP || VISIT || GUEST || !BOOT.portal || !BOOT.portal.online || !BOOT.portal.mail) return;
+  const list=await BOOT.portal.mail.list(); if (!list) return; netMail=list;
+  const fresh=mailSeen ? list.filter(m=>!mailSeen.has(m.id)) : list, first=!mailSeen; mailSeen=new Set(list.map(m=>m.id));
+  updatePackages(); if (scrim.classList.contains('show') && pTitle.textContent==='Mailbox') renderMailbox();
+  const pk=fresh.filter(isPkg), lt=fresh.filter(m=>!isPkg(m));
+  if (pk.length) toast(first ? `${pk.length>1?pk.length+' packages are':'A package is'} waiting on your doorstep.` : `${pk[0].from} sent you a package!`, null, 'new', 'It\'s on the doorstep of your house.');
+  else if (lt.length) toast(first ? 'You have mail.' : `A letter from ${lt[0].from}.`, null, 'new', 'Check the mailbox by your house.'); }
 if (!TRIP){ rebuildHomeRoom(); buildPlayerHouse(); }
 const ROOF=[0xe0745a,0x7a9a5a,0x9a7ab8,0x4a7ad8,0xe88aa8,0x2a5a4a,0xd8b04a];
 /* ---------- Neighbors' homes, and plots for neighbors still on the way ---------- */
@@ -2602,7 +2643,7 @@ function talkHall(){
     { label:'Town projects', fn:()=>openHallPanel() },
     ...gladeLamp(k, ()=>menu()),   // v1.39
     ...hall4Choices(k, ()=>menu()),   // v1.41 the Island Charter
-    ...(VISIT||GUEST?[]:[{ label:'Pen pals and letters', fn:()=>openContacts() }]),
+    ...(VISIT||GUEST?[]:[{ label:'Write to pen pals', fn:()=>openContacts() }]),
     ...(VISIT?[]:[{ label: !S.home.built ? 'A house?' : loanOpen() ? 'Pay my loan' : 'Home loan', fn:()=>talkLoan(menu) }]),
     { label:'New neighbors?', fn:()=>{ const nxt=T.next && RESIDENTS.find(R=>R.id===T.next.id), cap=townCap();
         const lines = nxt ? [`${nxt.name} is moving in ${dayNum(T.next.day)<=dayNum(today())?'today':'tomorrow'}! The boxes are already on the plot.`]
@@ -3666,7 +3707,7 @@ function isleDirWord(kind){ try { const kinds=[...ISLE_K, kind]; mainOnly=true; 
   if (!plan) return null; const a=Math.atan2(-plan.cz, plan.cx); return COMPASS[((Math.round(a/(Math.PI/4))%8)+8)%8]; } catch(e){ mainOnly=false; return null; } }
 function wendellLetter(){ if (VISIT || GUEST || TRIP || !SY.wl || sday2()<=SY.wl.day) return; const kind=nextIsleKind(); delete SY.wl; save(); if (!kind || kind==='starfall') return; const dir=isleDirWord(kind); if (!dir) return;   // v1.41 Starfall gets its own letter, after the charter
   S.letters.inbox.unshift({ id:'L'+Date.now().toString(36)+'w', from:'wendell', name:WIZARD.name, lines:[`I walked the shore last night and felt something under the water to the ${dir}. Older than the last. Come and see me.`, 'Wendell'], gift:null, at:today(), read:false });
-  save(); setTimeout(()=>toast('A letter from Wendell', null, 'new', 'Read it from Menu > Pen pals.'), 2600); }
+  save(); setTimeout(()=>toast('A letter from Wendell', null, 'new', 'Check the mailbox by your house.'), 2600); }
 
 /* ---------- Hollis's apiary ---------- */
 const BEE_COLORS=6;
@@ -4611,7 +4652,7 @@ function storyNewDay3(now){
 function story3News(){ const N=[];
   const M0=SY.mill; if (M0 && M0.news){ N.push(M0.news==='stone' ? ['The millstone is in!', `${holderName('mill')}'s mill on Clover Meadow is grinding.`] : ['The water wheel is turning!', 'The mill on Clover Meadow grinds twice the flour now.']); M0.news=null; }
   if (SY.post && SY.post.news){ SY.post.news=false; N.push([`${npcName(SY.post.owner||dreamHolder('post'))}'s Post Office is open!`, 'Near the plaza. Routes to the little towns.']); }
-  if (SY.post && SY.post.mail){ N.push([`${SY.post.mail} crate${SY.post.mail>1?'s':''} delivered!`, 'The towns wrote back. Read their letters from Menu > Pen pals.']); SY.post.mail=0; }
+  if (SY.post && SY.post.mail){ N.push([`${SY.post.mail} crate${SY.post.mail>1?'s':''} delivered!`, 'The towns wrote back. Their letters are in the mailbox by your house.']); SY.post.mail=0; }
   const B=SY.bath; if (B && B.news){ N.push({ pool:['The hot spring pool is full!', 'Marlo piped it overnight.'], open:[`${npcName(B.owner||dreamHolder('bath'))}'s Bathhouse is open!`, 'Come and soak.'], steam:['The steam room is built!', 'At the bathhouse.'], rock:['The rock pools are finished!', 'Hot water with a view of the sea.'] }[B.news] || ['The bathhouse changed overnight.', '']); B.news=null; }
   if (SY.wreck && SY.wreck.news){ SY.wreck.news=null; N.push(['Marlo\'s diving bell is on the dunes!', 'It\'s down by the wreck, waiting for a frame.']); }
   if (SY.antiq && SY.antiq.news){ SY.antiq.news=false; N.push([`${npcName((SY.wreck&&SY.wreck.owner)||dreamHolder('wreck'))}'s Antiques is open!`, 'Salvage from the Saltwren, near the museum.']); }
@@ -5057,7 +5098,7 @@ function story4News(){ const N=[];
   if (SY.nook && SY.nook.news){ SY.nook.news=false; N.push([`${holderName('nook')}'s Reading Room is open!`, 'Beside the museum. Every letter you ever kept is on the shelf.']); }
   if (SY.show && SY.show.news){ SY.show.news=false; N.push([`${holderName('show')}'s ${showName()} won the flower show!`, 'First prize, by the plaza.']); }
   const C=SY.charter; if (C && C.news){ C.news=false; N.push(['The Island Charter is official!', 'The hall is the Charter Hall now. The first Driftwood Festival is in two days.']); }
-  if (C && C.wl){ C.wl=false; N.push(['A letter from Wendell', 'Read it from Menu > Pen pals.']); }
+  if (C && C.wl){ C.wl=false; N.push(['A letter from Wendell', 'Check the mailbox by your house.']); }
   { const nf=HOL.nextFestival(Time.now()); if (!TRIP && !GUEST && nf && nf.days>=1 && nf.days<=5){ const k=nf.start.getFullYear()+'-'+nf.month; if ((SY.fest||{}).soon!==k){ (SY.fest=SY.fest||{}).soon=k;
     N.push(['The Driftwood Festival is '+(nf.days===1?'tomorrow!':'this weekend!'), 'Stalls around the plaza, Saturday and Sunday, 9 in the morning till 9 at night.']); } } }
   { const H=HOL.holidayOf(Time.now()), y=holSeasonYear(); if (H && !TRIP && ((S.town&&S.town.hol)||{}).told!==y){ (S.town.hol=S.town.hol||{}).told=y; N.push(['The holidays are here!', 'Lights go up around the island a little more every day until Christmas. Watch the plaza tree.']); } }
@@ -5242,7 +5283,7 @@ function lowerIsles(){
   S.clams+=rep.clams; save(); return rep; }
 function lowerSummary(r){ const L=[r.isles.length ? `${andList(r.isles)} sank back under the sea.` : 'No isles were up.'];
   if (r.stories.length) L.push(`Reset: ${andList(r.stories)}. Wendell's isle quest starts over.`); else L.push('Wendell\'s isle quest starts over.');
-  if (r.clams) L.push(`${fmt(r.clams)} clams paid back.`); if (r.items) L.push(`${r.items} thing${r.items>1?'s':''} came back to you${r.mailed?`, ${r.mailed} of them by letter from Wendell (Menu > Pen pals)`:''}.`);
+  if (r.clams) L.push(`${fmt(r.clams)} clams paid back.`); if (r.items) L.push(`${r.items} thing${r.items>1?'s':''} came back to you${r.mailed?`, ${r.mailed} of them by letter from Wendell (in your mailbox)`:''}.`);
   if (r.gone.length) L.push(`Still standing out at sea: ${r.gone.join(', ')}.`); if (r.kept.length) L.push(`Left where they were: ${r.kept.join(', ')}.`);
   return L; }
 const lowerAny = () => ISLE_K.length>0 || LOWER_KEYS.some(k=>SY[k]!==undefined) || !!(SY.shop && ['project','building','open'].includes(SY.shop.st)) || Object.keys(S.magic.isleQ||{}).length>0;
@@ -5617,7 +5658,7 @@ function buildPortalStation(){
   const cmat=new THREE.MeshStandardMaterial({ color:0xb89aff, emissive:0x6a3ad0, emissiveIntensity:0.8, roughness:0.3 });
   for (const [cx,cz,s] of [[-W/2+0.7,-D/2+0.7,1],[W/2-0.7,-D/2+0.7,0.8],[-W/2+0.6,D/2-1.6,0.6],[W/2-0.6,D/2-1.6,0.7]]){ const c=new THREE.Mesh(new THREE.OctahedronGeometry(0.4*s,0), cmat); c.scale.y=2.2; c.position.set(R.ox+cx, 0.9*s, R.oz+cz); R.group.add(c); addGlow(c, 0, 2.0, 0xb89aff); }
   new InviteBooth(R.ox-W/2+1.4, R.oz+0.6);
-  if (!VISIT && !GUEST) new Thing('paldesk', R.ox+W/2-1.4, R.oz+0.6, 0.6, buildPalDesk(), 'Letters', ()=>openContacts(), { reach:1.9, hit:[0.8,0.8] });   // v1.27
+  if (!VISIT && !GUEST) new Thing('paldesk', R.ox+W/2-1.4, R.oz+0.6, 0.6, buildPalDesk(), 'Write letters', ()=>openContacts(), { reach:1.9, hit:[0.8,0.8] });   // v1.27
   refreshPortals(true); }
 // v1.27: a writing desk for pen pal letters, in the Portal Station
 function buildPalDesk(){ const g=new THREE.Group(), wood=M(0x8a5a3a), brass=M(0xc9a04a);
@@ -8846,7 +8887,7 @@ function deliverReplies(){
     if (pals.length && mulberry32(hashStr(key+S.seed))()<0.2){ const [id,c]=pals[Math.floor(Math.random()*pals.length)], P=contactPerson(id);
       S.letters.inbox.unshift({ id:'L'+Date.now().toString(36)+'s', from:id, name:c.name, lines:VY.penpalReply({ name:c.name, personality:P.personality||'caring', catch:P.catch||'' }, 'hello', null, null, S.player), at:today(), read:false }); n++; } }
   if (S.letters.inbox.length>60) S.letters.inbox.length=60;
-  save(); const unread=S.letters.inbox.filter(l=>!l.read).length; if (n && unread) setTimeout(()=>toast(`You have ${unread} new letter${unread>1?'s':''}!`, null, 'new', 'Read them from Menu > Pen pals.'), 4200); }
+  save(); const unread=S.letters.inbox.filter(l=>!l.read).length; if (n && unread) setTimeout(()=>toast(`You have ${unread} new letter${unread>1?'s':''}!`, null, 'new', 'Check the mailbox by your house.'), 4200); }
 const canInvite = id => { const C=S.contacts[id], T=S.town; if (!C || C.kind!=='trip' || !C.spec || TRIP || VISIT || GUEST) return { ok:false };
   if (livesHere(id)) return { ok:false, why:`${C.name} already lives here.` };
   if ((S.friend[id]||0)<PENPAL_MOVE.friend || (C.got||0)<PENPAL_MOVE.letters) return { ok:false, why:`You and ${C.name} need to be better pen pals first. Keep writing.` };
@@ -8860,6 +8901,46 @@ function invitePenpal(id){
   const sp=findHomeSpot(id); if (!sp) return 'There isn\'t a free spot on the island for a new house right now.';
   claimHomeSpot(R, sp); S.town.next={ id, day:dayKeyOf(dayNum(today())+1) }; delete S.town.left[id]; save(); applyTown(); return null; }
 
+/* ---- the mailbox panel and opening packages ---- */
+let letterBack=()=>renderPals(), letterTitle='Pen pals';
+function openMailbox(){
+  if (VISIT){ if (BOOT.portal && BOOT.portal.giftHost) BOOT.portal.giftHost(); return; }
+  letterBack=()=>renderMailbox(); letterTitle='Mailbox'; openPanel('Mailbox'); deliverReplies(); renderMailbox(); refreshMail(); }
+function mailLetterLines(item){ const L=LETTERS[item.letter]; if (!L) return null;
+  return L.text.map(l=>l.replace(/\{to\}/g, S.player||'friend').replace(/\{p\}/g, item.fromName||'a friend').replace(/\{isle\}/g, item.isle||'their island')); }
+function renderMailbox(){
+  const pk=netMail.filter(isPkg), fm=netMail.filter(m=>!isPkg(m)), inbox=S.letters.inbox; let h='';
+  if (pk.length) h+=`<div class="notice">${pk.length>1?pk.length+' packages are':'A package is'} waiting on your doorstep, from ${esc([...new Set(pk.map(m=>m.from))].join(', '))}.</div>`;
+  for (const m of fm){
+    if (m.item.letter==='friendinvite') h+=`<div class="row"><div class="grow"><div class="nm">Friend invite from ${esc(m.from)}</div><div class="sub">${m.item.isle?esc(m.item.isle)+' · ':''}to ${m.item.role==='resident'?'live on':'visit'} their island</div></div><button class="btn sm" data-facc="${m.id}" data-code="${esc(m.item.code||'')}">Accept</button> <button class="btn sm alt" data-fno="${m.id}">No thanks</button></div>`;
+    else h+=`<div class="row" data-fm="${m.id}" style="cursor:pointer">${avatar({ name:m.from })}<div class="grow" style="margin-left:10px"><div class="nm"><span style="color:#d08a10">New</span> From ${esc(m.from)}</div><div class="sub">A letter from a friend</div></div>${m.item.id?'<span class="muted">+ gift</span>':''}</div>`; }
+  for (const L of inbox) h+=`<div class="row" data-l="${L.id}" style="cursor:pointer">${avatar(S.contacts[L.from]||{ name:L.name })}<div class="grow" style="margin-left:10px"><div class="nm">${L.read?'':'<span style="color:#d08a10">New</span> '}From ${esc(L.name)}</div><div class="sub">${esc(L.lines[1]||'').slice(0,70)}${(L.lines[1]||'').length>70?'...':''}</div></div>${L.gift && !L.gift.taken?'<span class="muted">+ gift</span>':''}</div>`;
+  if (!h) h='<div class="notice">Your mailbox is empty.</div>'; updatePackages();
+  h+=`<div class="muted" style="margin-top:10px">${GUEST?'':'Write letters from the town hall or the Portal Station. '}${BOOT.portal && BOOT.portal.online?'Gifts from friends wait on your doorstep. Only items can be sent, never clams.':''}</div>`;
+  pBody.innerHTML=h;
+  pBody.querySelectorAll('[data-l]').forEach(r=>r.onclick=()=>readLetter(r.dataset.l));
+  pBody.querySelectorAll('[data-fm]').forEach(r=>r.onclick=()=>readFriendMail(+r.dataset.fm));
+  pBody.querySelectorAll('[data-facc]').forEach(b=>b.onclick=async e=>{ e.stopPropagation(); if (mailBusy) return; mailBusy=true; b.disabled=true;
+    const a=await BOOT.portal.mail.accept(+b.dataset.facc, b.dataset.code); mailBusy=false;
+    if (a.ok){ toast('You\'re friends now!', null, 'new', 'Their island is under Friends.'); Snd.fanfare(); } else { toast(a.error||'Could not accept. Try again.'); if (a.status!==410){ b.disabled=false; return; } }
+    netMail=netMail.filter(m=>m.id!==+b.dataset.facc); renderMailbox(); });
+  pBody.querySelectorAll('[data-fno]').forEach(b=>b.onclick=async e=>{ e.stopPropagation(); if (mailBusy) return; mailBusy=true; b.disabled=true;
+    await BOOT.portal.mail.decline(+b.dataset.fno); mailBusy=false; netMail=netMail.filter(m=>m.id!==+b.dataset.fno); renderMailbox(); }); }
+async function readFriendMail(id){
+  const m=netMail.find(x=>x.id===id); if (!m || mailBusy) return; mailBusy=true; const r=await BOOT.portal.mail.open(id); mailBusy=false;
+  if (!r.ok){ toast(r.error==='full' ? 'Your bag is full. Make room for the gift first.' : r.error==='conflict' ? 'Your bag changed. Try again.' : (r.error||'Could not open it.')); if (r.status===404){ netMail=netMail.filter(x=>x.id!==id); renderMailbox(); } return; }
+  netMail=netMail.filter(x=>x.id!==id); const item=r.item||m.item, lines=mailLetterLines(item)||['A letter from '+m.from+'.']; Snd.click();
+  if (item.id){ itemToast(item.id, false, 'Received'); }
+  pBody.innerHTML=`<div class="letter">${lines.map(l=>`<p>${esc(l)}</p>`).join('')}</div>${item.id?`<div class="row" style="margin-top:10px"><img src="${thumb(item.id)}"><div class="grow"><div class="nm">${esc(ITEMS[item.id]?.name||'A gift')}</div><div class="sub">Tucked in the envelope. It's in your bag.</div></div></div>`:''}<div style="margin-top:10px"><button class="btn alt" id="fmBack">Back to the mailbox</button></div>`;
+  pBody.querySelector('#fmBack').onclick=()=>renderMailbox(); }
+async function openPackages(){
+  if (mailBusy || VISIT) return; const list=netMail.filter(isPkg); if (!list.length){ refreshMail(); return; } mailBusy=true; let got=0;
+  for (const m of list){ const r=await BOOT.portal.mail.open(m.id);
+    if (!r.ok){ if (r.status===404){ netMail=netMail.filter(x=>x.id!==m.id); continue; } toast(r.error==='full' ? 'Your bag is full. Make room, then open the rest.' : r.error==='conflict' ? 'Your bag changed. Try again.' : (r.error||'Could not open it.')); Snd.fail(); break; }
+    netMail=netMail.filter(x=>x.id!==m.id); got++; const id=(r.item||m.item).id;
+    toast(`${m.from} sent you ${article(ITEMS[id]?.name||'gift')} ${ITEMS[id]?.name||'gift'}!`, thumb(id), 'new'); }
+  mailBusy=false; if (got) Snd.fanfare(); updatePackages(); }
+
 /* ---- the contacts and letters panel ---- */
 const esc = t => String(t??'').replace(/[&<>"]/g, c=>({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
 function hearts(id){ const f=S.friend[id]||0, n=Math.min(5, Math.floor(f/3)); return '<span style="color:#e2604d">'+'&#9829;'.repeat(n)+'</span><span style="color:#d8c8b0">'+'&#9829;'.repeat(5-n)+'</span>'; }
@@ -8867,30 +8948,25 @@ function avatar(C){ const L=CH.parseLook((C.spec && C.spec.look) || ''), col=((C
 let palsTab='contacts', palsFriends=null;
 async function openContacts(tab){
   if (GUEST){ toast('Pen pals need an account.'); return; }
-  palsTab=tab||palsTab; openPanel('Pen pals'); deliverReplies();
+  palsTab='contacts'; letterBack=()=>renderPals(); letterTitle='Pen pals'; openPanel('Pen pals'); deliverReplies();
   if (BOOT.portal && BOOT.portal.online && !palsFriends){ try { const f=await BOOT.portal.list(); const m={}; for (const v of (f.canVisit||[])) m[v.ownerId]={ id:v.ownerId, name:v.name, island:v.island }; for (const v of (f.visitors||[])) m[v.friendId]=m[v.friendId]||{ id:v.friendId, name:v.name }; palsFriends=Object.values(m); } catch(e){ palsFriends=[]; } }
   renderPals(); }
 function renderPals(){
   const unread=S.letters.inbox.filter(l=>!l.read).length;
-  let h=`<div style="display:flex;gap:6px;margin-bottom:10px"><button class="btn ${palsTab==='contacts'?'':'alt'}" data-tab="contacts">Contacts</button><button class="btn ${palsTab==='letters'?'':'alt'}" data-tab="letters">Letters${unread?` (${unread})`:''}</button></div>`;
-  if (palsTab==='contacts'){
+  let h=`<div class="muted" style="margin-bottom:10px">Letters you get${unread?` (${unread} new)`:''} arrive in the mailbox by your house.</div>`;
+  {
     const list=Object.entries(S.contacts).sort((a,b)=>(b[1].penpal?1:0)-(a[1].penpal?1:0) || (S.friend[b[0]]||0)-(S.friend[a[0]]||0));
     const groups=[['Pen pals from other islands',e=>e[1].kind==='trip'],['Your islanders',e=>e[1].kind==='res'],['Shopkeepers and helpers',e=>e[1].kind==='keeper']];
     if (!list.length && !(palsFriends||[]).length) h+='<div class="notice">Nobody here yet. Everyone you talk to shows up here: your islanders, shopkeepers, and people you meet on boat trips.</div>';
     for (const [title,f] of groups){ const g=list.filter(f); if (!g.length) continue; h+=`<div class="muted" style="margin:8px 0 4px;font-weight:600">${title}</div>`;
       for (const [id,C] of g) h+=`<div class="row" data-c="${esc(id)}" style="cursor:pointer;gap:10px">${avatar(C)}<div class="grow"><div class="nm">${esc(C.name)}${C.penpal?' <span class="muted" style="font-weight:400">· pen pal</span>':''}</div><div class="sub">${esc(C.summary||'')}</div><div class="sub">${hearts(id)}</div></div><button class="btn sm" data-w="${esc(id)}" ${sentToday(id)?'disabled':''}>${sentToday(id)?'Sent':'Write'}</button></div>`; }
     if ((palsFriends||[]).length){ h+='<div class="muted" style="margin:8px 0 4px;font-weight:600">Friends</div>'; for (const F of palsFriends) h+=`<div class="row" style="gap:10px">${avatar({ name:F.name })}<div class="grow"><div class="nm">${esc(F.name)}</div><div class="sub">A friend${F.island?' from '+esc(F.island):''}. Letters go to their mailbox.</div></div><button class="btn sm" data-fw="${esc(F.id)}" data-fn="${esc(F.name)}">Write</button></div>`; }
-  } else {
-    if (!S.letters.inbox.length) h+='<div class="notice">No letters yet. Write to someone and they\'ll answer the next day.</div>';
-    for (const L of S.letters.inbox) h+=`<div class="row" data-l="${L.id}" style="cursor:pointer">${avatar(S.contacts[L.from]||{ name:L.name })}<div class="grow" style="margin-left:10px"><div class="nm">${L.read?'':'<span style="color:#d08a10">New</span> '}From ${esc(L.name)}</div><div class="sub">${esc(L.lines[1]||'').slice(0,70)}${(L.lines[1]||'').length>70?'...':''}</div></div>${L.gift && !L.gift.taken?'<span class="muted">+ gift</span>':''}</div>`;
-    if (BOOT.portal && BOOT.portal.online) h+='<div class="muted" style="margin-top:10px">Letters and gifts from friends arrive in Friends &gt; Mail.</div>';
   }
   pBody.innerHTML=h;
-  pBody.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{ palsTab=b.dataset.tab; Snd.click(); renderPals(); });
   pBody.querySelectorAll('[data-w]').forEach(b=>b.onclick=e=>{ e.stopPropagation(); writeLetter(b.dataset.w); });
   pBody.querySelectorAll('[data-fw]').forEach(b=>b.onclick=e=>{ e.stopPropagation(); writeLetter(null, { id:b.dataset.fw, name:b.dataset.fn }); });
   pBody.querySelectorAll('[data-c]').forEach(r=>r.onclick=()=>contactDetail(r.dataset.c));
-  pBody.querySelectorAll('[data-l]').forEach(r=>r.onclick=()=>readLetter(r.dataset.l)); }
+  }
 function contactDetail(id){
   const C=S.contacts[id]; if (!C) return; const ck=canInvite(id), trip=C.kind==='trip';
   pBody.innerHTML=`<div style="display:flex;gap:12px;align-items:center;margin-bottom:10px">${avatar(C)}<div><div class="nm" style="font-size:18px">${esc(C.name)}</div><div>${hearts(id)}</div></div></div>
@@ -8911,21 +8987,21 @@ function writeLetter(id, friend){
       <div class="row" style="margin-top:10px">${slot!==null && S.inv[slot] ? `<img src="${thumb(S.inv[slot].id)}"><div class="grow"><div class="nm">Gift: ${ITEMS[S.inv[slot].id].name}</div></div><button class="btn sm alt" id="gNo">Remove</button>` : `<div class="grow muted">No gift tucked in.</div><button class="btn sm alt" id="gAdd">Add a gift</button>`}</div>
       <div style="margin-top:10px"><button class="btn" id="lSend" ${tpl?'':'disabled'}>Send</button> <button class="btn alt" id="lBack">Back</button></div>`;
     pBody.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{ tpl=b.dataset.t; Snd.click(); render(); });
-    const ga=pBody.querySelector('#gAdd'); if (ga) ga.onclick=()=>{ openBag('give', i=>{ slot=i; openPanel('Pen pals'); render(); }, ()=>{ openPanel('Pen pals'); render(); }); };
+    const ga=pBody.querySelector('#gAdd'); if (ga) ga.onclick=()=>{ openBag('give', i=>{ slot=i; openPanel(letterTitle); render(); }, ()=>{ openPanel(letterTitle); render(); }); };
     const gn=pBody.querySelector('#gNo'); if (gn) gn.onclick=()=>{ slot=null; render(); };
-    pBody.querySelector('#lBack').onclick=()=>renderPals();
+    pBody.querySelector('#lBack').onclick=()=>letterBack();
     pBody.querySelector('#lSend').onclick=async ()=>{ if (!tpl) return;
-      if (friend){ const r=await BOOT.portal.letter(friend.id, tpl, slot); if (!r || !r.ok){ toast((r&&r.error)||'Could not send the letter.'); return; } toast(`Letter sent to ${friend.name}.`); Snd.swoosh(); renderPals(); return; }
-      if (!sendLetter(id, tpl, slot)) return; toast(`Letter sent to ${C.name}.`, null, '', 'They\'ll write back tomorrow.'); renderPals(); }; };
+      if (friend){ const r=await BOOT.portal.letter(friend.id, tpl, slot); if (!r || !r.ok){ toast((r&&r.error)||'Could not send the letter.'); return; } toast(`Letter sent to ${friend.name}.`); Snd.swoosh(); letterBack(); return; }
+      if (!sendLetter(id, tpl, slot)) return; toast(`Letter sent to ${C.name}.`, null, '', 'They\'ll write back tomorrow.'); letterBack(); }; };
   render(); }
 function readLetter(lid){
   const L=S.letters.inbox.find(x=>x.id===lid); if (!L) return; L.read=true; save();
   pBody.innerHTML=`<div class="letter">${L.lines.map(l=>`<p>${esc(l)}</p>`).join('')}</div>
     ${L.gift ? (L.gift.taken ? '<div class="muted" style="margin-top:8px">You took the gift that came with this letter.</div>' : `<div class="row" style="margin-top:10px"><img src="${thumb(L.gift.id)}"><div class="grow"><div class="nm">${ITEMS[L.gift.id].name}</div><div class="sub">Tucked in the envelope</div></div><button class="btn" id="lTake">Take it</button></div>`) : ''}
-    <div style="margin-top:10px">${S.contacts[L.from]?`<button class="btn" id="lReply" ${sentToday(L.from)?'disabled':''}>${sentToday(L.from)?'You wrote today':'Write back'}</button> `:''}<button class="btn alt" id="lBack">Back</button></div>`;
+    <div style="margin-top:10px">${S.contacts[L.from] && !GUEST?`<button class="btn" id="lReply" ${sentToday(L.from)?'disabled':''}>${sentToday(L.from)?'You wrote today':'Write back'}</button> `:''}<button class="btn alt" id="lBack">Back</button></div>`;
   const tk=pBody.querySelector('#lTake'); if (tk) tk.onclick=()=>{ const n=L.gift.n||1; let res=null, got=0; for (let i=0;i<n;i++){ const r=addItem(L.gift.id); if (!r) break; res=res||r; got++; } if (!got){ toast('Your bag is full.'); return; } if (got<n) L.gift.n=n-got; else L.gift.taken=true; save(); itemToast(L.gift.id, res==='new', got>1?`Received ${got}`:'Received'); readLetter(lid); };   // v1.39 a gift can be several
   const rp=pBody.querySelector('#lReply'); if (rp) rp.onclick=()=>writeLetter(L.from);
-  pBody.querySelector('#lBack').onclick=()=>renderPals(); }
+  pBody.querySelector('#lBack').onclick=()=>letterBack(); }
 setTimeout(()=>deliverReplies(), 3000);
 
 function talkCurator(){
@@ -11029,6 +11105,7 @@ function runWorldSync(){
 }
 window.__game = { v113:{ HOLI, refreshPlazaMid, buildPlaza, festDay, festOn, festLevel, eventTalk, holidayShelf, holidayPresent, holidayGift, refreshFest, get plazaMid(){ return plazaMid; } }, v140:EN.dev, v140b:BN.dev, v123:{ toolPitch, pitchTool, buyTool, talkShop, get storeVisit(){ return storeVisit; } }, v120:{ track, checkAch, achValue, grantWear, ownsWear, openAchievements, makeFavor, rollFavors, favorChoices, npcOf, clothesStock, wardrobeOwned, get Q(){ return Q; } }, party:PARTY, race:RACE, v119:{ tierPick, openChest, townCap:()=>townCap() }, v13:{ shopStock:w=>shopStock(w), learnPlan, rareRoll, knowsPlan, unfoundPlans, stockWeight, RARE_WORK, GroundItem, ShopItem, Furniture }, v1:{ scene, camera, OUT, updateSky, updateHUD, snowPass, SNOW_U, townNewDay, applyTown, talkHall, openHallPanel, buildPlaza, refreshStoreItems, buildStoreAll, buildShop, buildMuseumAll, spawnExhibits, mentorMoment, teachWoodworking, openCraft, doCook, nearStation, toggleSled, setSled, get sledding(){ return sledding; }, sledV, eatFood, Plant, fullBagCatch, KB, landSeaTap, terraLand, LAMPS:()=>LAMPS, hasUpstairs, ShopItem, Stairs, get exhibits(){ return exhibits; }, onDisplay, museumNeeds, museumExpand, museumFitState, museumTanks, renderer, nearestEnt:()=>nearestEnt(), doAction:()=>doAction(), openTankView, closeTankView, get tankView(){ return tankView; }, KEEPOUT, dayKeyOf, World, startPlacing, checkPlace, get placing(){ return placing; }, FX, homeStock, buyHome, draftUnowned, get homeRack(){ return homeRack; }, openShop, openBuild:(o)=>openBuild(o), closeBuild, get buildMode(){ return buildMode; }, ents, Tree, Stump, Weed, Bug, bugs, player, interact, layoutBar, pickNote, itemToast, reel, Fishing, fishes, spawnFish, WU, relayout, enterRoom:(id)=>enterRoom(id), trees }, get S(){ return S; }, dbg:{ setCine:(c)=>{ cine=c; }, showChoices:(t,c)=>showChoices(t,c), dialog:(...a)=>dialog(...a), setRiding:(v)=>setRiding(v), enterRoom:(id)=>enterRoom(id), openBuild:()=>openBuild(), rooms:()=>Object.keys(ROOMS), get yaw(){ return camYaw; }, set yaw(v){ camYaw=v; }, get riding(){ return riding; }, get snow(){ return SNOW_U.value; }, setWeather:(w)=>{ weatherOverride=w; World.weather=w; snowT=0; }, get dlg(){ return !!dlgState; } }, walkable, blocked, groundY, launchRag, ragdolls, swing, meBody, refreshPortals, portalArches, get portalEnt(){ return portalEnt; }, enterRoom, PLACES, net:{ party:(id,d)=>{ if (d && d.cc) CATCH.onNet(id,d); else if (d && typeof d.k==='string' && d.k.slice(0,2)==='R:') RACE.onNet(id,d); else PARTY.onNet(id,d); }, trip:(id,name,d)=>onTripNet(id,name,d), bonked, visibleRemotes:()=>[...remotes.values()].filter(r=>r.obj.visible).map(r=>[r.name,+r.pos.x.toFixed(1),+r.pos.z.toFixed(1)]), remoteUpsert, remotePos, remoteLeave, remoteEmote, playerState, setInventory, toast:(m)=>toast(m), updateHUD:()=>updateHUD(), get started(){ return started; } }, ITEMS, itemThumb:(id)=>thumb(id), layoutInfo:()=>({ id:LAYOUT_ID, PLACES, PATHS, LOT, rects:RECTS.map(r=>r.slice(0,4)), lot:lotRect() }), terrainH:(x,z)=>rawHeight(x,z), terrainSlope:(x,z)=>hillSlope(x,z), interact, spawnBug:(id,x,z)=>new Bug(id,x,z), tapOdds:()=>Object.fromEntries(Object.keys(TAP_BASE).map(k=>[k, +tapChance({rarity:k}).toFixed(2)])), placingObj:()=>placing&&placing.m, toScreen:v=>{ const p=v.clone().project(camera); return [(p.x*0.5+0.5)*innerWidth, (-p.y*0.5+0.5)*innerHeight]; }, rebuildHome:()=>{ buildPlayerHouse(); rebuildHomeRoom(); }, openBuild, closeBuild, get buildMode(){ return buildMode; }, talkShop, openDonate, talkCurator, spawnMossby, onFelled, findPath, startPlacing, LOT, RECTS, shopEnts, museumEnt, houseEnt:()=>houseEnt, Time, player, ents, ITEMS, residents, World, ROOMS, goTo, handleTap, doAction, updateSky, rollDay, spawnDaily, castAt, Fishing, fishes, bugs, openBag, openBook, openShop, openBoard, openMenu, openCraft, doCraft, WOODWORK, enterRoom, exitRoom, equip, startLayout, endLayout, trees, applyControls, magic:{ startMagic, endMagic, landTap, magicPlace, castMagic, get mode(){ return magicMode; }, raiseTower, talkWizard, drinkPotion, potionOn, luckW, rollFavors, Q, favorChoices, findTowerSpot, get tower(){ return towerEnt; }, PLACES, TERRA, FALLS } };
 window.__game.net.applyWorld = applyWorld;
+window.__game.mailbox = { refresh:()=>refreshMail(), open:()=>openMailbox(), get mail(){ return netMail; }, get ent(){ return mailEnt; }, get pkg(){ return pkgEnt; } };
 window.__game.v1105 = { refreshBath, placeVents, get S3B(){ return S3B; } };   // v1.105 test hooks
 window.__game.v183 = { pickFor, storyLog, storyLogHTML, favorLog, finishStory, get SY(){ return SY; } };   // v1.83 test hooks
 window.__game.v144 = Object.assign({ SR, shopStock:w=>shopStock(w), talkGill:()=>talkGill(), spawnFish:()=>spawnFish(), baySpawnShadow:()=>baySpawnShadow(), bayPool:()=>bayPool(), fishPool, incOf, fishZones:()=>fishZones(), bayZones:()=>bayZones(), waterSpot:z=>waterSpot(z), get fishes(){ return fishes; } }, SR.dev);   // v1.44 tests   // v1.34 live island sync (online.js)

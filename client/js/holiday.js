@@ -87,6 +87,10 @@ export function createHoliday(D){
       const outer=vs.filter(p=>{ const d=Math.hypot(p[0]-cx,p[2]-cz); return p[1]<y0+H*0.86 && p[1]>y0+H*0.08 && d>env(p[1])*0.82; });
       for (const p of spaced(outer, Math.round(10+H*4), 0.42)){ const d=Math.hypot(p[0]-cx,p[2]-cz)||1; out.orns.push([p[0]+(p[0]-cx)/d*0.03, p[1]-0.07, p[2]+(p[2]-cz)/d*0.03]); }
       out.top=[cx, y1+0.12, cz]; }
+    else if (ud.form==='leafy' && ud.foliage){   // brown winter leaves: fairy lights sit on the outside of the canopy
+      const vs=verts(ud.foliage); if (!vs.length) return out; let y0=1e9, y1=-1e9, dm=0; for (const p of vs){ y0=Math.min(y0,p[1]); y1=Math.max(y1,p[1]); dm=Math.max(dm, Math.hypot(p[0]-cx,p[2]-cz)); }
+      const H=y1-y0, outer=vs.filter(p=>p[1]>y0+H*0.2 && (Math.hypot(p[0]-cx,p[2]-cz)>dm*0.55 || p[1]>y0+H*0.8));
+      out.bulbs=spaced(outer, Math.round(30+H*8), 0.24).map(p=>{ const d=Math.hypot(p[0]-cx,p[2]-cz)||1; return [p[0]+(p[0]-cx)/d*0.04, p[1], p[2]+(p[2]-cz)/d*0.04]; }); }
     else if (ud.trunk && (ud.form==='bare' || ud.form==='palm' || ud.form==='leafy')){
       const vs=verts(ud.trunk); if (!vs.length) return out; let y0=1e9, y1=-1e9; for (const p of vs){ y0=Math.min(y0,p[1]); y1=Math.max(y1,p[1]); }
       const H=y1-y0, pool=vs.filter(p=>ud.form==='palm' ? (p[1]>y0+H*0.15 && p[1]<y0+H*0.85) : p[1]>y0+H*0.4);
@@ -123,7 +127,7 @@ export function createHoliday(D){
     for (const x of tr){ const share=HOLIDAY_SHARE[x.kind](p); if (x.u>=share) continue;
       const ck=x.t.key+':'+x.t.obj.uuid; let pts=cacheT.get(ck); if (!pts){ try { pts=treePoints(x.t); } catch(err){ console.warn('holiday tree', err); pts={ bulbs:[], orns:[] }; } cacheT.set(ck, pts); }
       const warm=x.kind!=='pine' || rank('tw:'+x.t.key+':'+S.seed)<0.3;
-      pts.bulbs.forEach((q,i)=>bulbs[warm?5:i%5].push(x.kind==='pine' ? q : [q[0],q[1],q[2],0.6]));   // smaller fairy lights on bare branches and palms
+      pts.bulbs.forEach((q,i)=>bulbs[warm?5:i%5].push(x.kind==='pine' ? q : [q[0],q[1],q[2],0.6]));   // smaller fairy lights on the brown winter canopies and palms
       if (x.kind==='pine'){ const dress=Math.min(1, 0.45+p*0.7), r=mulberry32(hashStr('orn:'+x.t.key)); pts.orns.forEach((q,i)=>{ if (r()<dress) orns[i%ORN_COLS.length].push(q); }); } }
     const dm=new THREE.Object3D(), up=new THREE.Vector3(0,1,0), nv=new THREE.Vector3();
     bulbs.forEach((list,ci)=>{ if (!list.length) return; const im=new THREE.InstancedMesh(bulbGeo, bulbMat(ci), list.length); list.forEach(([x,y,z,sc],i)=>{ dm.position.set(x,y,z); dm.rotation.set(0,0,0); dm.scale.setScalar(sc||1); dm.updateMatrix(); im.setMatrixAt(i, dm.matrix); });

@@ -58,12 +58,13 @@ export const PALETTE = {
   autumn:{ grass:[0x9cc45e,0x8dba55,0xb3c968], flower:[0xffb347,0xfff1c4,0xe8743c] },
   winter:{ grass:[0xa7b38c,0x9eaa84,0xb1ba94], flower:[] },   // dormant grass; snow piles on top of it (main.js snow buildup)
 };
+// v1.119 winter: the leaves turn dry brown and stay on (fruit trees with bare branches looked wrong)
 const LEAVES = {
-  oak:{ spring:[0x7ccf5c,0x8ad866,0x6cc050], summer:[0x4fae46,0x5cba4e,0x45a040], autumn:[0xe8913a,0xd8642e,0xf0a83a] },
-  birch:{ spring:[0x9ad870,0xb0e080], summer:[0x78c050,0x88cc5a], autumn:[0xf0c840,0xf8d860,0xe8b830] },
-  maple:{ spring:[0x8ad060,0x9ad870], summer:[0x5aae46,0x4c9e40], autumn:[0xd83a2a,0xe8502e,0xc02a2a] },
-  blossom:{ spring:[0xf8b8d0,0xffd0e0,0xf8a0c0], summer:[0x5aae46,0x68ba50], autumn:[0xe89040,0xd8a050] },
-  fruit:{ spring:[0x7ccf5c,0x8ad866], summer:[0x4fae46,0x5cba4e], autumn:[0x8ab040,0xb8b040,0x9ab848] },
+  oak:{ spring:[0x7ccf5c,0x8ad866,0x6cc050], summer:[0x4fae46,0x5cba4e,0x45a040], autumn:[0xe8913a,0xd8642e,0xf0a83a], winter:[0x8a5a32,0x9a6838,0x7a4e2c] },
+  birch:{ spring:[0x9ad870,0xb0e080], summer:[0x78c050,0x88cc5a], autumn:[0xf0c840,0xf8d860,0xe8b830], winter:[0xa8844a,0xb89458,0x987640] },
+  maple:{ spring:[0x8ad060,0x9ad870], summer:[0x5aae46,0x4c9e40], autumn:[0xd83a2a,0xe8502e,0xc02a2a], winter:[0x7a4030,0x8a4a34,0x6e3a2a] },
+  blossom:{ spring:[0xf8b8d0,0xffd0e0,0xf8a0c0], summer:[0x5aae46,0x68ba50], autumn:[0xe89040,0xd8a050], winter:[0x8a6040,0x9a7048] },
+  fruit:{ spring:[0x7ccf5c,0x8ad866], summer:[0x4fae46,0x5cba4e], autumn:[0x8ab040,0xb8b040,0x9ab848], winter:[0x86643a,0x967242,0x7a5a34] },
 };
 
 /* ---------- Plants ---------- */
@@ -120,7 +121,7 @@ export function buildTree(r, type, opt={}){
     return g;
   }
   const kind = type==='birch' ? 'small' : (type==='blossom'&&season==='spring') ? 'blossom' : 'broad';
-  top.add(leafy(new THREE.Mesh(canopyGeo(crowns, pal, r, tint, { density:type==='birch'?40:32, card:type==='birch'?0.72:0.95, kind }), foliageMat(kind)), foliageMat(kind)));
+  const can=leafy(new THREE.Mesh(canopyGeo(crowns, pal, r, tint, { density:type==='birch'?40:32, card:type==='birch'?0.72:0.95, kind }), foliageMat(kind)), foliageMat(kind)); top.add(can); g.userData.foliage=can;
   if (opt.fruit && stage===3){ const fm=M(ITEMS[opt.fruit].model.c);
     const outer=crowns.slice(1); for(let i=0;i<6;i++){ const [x,y,z,s]=outer[i%outer.length]; let dx=x-bend[0]+(r()-0.5)*0.6, dz=z-bend[1]+(r()-0.5)*0.6; if(Math.hypot(dx,dz)<0.3){ const a=i/6*TAU; dx=Math.cos(a); dz=Math.sin(a); }
       const L=Math.hypot(dx,dz); const dy=-0.3-r()*0.3; const n=Math.hypot(dx/L,dy,dz/L); const ux=dx/L/n, uy=dy/n, uz=dz/L/n; const rr=s*1.08;

@@ -95,7 +95,7 @@ ${note('Guest mode caps your wallet at 10,000 clams. Make an account to lift it.
 
 { id:'time', group:'start', title:'Time, seasons and weather', html:`
 <p>The island runs on real time, taken from the server (changing your phone's clock does nothing). Days reset overnight: fruit, dig spots, beach finds, shop stock and favors refresh, and builders finish projects.</p>
-<p>Seasons follow the real month, and many fish and bugs only appear in certain months and hours (see the Fish and Bugs catalog). Some bugs only come out in the rain. Trees turn in autumn and go bare in winter; snow brings out the sled.</p>
+<p>Seasons follow the real month, and many fish and bugs only appear in certain months and hours (see the Fish and Bugs catalog). Some bugs only come out in the rain. Trees turn in autumn, and in winter their leaves dry to brown but stay on; snow brings out the sled.</p>
 <h3>Events</h3>
 <ul><li><b>Lantern Night</b>: paper lanterns drift over the sea on Saturday evenings.</li></ul>
 `},

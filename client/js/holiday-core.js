@@ -17,7 +17,7 @@ export const HOLIDAY_SHARE = {
   house:   p => p<=0 ? 0.12 : Math.min(1, 0.12 + 0.88*Math.min(1, p*24/21)),   // every house by December 22
   shop:    p => Math.min(1, 0.25 + 0.75*Math.min(1, p*24/18)),                 // shops, hall and museum by December 19
   pine:    p => 0.06 + 0.82*Math.pow(p, 1.15),                                 // most pines by Christmas
-  broad:   p => 0.04 + 0.46*p,                                                  // bare trees near houses, about half
+  broad:   p => 0.04 + 0.46*p,                                                  // leafy trees near houses, about half
   palm:    p => 0.03 + 0.32*p,
   snow:    p => 0.15 + 0.35*p,                                                  // a share of decorated roofs carry a little snow
 };

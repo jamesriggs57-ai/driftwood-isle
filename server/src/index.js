@@ -461,6 +461,7 @@ async function pingMail(env, to) {
 }
 
 /* ---------- Live room: one per island ---------- */
+const GAME_RATE = 30, GAME_BURST = 10;   // party game messages per player: 30 a second on average, up to 10 at once
 const EMOTES = ['wave', 'happy', 'laugh', 'heart', 'surprised', 'sad', 'thinking', 'sleepy', 'thanks', 'bye'];
 /* Uses the WebSocket Hibernation API: while nobody sends anything the room sleeps and costs nothing, but sockets stay
    connected. Who is connected lives on each socket (serializeAttachment) and open trades live in the room's storage, so
@@ -468,7 +469,9 @@ const EMOTES = ['wave', 'happy', 'laugh', 'heart', 'surprised', 'sad', 'thinking
    (online.js), so a sleep never leaves anyone standing in the wrong place. Party games keep no state here: the host's
    game state is relayed as it comes. */
 export class IslandRoom {
-  constructor(state, env) { this.state = state; this.env = env; this.pos = new Map(); this.thr = new Map(); }
+  constructor(state, env) { this.state = state; this.env = env; this.pos = new Map(); this.thr = new Map(); this.lk = new Map(); this.bucket = new Map();
+    // round-trip check: Cloudflare answers 'dw-ping' with 'dw-pong' itself, without waking the room and without billing it
+    try { state.setWebSocketAutoResponse(new WebSocketRequestResponsePair('dw-ping', 'dw-pong')); } catch {} }
   live() { const out = []; for (const w of this.state.getWebSockets()) { let p = null; try { p = w.deserializeAttachment(); } catch {} if (p && !p.gone) out.push([w, p]); } return out; }
   async fetch(req) {
     // new mail for the island's owner: tell their open tab so the mailbox flag and doorstep package update (no socket)
@@ -478,7 +481,7 @@ export class IslandRoom {
     // one connection per player: a new tab replaces the old one
     for (const [w, p] of this.live()) if (p.id === me.id) { try { w.serializeAttachment({ ...p, gone: 1 }); w.close(4000, 'replaced'); } catch {} }
     this.state.acceptWebSocket(ws); ws.serializeAttachment(me);
-    ws.send(JSON.stringify({ t: 'hello', you: me.id, peers: this.live().filter(([, p]) => p.id !== me.id).map(([, p]) => ({ id: p.id, name: p.name, role: p.role, st: this.pos.get(p.id) || null })) }));
+    ws.send(JSON.stringify({ t: 'hello', you: me.id, peers: this.live().filter(([, p]) => p.id !== me.id).map(([, p]) => { const st = this.pos.get(p.id); return { id: p.id, name: p.name, role: p.role, st: st ? { ...st, lk: this.lk.get(p.id) || '' } : null }; }) }));
     this.broadcast({ t: 'join', id: me.id, name: me.name, role: me.role }, ws);
     return new Response(null, { status: 101, webSocket: client });
   }
@@ -489,13 +492,18 @@ export class IslandRoom {
     let me = null; try { me = ws.deserializeAttachment(); } catch {} if (!me || me.gone) return;
     try { ws.serializeAttachment({ ...me, gone: 1 }); } catch {}
     if (this.live().some(([w, p]) => w !== ws && p.id === me.id)) return;   // still here on another socket
-    this.pos.delete(me.id); this.broadcast({ t: 'leave', id: me.id }); await this.cancelTradesOf(me.id);
+    this.pos.delete(me.id); this.lk.delete(me.id); this.bucket.delete(me.id); this.broadcast({ t: 'leave', id: me.id }); await this.cancelTradesOf(me.id);
   }
   broadcast(msg, except) { const s = JSON.stringify(msg); for (const [w] of this.live()) if (w !== except) { try { w.send(s); } catch {} } }
   sendTo(id, msg) { const s = JSON.stringify(msg); for (const [w, p] of this.live()) if (p.id === id) { try { w.send(s); } catch {} } }
   here(id) { return this.live().some(([, p]) => p.id === id); }
   async trades() { return (await this.state.storage.get('trades')) || {}; }
   async putTrades(t) { if (Object.keys(t).length) await this.state.storage.put('trades', t); else await this.state.storage.delete('trades'); }
+  /* A small bucket per player instead of a fixed gap: up to GAME_BURST messages at once, refilled at GAME_RATE a second.
+     A hit or score sent right after the host's state update gets through instead of being thrown away. */
+  allowed(id) { const now = Date.now(), b = this.bucket.get(id) || { n: GAME_BURST, t: now };
+    b.n = Math.min(GAME_BURST, b.n + (now - b.t) * GAME_RATE / 1000); b.t = now; this.bucket.set(id, b);
+    if (b.n < 1) return false; b.n -= 1; return true; }
   throttled(id, key, ms) { const k = id + key, now = Date.now(); if (now - (this.thr.get(k) || 0) < ms) return true; this.thr.set(k, now); return false; }
   async onMsg(ws, me, raw) {
     if (typeof raw !== 'string' || raw.length > 4000) return;
@@ -503,9 +511,15 @@ export class IslandRoom {
     if (!m || typeof m !== 'object') return;
     switch (m.t) {
       case 'pos': {   // position, facing, moving; numbers only
-        const st = { x: +m.x || 0, z: +m.z || 0, y: +m.y || 0, f: +m.f || 0, w: m.w ? 1 : 0, b: m.b ? 1 : 0, in: typeof m.in === 'string' ? m.in.slice(0, 20) : null, lk: typeof m.lk === 'string' && m.lk.length <= 1500 && /^[a-z]{2,12}(\.\d{1,2}){6,11}(~g[A-Za-z0-9_-]{8,1400})?$/.test(m.lk) ? m.lk : '' };
+        const st = { x: +m.x || 0, z: +m.z || 0, y: +m.y || 0, f: +m.f || 0, w: m.w ? 1 : 0, b: m.b ? 1 : 0, in: typeof m.in === 'string' ? m.in.slice(0, 20) : null };
+        // how fast they're going, so friends can keep them moving between messages instead of trailing behind
+        if (m.vx !== undefined || m.vz !== undefined) { st.vx = Math.max(-20, Math.min(20, +m.vx || 0)); st.vz = Math.max(-20, Math.min(20, +m.vz || 0)); }
         if (Array.isArray(m.rg) && m.rg.length === 4 && m.rg.every(v => Number.isFinite(+v))) { st.rg = m.rg.map(v => Math.max(-1, Math.min(1, +v))); st.rs = m.rs ? 1 : 0; }   // tumbling pose (v1.6)
-        this.pos.set(me.id, st); this.broadcast({ t: 'pos', id: me.id, ...st }, ws); break; }
+        this.pos.set(me.id, st);
+        // the look (up to 1500 characters) only comes when it changes or now and then; the room keeps it for anyone who joins
+        const lk = typeof m.lk === 'string' && m.lk.length <= 1500 && /^[a-z]{2,12}(\.\d{1,2}){6,11}(~g[A-Za-z0-9_-]{8,1400})?$/.test(m.lk) ? m.lk : '';
+        if (lk) this.lk.set(me.id, lk);
+        this.broadcast(lk ? { t: 'pos', id: me.id, ...st, lk } : { t: 'pos', id: me.id, ...st }, ws); break; }
       case 'emote': if (EMOTES.includes(m.e)) this.broadcast({ t: 'emote', id: me.id, e: m.e }); break;
       case 'bonk': {   // a playful knock-over: no effect on saves, just an animation for everyone in the room
         if (this.throttled(me.id, 'bonk', 400)) return;
@@ -514,7 +528,7 @@ export class IslandRoom {
         const p = Math.max(0.5, Math.min(1.5, +m.p || 1));   // v1.40: Ultrabonk launch power from the sender's tool
         this.broadcast({ t: 'bonk', id: me.id, to, dx, dz, p }, ws); break; }
       case 'game': {   // party games (v1.14): the host's game state, ball hits, join/leave. Relayed as-is; nothing here touches saves.
-        if (this.throttled(me.id, 'game', 40)) return;
+        if (!this.allowed(me.id)) return;
         if (!m.d || typeof m.d !== 'object' || Array.isArray(m.d) || JSON.stringify(m.d).length > 1500) return;
         this.broadcast({ t: 'game', id: me.id, d: m.d }, ws); break; }
       case 'world': if (me.role === 'owner' || me.role === 'resident') this.broadcast({ t: 'world', id: me.id, v: m.v | 0 }, ws); break;   // "island changed, refresh when ready"

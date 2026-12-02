@@ -774,3 +774,11 @@ Code: server `index.js` (`BASE`, the `base` argument to `api`), client `boot.js`
 - No routes are listed in `wrangler.toml`, so deploys keep whatever the dashboard has.
 - Tests: local `wrangler dev`: pages, wiki, sign-up, sign-in link, save, `/api/boot`, invite link and live room at both the root and `/driftwood/`.
 - Save: nothing new.
+
+## v1.123: Graphics Low or High, Low by default
+Menu > Graphics took over from Battery saver. It is Low or High, kept per device in localStorage (`driftwood-gfx-v1`), not in the island save, so a phone and a computer can differ and a friend's island never changes it. A device that has never picked starts on Low; the one exception is a save where Battery saver had been switched back off by hand (`settings.saver === false`), which starts on High.
+Low: 1x resolution, no sun shadows, half the grass and clover, grass and flowers drawn out to 60 m instead of 85, every other cloud, half the rain and snow, half the bits in each puff, chimney smoke every 1.6 s instead of 0.8, and the sea's waves moved every other drawn frame.
+Fix along the way: `applyCover` now clears grass inside gardens across the whole batch, so switching Low to High no longer shows the hidden half of the grass growing through garden soil.
+Code: main.js `GFX_KEY`, `lowGfx`, `setGfx`, `applyGfx`, `pixelRatio`, `puff`, `updatePrecip`, `updateStreaming`, `frame`. Wiki: Controls > Graphics.
+- Tests: `/mnt/project-files/driftwood-plans/tests/graphics/t-gfx.mjs` (PHONE, SAVE, GFX, EXPECT) and `t-stream.mjs`.
+- Save: nothing new (the setting lives on the device).

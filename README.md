@@ -780,4 +780,5 @@ Menu > Graphics took over from Battery saver. It is Low or High, kept per device
 Low: 1x resolution, no sun shadows, half the grass and clover, grass and flowers drawn out to 60 m instead of 85, every other cloud, half the rain and snow, half the bits in each puff, chimney smoke every 1.6 s instead of 0.8, and the sea's waves moved every other drawn frame.
 Fix along the way: `applyCover` now clears grass inside gardens across the whole batch, so switching Low to High no longer shows the hidden half of the grass growing through garden soil.
 Code: main.js `GFX_KEY`, `lowGfx`, `setGfx`, `applyGfx`, `pixelRatio`, `puff`, `updatePrecip`, `updateStreaming`, `frame`. Wiki: Controls > Graphics.
+- Tests: `/mnt/project-files/driftwood-plans/tests/graphics/t-gfx.mjs` (PHONE, SAVE, GFX, EXPECT) and `t-stream.mjs`.
 - Save: nothing new (the setting lives on the device).

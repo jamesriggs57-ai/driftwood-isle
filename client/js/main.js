@@ -6995,15 +6995,17 @@ function computeSnow(){
 }
 function patchSnow(mat){
   if (mat.userData.snow || mat.userData.char || mat.transparent || !mat.isMeshStandardMaterial) return; mat.userData.snow=true;
-  const prev=mat.userData.patch, prevKey=prev?(mat.userData.patchKey||'g'):'';
+  // v1.120 keep whatever shader the material already had (leaf skin, grass sway, ...); before, only userData.patch was kept, so winter wiped the leaf texture off every tree
+  const own=Object.prototype.hasOwnProperty.call(mat,'onBeforeCompile') ? mat.onBeforeCompile : null, prev=mat.userData.patch || own;
+  const prevKey=prev ? (mat.userData.patchKey || (Object.prototype.hasOwnProperty.call(mat,'customProgramCacheKey') ? mat.customProgramCacheKey() : 'g')) : '';
   mat.onBeforeCompile=sh=>{ if (prev) prev(sh); sh.uniforms.uSnow=SNOW_U;
     sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vSnN; varying vec3 vSnP;')
       .replace('#include <defaultnormal_vertex>','#include <defaultnormal_vertex>\nvSnN = normalize((vec4(transformedNormal,0.0)*viewMatrix).xyz);')
       .replace('#include <project_vertex>','#include <project_vertex>\n#ifdef USE_INSTANCING\nvSnP=(modelMatrix*instanceMatrix*vec4(transformed,1.0)).xyz;\n#else\nvSnP=(modelMatrix*vec4(transformed,1.0)).xyz;\n#endif');
-    sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform float uSnow; varying vec3 vSnN; varying vec3 vSnP;')
-      .replace('#include <color_fragment>','#include <color_fragment>\nif(uSnow>0.001){ float up=smoothstep(0.45,0.85,normalize(vSnN).y); vec2 c=floor(vSnP.xz*3.0); float nz=fract(sin(dot(c,vec2(12.9898,78.233)))*43758.5453); float nz2=fract(sin(dot(floor(vSnP.xz*0.7),vec2(39.3,11.7)))*24634.6345); float a=up*smoothstep(0.0,0.35,uSnow*1.25-nz*0.3-nz2*0.25); diffuseColor.rgb=mix(diffuseColor.rgb, vec3(0.95,0.97,1.0), clamp(a,0.0,0.94)); }');
+    sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform float uSnow; varying vec3 vSnN; varying vec3 vSnP;\nfloat snH(vec2 c){ return fract(sin(dot(c,vec2(12.9898,78.233)))*43758.5453); }\nfloat snVN(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(snH(i),snH(i+vec2(1,0)),f.x), mix(snH(i+vec2(0,1)),snH(i+vec2(1,1)),f.x), f.y); }')
+      .replace('#include <color_fragment>','#include <color_fragment>\nif(uSnow>0.001){ float up=smoothstep(0.45,0.85,normalize(vSnN).y); float nz=snVN(vSnP.xz*2.3); float nz2=snVN(vSnP.xz*0.45+17.0); float a=up*smoothstep(0.0,0.35,uSnow*1.25-nz*0.3-nz2*0.25); diffuseColor.rgb=mix(diffuseColor.rgb, vec3(0.95,0.97,1.0), clamp(a,0.0,0.94)); }');
   };
-  mat.customProgramCacheKey=()=>'snow1'+prevKey; mat.needsUpdate=true;
+  mat.customProgramCacheKey=()=>'snow2'+prevKey; mat.needsUpdate=true;
 }
 function snowPass(){ if (World.season!=='winter') return; OUT.traverse(o=>{ if(!o.isMesh) return; const ms=Array.isArray(o.material)?o.material:[o.material]; for(const m of ms) if(m) patchSnow(m); }); }
 let snowT=0;

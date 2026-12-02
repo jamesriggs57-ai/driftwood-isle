@@ -1,5 +1,5 @@
 /* =====================================================================
-   FRIENDS MOVING SMOOTHLY: how your position goes out, and how friends' positions are drawn. No THREE and no DOM,
+   v1.124 FRIENDS MOVING SMOOTHLY: how your position goes out, and how friends' positions are drawn. No THREE and no DOM,
    so node tests can import it (online.js sends, main.js draws).
 
    Sending: friends keep you moving at the speed in your last message, so a new message is only needed when that

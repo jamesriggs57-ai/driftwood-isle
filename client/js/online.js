@@ -3,6 +3,7 @@
    Works alongside main.js through window.__game (S, net hooks) and window.__BOOT.
    ===================================================================== */
 import { api, apiUrl, signUpScreen } from './boot.js';
+import * as NETC from './net-core.js';
 
 const SAVE_KEY = 'driftwood-isle-save-v1';
 const PLAYER_KEYS = ['player','clams','inv','seen','rec','friend','pack','tools','toolEver','toolOffer','equip','stats','craft','craftHint','caught','settings','quests','potions','bike','cook','fed','rare','wardrobe','ach','look','contacts','letters','talk','woodLater','pet','petStray','petHint','petMet'];   // v1.67 pets go with you
@@ -78,6 +79,7 @@ const dropFriends = () => { friendsCache = null; };
 export function setup(boot) {
   B = boot; B.flush = flush;   // the wizard's spells save and reload the island
   B.sendLive = m => send(m);   // main.js sends bonks through the live room
+  B.liveLag = () => liveLag();   // about how old a friend's message is when it lands, in seconds
   B.livePeers = () => [...peers.values()].map(p => ({ id: p.id, name: p.name }));   // v1.34: who's here, for group trips
   ownVer = (B.mode === 'visit' || B.mode === 'trip') ? B.ownVersion : (B.version || 0); hostVer = B.hostVersion || 0;
   // v1.26 boat trips: your bag and clams save to your own island's save; the trip island lives in this tab only
@@ -225,8 +227,8 @@ function connect() {
   const u = apiUrl(room ? `api/live/trip/${room}` : `api/live/${owner}` + (B.mode === 'visit' ? `?pass=${encodeURIComponent(B.pass)}` : ''));
   u.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
   ws = new WebSocket(u);
-  ws.onopen = () => { wsTries = 0; lastPos = ''; };
-  ws.onmessage = ev => { let m; try { m = JSON.parse(ev.data); } catch { return; } onLive(m); };
+  ws.onopen = () => { wsTries = 0; lastPos = ''; lastLk = ''; sent = null; pingAt = 0; };
+  ws.onmessage = ev => { if (ev.data === 'dw-pong') { pong(); return; } let m; try { m = JSON.parse(ev.data); } catch { return; } onLive(m); };
   ws.onclose = ev => { for (const id of peers.keys()) G().net.remoteLeave(id); peers.clear(); renderHere(); ws = null;
     if (ev.code === 4000) return;   // opened in another tab
     setTimeout(connect, Math.min(30000, 1000 * 2 ** wsTries++)); };
@@ -237,10 +239,10 @@ function onLive(m) {
   const net = G().net;
   switch (m.t) {
     case 'hello': if (m.you) { myId = m.you; B.myId = m.you; } for (const p of m.peers) { peers.set(p.id, p); net.remoteUpsert(p.id, p.name, p.st); } if (peers.size && dirty) flush(); renderHere(); break;
-    case 'join': peers.set(m.id, m); lastPos = ''; if (dirty) flush();   // show the newcomer where we are and the latest island
+    case 'join': peers.set(m.id, m); lastPos = ''; lastLk = ''; sent = null; if (dirty) flush();   // show the newcomer where we are and the latest island
       net.remoteUpsert(m.id, m.name); net.toast(`${m.name} ${m.id === liveOwner() ? 'is home' : 'arrived'}!`); renderHere(); break;
     case 'leave': { const p = peers.get(m.id); peers.delete(m.id); net.remoteLeave(m.id); if (p) net.toast(`${p.name} left.`); if (trade && trade.with === m.id) trade = null; renderHere(); break; }
-    case 'pos': { const p = peers.get(m.id); if (p) { p.st = m; net.remoteUpsert(m.id, p.name, m); } break; }
+    case 'pos': { const p = peers.get(m.id); if (p) { p.st = m.lk || !p.st ? m : { ...m, lk: p.st.lk }; net.remoteUpsert(m.id, p.name, m); } break; }
     case 'emote': net.remoteEmote(m.id === myId ? 'me' : m.id, m.e); break;
     case 'game': if (m.id !== myId && m.d) { if (m.d.trip) { if (net.trip) net.trip(m.id, peers.get(m.id)?.name || 'A friend', m.d); } else net.party(m.id, m.d); } break;   // party games (v1.14), group trips (v1.34)
     case 'bonk': if (m.id === myId) break; if (m.to === myId) net.bonked('me', m.id, +m.dx || 0, +m.dz || 0, +m.p || 1); else if (peers.has(m.to)) net.bonked(m.to, m.id, +m.dx || 0, +m.dz || 0); break;
@@ -262,9 +264,27 @@ function applyServerBag(r) {
   // the server changed only the bag, on top of the copy we last synced: keep the player base in step
   try { const pb = JSON.parse(pbase || '{}'); pb.inv = r.inv; if (r.seen) pb.seen = r.seen; if (r.equip !== undefined) { if (r.equip === null) delete pb.equip; else pb.equip = r.equip; } pbase = psnap(pb); } catch {}
 }
+/* Sending where you are, only while someone else is in the room. When a message is due, and how speed is worked out,
+   is in net-core.js. Your look (up to 1500 characters) only goes out when it changes, when someone joins and
+   when you connect. The round trip to the room is measured with 'dw-ping', which Cloudflare answers itself at no cost. */
+const PING_EVERY = 2000;
+let lastLk = '', sent = null, velS = null, rtt = null, pingAt = 0, pingT = 0;
+// round trip to the room: Cloudflare answers 'dw-ping' itself (no cost); one at a time, given up on after 5 seconds
+function ping() { const now = performance.now(); if (!ws || ws.readyState !== 1 || !peers.size || (pingAt && now - pingAt < 5000) || now - pingT < PING_EVERY) return;
+  pingAt = pingT = now; try { ws.send('dw-ping'); } catch {} }
+function pong() { if (!pingAt) return; const r = performance.now() - pingAt; pingAt = 0; if (r >= 0 && r < 5000) rtt = rtt == null ? r : rtt * 0.7 + r * 0.3; }
+const liveLag = () => rtt == null ? 0.05 : Math.min(0.25, rtt / 2000);
 function tickPos() {
   const g = G(); if (!g || !g.net.started || !ws || ws.readyState !== 1 || !peers.size) return;   // nobody to see it: send nothing
-  const st = g.net.playerState(), k = JSON.stringify(st); if (k === lastPos) return; lastPos = k; send({ t: 'pos', ...st });
+  ping();
+  const st = g.net.playerState(), now = performance.now();
+  velS = NETC.ownVel(velS, st, now);
+  const lk = st.lk; delete st.lk; st.vx = velS.vx; st.vz = velS.vz;
+  const k = JSON.stringify(st), lkDue = !!lk && lk !== lastLk;
+  if (k === lastPos && !lkDue) return;
+  if (!lkDue && !NETC.posDue(st, sent, now)) return;
+  if (lkDue) { st.lk = lk; lastLk = lk; }
+  lastPos = k; sent = { x: st.x, z: st.z, vx: st.vx, vz: st.vz, t: now, flags: NETC.posFlags(st) }; send({ t: 'pos', ...st });
 }
 
 /* ---------- banner + panel UI ---------- */
@@ -466,7 +486,7 @@ export function afterGame() {
     giftHost: B.mode === 'visit' && B.host ? () => pickGift(B.host.id, B.host.name, false) : null };
   if (online() || tripRoom()) {
     if (B.user) { myId = B.user.id; B.myId = myId; }   // known from startup, no extra request
-    connect(); posTimer = setInterval(tickPos, 200);
+    connect(); posTimer = setInterval(tickPos, NETC.POS_POLL);
     // mail check
     setTimeout(mailChanged, 4000);
   }

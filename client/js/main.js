@@ -30,7 +30,8 @@ import * as TALK from './talk.js';
 import * as ISL from './expand.js';
 import * as XT from './extend.js';   // v1.58 the far shore: one side of the island reaches further out
 import * as RF from './reef.js';
-import * as RC from './row-core.js';   // v1.84 rowing round the home island
+import * as RC from './row-core.js';
+import * as NETC from './net-core.js';   // v1.122 friends' movement between messages   // v1.84 rowing round the home island
 import * as TH from './townhall.js';   // v1.49 town hall inside
 import { createEnchant } from './enchant.js';   // v1.40 tools and enchanting
 import { craftNeed as toolCraftNeed } from './enchant-core.js';   // heirloom recipes
@@ -10843,7 +10844,7 @@ function remoteUpsert(id, name, st){
   if (st) remotePos(id, st);
   return r;
 }
-function remotePos(id, st){ const r=remotes.get(id); if(!r) return; if (st.lk && st.lk!==r.lk){ r.lk=st.lk; r.obj=swapLook(r.obj, buildPlayer({ look:st.lk })); r.jel={}; } r.tgt.set(st.x, st.y||0, st.z); r.f=st.f||0; r.w=st.w; r.in=st.in||null; r.rg=Array.isArray(st.rg)&&st.rg.length===4?st.rg:null; r.rs=st.rs?1:0; r.st=st.st|0; r.pt=Array.isArray(st.pt)?st.pt:null;
+function remotePos(id, st){ const r=remotes.get(id); if(!r) return; if (st.lk && st.lk!==r.lk){ r.lk=st.lk; r.obj=swapLook(r.obj, buildPlayer({ look:st.lk })); r.jel={}; } NETC.remoteVel(r, st, performance.now()/1000); r.tgt.set(st.x, st.y||0, st.z); r.f=st.f||0; r.w=st.w; r.in=st.in||null; r.rg=Array.isArray(st.rg)&&st.rg.length===4?st.rg:null; r.rs=st.rs?1:0; r.st=st.st|0; r.pt=Array.isArray(st.pt)?st.pt:null;
   const wantBoat=r.st===3; if (wantBoat!==!!r.boat){ if (wantBoat){ r.boat=RF.buildRowboat(); r.boat.position.set(0,-0.34,0.1); r.boat.rotation.y=-Math.PI/2; r.obj.add(r.boat); } else { r.obj.remove(r.boat); r.boat=null; } }   // v1.84 a friend out in their rowboat
   const wantBike=!!st.b; if(wantBike!==!!r.bike){ const u=r.obj.userData; if(wantBike){ r.bike=buildBike(0x5a9ad8); r.obj.add(r.bike); if(u.body) u.body.position.y=0.42; } else { r.obj.remove(r.bike); r.bike=null; if(u.body) u.body.position.y=0; } } if(!r.seen){ r.pos.copy(r.tgt); r.seen=true; } }
 function remoteLeave(id){ PARTY.onLeave(id); CATCH.onLeave(id); RACE.onLeave(id); const r=remotes.get(id); if(!r) return; PETS.remoteGone(r); scene.remove(r.obj); remotes.delete(id); if (r.rl && r.rl.stars) scene.remove(r.rl.stars); }
@@ -10897,7 +10898,8 @@ function updateRemotes(dt,t){
   jelly(player.obj, playerJelly, dt, player.speedFrac>0.05, t, player.speedFrac*(riding?1.6:1));
   { const u=player.obj.userData; playerJelly.crouch=lerp(playerJelly.crouch||0, sneaking() && !World.inside ? 1 : 0, Math.min(1,dt*8)); if (u.body && playerJelly.crouch>0.01){ const c=playerJelly.crouch; u.body.scale.y*=1-0.12*c; u.body.scale.x*=1+0.05*c; u.body.scale.z*=1+0.05*c; u.body.rotation.x+=0.22*c; } }   // v1.77 a little crouch while sneaking
   for (const r of remotes.values()){ r.jel=r.jel||{}; jelly(r.obj, r.jel, dt, !!r.w, t); PETS.remoteUpdate(r, dt, t);
-    r.pos.lerp(r.tgt, Math.min(1, dt*(r.rg?14:8))); r.obj.position.copy(r.pos);
+    NETC.remoteStep(r, r.pos, dt, performance.now()/1000, (BOOT.liveLag&&BOOT.liveLag())||0, r.rg?14:NETC.REMOTE_PULL);   // v1.122 friends drawn where they are now
+    r.obj.position.copy(r.pos);
     r.obj.visible = r.seen && (r.in||null)===(World.inside||null);
     if (remoteRag(r, dt, t)) continue;
     let d=r.f-r.obj.rotation.y; d=Math.atan2(Math.sin(d),Math.cos(d)); r.obj.rotation.y+=d*Math.min(1,dt*10);

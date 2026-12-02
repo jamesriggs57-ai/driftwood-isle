@@ -782,3 +782,14 @@ Fix along the way: `applyCover` now clears grass inside gardens across the whole
 Code: main.js `GFX_KEY`, `lowGfx`, `setGfx`, `applyGfx`, `pixelRatio`, `puff`, `updatePrecip`, `updateStreaming`, `frame`. Wiki: Controls > Graphics.
 - Tests: `/mnt/project-files/driftwood-plans/tests/graphics/t-gfx.mjs` (PHONE, SAVE, GFX, EXPECT) and `t-stream.mjs`.
 - Save: nothing new (the setting lives on the device).
+
+## v1.124: Lower multiplayer lag
+Friends on your island used to trail about a quarter second behind where they really were: positions went out 5 times a second and were eased in at 8 per second. Now each position carries the player's speed (`vx`, `vz`), and friends are drawn where they are now: the last position plus speed times the message's age plus half the measured round trip, at most 0.3 s ahead, with small misses pulled in at 10 per second and anything over 4 m snapped.
+Sending: checked every 50 ms. A start, stop, sit, tumble or room change goes out at once; a turn goes out as soon as friends' guess would be 0.25 m off, at most 10 a second; otherwise 5 a second as before. The look code goes out only when it changes or someone joins, and the room keeps it for newcomers' `hello`.
+Round trip: the client sends `dw-ping` every 2 s while friends are here; the room answers `dw-pong` through `setWebSocketAutoResponse`, so it never wakes or bills the room. Lag used is capped at 0.25 s.
+Party games: the room's 40 ms gap between game messages (which dropped hits and scores sent right after a state update) became a bucket of 30 a second with bursts of 10. Race boats: your own boat's position from the host is moved forward by the lag.
+Older copies of the game still work both ways: a message without speed has it worked out from the last two.
+Known and left alone: the room's `pos` keeps only listed fields and drops `st` (sitting, rowing) and `pt` (pet), so friends never see those.
+Code: new `client/js/net-core.js`; `online.js` `tickPos`, `ping`, `liveLag`; main.js `remotePos`, `updateRemotes`; `party-race.js`; server `index.js` `IslandRoom` (`allowed`, `lk`, `pos`).
+- Tests: `/mnt/project-files/driftwood-plans/tests/multiplayer-latency/t-sim.mjs` (old vs new drawing error at 30, 60, 120 ms one way) and `t-room.mjs` (room with faked state and sockets).
+- Save: nothing new.

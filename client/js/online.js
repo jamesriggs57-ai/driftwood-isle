@@ -2,7 +2,7 @@
    ONLINE: cloud saves, friends and invites, mailbox, live visits, trades.
    Works alongside main.js through window.__game (S, net hooks) and window.__BOOT.
    ===================================================================== */
-import { api, signUpScreen } from './boot.js';
+import { api, apiUrl, signUpScreen } from './boot.js';
 
 const SAVE_KEY = 'driftwood-isle-save-v1';
 const PLAYER_KEYS = ['player','clams','inv','seen','rec','friend','pack','tools','toolEver','toolOffer','equip','stats','craft','craftHint','caught','settings','quests','potions','bike','cook','fed','rare','wardrobe','ach','look','contacts','letters','talk','woodLater','pet','petStray','petHint','petMet'];   // v1.67 pets go with you
@@ -222,8 +222,9 @@ const liveOwner = () => B.mode === 'visit' ? B.host.id : B.mode === 'account' ? 
 const tripRoom = () => B.mode === 'trip' && B.trip && /^[a-f0-9]{24}$/.test(B.trip.room || '') ? B.trip.room : null;
 function connect() {
   const owner = liveOwner(), room = tripRoom(); if (!owner && !room) return;
-  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-  ws = new WebSocket(room ? `${proto}//${location.host}/api/live/trip/${room}` : `${proto}//${location.host}/api/live/${owner}` + (B.mode === 'visit' ? `?pass=${encodeURIComponent(B.pass)}` : ''));
+  const u = apiUrl(room ? `api/live/trip/${room}` : `api/live/${owner}` + (B.mode === 'visit' ? `?pass=${encodeURIComponent(B.pass)}` : ''));
+  u.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  ws = new WebSocket(u);
   ws.onopen = () => { wsTries = 0; lastPos = ''; };
   ws.onmessage = ev => { let m; try { m = JSON.parse(ev.data); } catch { return; } onLive(m); };
   ws.onclose = ev => { for (const id of peers.keys()) G().net.remoteLeave(id); peers.clear(); renderHere(); ws = null;

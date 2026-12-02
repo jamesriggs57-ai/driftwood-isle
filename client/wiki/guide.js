@@ -34,7 +34,7 @@ export const PAGES = [
 
 /* ============================== GETTING STARTED ============================== */
 { id:'welcome', group:'start', title:'Welcome to Driftwood Isle', html:`
-<p>Driftwood Isle is a cozy island life game you play in the browser at <a href="/">vinatix.com</a>. You arrive with a tent, a few neighbors and a lot of open beach. From there you fish, catch bugs, dig fossils, grow gardens, build a house, fill a museum, grow a town, and eventually help every islander chase a dream of their own.</p>
+<p>Driftwood Isle is a cozy island life game you play in the browser at <a href="../">vinatix.com</a>. You arrive with a tent, a few neighbors and a lot of open beach. From there you fish, catch bugs, dig fossils, grow gardens, build a house, fill a museum, grow a town, and eventually help every islander chase a dream of their own.</p>
 <p>Catalog pages (fish, bugs, furniture and so on) are read straight from the game's own data, so their prices and seasons always match the game.</p>
 <h3>Your first days</h3>
 ${steps([

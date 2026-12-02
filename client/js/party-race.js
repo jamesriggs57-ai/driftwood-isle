@@ -451,7 +451,10 @@ export function createRaces(C) {
     if (!R || d.id !== R.id) return;
     if (d.k === 'R:me' && W && W.kind !== 'leaky' && Array.isArray(d.s)) { const r = W.racers.get(from); if (!r || !r.remote) return; const s = d.s, fk = num(s[2], -1) | 0;
       r.d = clamp(num(s[0]), 0, W.C.main.len); r.lap = num(s[1]) | 0; r.fork = fk >= 0 && fk < W.C.forks.length ? fk : -1; r.a = clamp(num(s[3]), 0, r.fork >= 0 ? W.C.forks[r.fork].alt.len : 0); r.v = clamp(num(s[4]), 0, 20);
-      r.pick = {}; for (let i = 0; i < W.C.forks.length; i++) r.pick[i] = !!(num(s[5]) & (1 << i)); r.wob = s[6] ? 0.2 : 0; const p = R.players.find(q => q.id === from); if (p) p.prog = RC.progress(W.C, r); }
+      r.pick = {}; for (let i = 0; i < W.C.forks.length; i++) r.pick[i] = !!(num(s[5]) & (1 << i)); r.wob = s[6] ? 0.2 : 0;
+      // the message is about half a round trip old: move them on by that much so they're where they are now
+      const lag = (C.BOOT.liveLag && C.BOOT.liveLag()) || 0; if (lag > 0 && R.ph === 'play' && r.v > 0) RC.advance(W.C, r, r.v * lag);
+      const p = R.players.find(q => q.id === from); if (p) p.prog = RC.progress(W.C, r); }
     else if (d.k === 'R:hit' && d.to === myId() && W) { const me = myRacer(), from0 = W.racers.get(from); if (me && from0) { RC.hitBy(W.C, me, d.kd === 'bell' ? 'bell' : 'splash'); flash(d.kd === 'bell' ? `${nameOf(from)} rang their bell at you!` : `${nameOf(from)} splashed you!`); puff(me.obj.position.x, 0.8, me.obj.position.z, 8, 0xd8f4ff, 2.5); } }
     else if (d.k === 'R:boat' && W && W.boat && from === R.host && Array.isArray(d.b)) { const b = W.boat, a = d.b, wasSunk = b.sunk; b.d = num(a[0], b.d); b.v = num(a[1]); b.W = clamp(num(a[2]), 0, 1); b.t = num(a[3]); b.sunk = !!a[4]; b.done = !!a[5]; b.fin = num(a[6]); if (b.sunk && !wasSunk) { W.sunkAt = clk(); C.Snd.fail(); } }
     else if (d.k === 'R:close' && from === R.host) { const was = R.joined && R.ph !== 'end'; R = null; if (on) exit(); renderLobby(); if (was) C.toast('The race was put away.'); }

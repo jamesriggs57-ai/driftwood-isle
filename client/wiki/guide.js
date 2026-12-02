@@ -223,15 +223,18 @@ ${note('If the islander a story favor was written for doesn\'t live on your isla
 { id:'museum', group:'island', title:'The museum', html:`
 <p>Professor Thistle the tortoise takes one of every fish, bug, fossil and beach find. Each donation is displayed for good.</p>
 <p>Once a species is in the museum, its icon in your bag, a shop's Sell tab and your storage chest gets a small brown check in the top-left corner. No check means Thistle doesn't have one yet.</p>
+<h3>The three rooms</h3>
+<p>The museum is three rooms. You walk into the entrance hall, where Professor Thistle keeps a desk by the door, the beach finds sit in a case in front of you and the fossils fill the back of the room. A doorway on the left leads to the Aquarium (fish) and one on the right to the Insectarium (bugs). Walk through a doorway to go to the other room, and back through the Entrance Hall doorway to return. You leave the museum by the front door of the entrance hall.</p>
+<p>Each wing is a long gallery with its tanks down both walls and benches down the middle. The first tank is straight ahead as you walk in, then they alternate between the far wall and the near one. A wing's tanks are set up the first time you walk in, so they may fill in over a moment.</p>
 <h3>How it grows</h3>
-<p>It starts as one hall: a fish tank and a bug terrarium of 20 spaces each, 2 pedestals for big fossils, a glass case of 8 for the other fossils and a 4-space case of beach finds. It only grows when something is full.</p>
+<p>It starts small: a fish tank in the Aquarium, a bug terrarium in the Insectarium (20 spaces each), 2 pedestals for big fossils, a glass case of 8 for the other fossils and a 4-space case of beach finds. It only grows when something is full.</p>
 <p>Fish and bugs are kept together by group. A tank holds as many whole groups as fit in its 20 spaces. Its sign names the group it holds, or both groups when it holds two ("Pond &amp; Marsh and River Run"), or says Island Waters (fish) or Island Critters (bugs) when it holds three or more. Fish groups: Pond &amp; Marsh, River Run, Coastal Shallows, Cay Bay Reef, Sandy Shallows, Reef Wonders, Rapids &amp; Riverbed, Lily Pool, Isles &amp; Far Shores, The Deep, Reef &amp; Open Ocean. Bug groups: Butterfly Garden, Garden &amp; Pond, Woodland &amp; Shore, Butterfly House, Flies, Wasps &amp; Lacewings, Beetle Hall, Creepy Crawlies, Hoppers, Mimics &amp; Shore, Moon Moths, Moths &amp; Night Lights.</p>
 <p>When a section runs out of room, the builders add space that night:</p>
-<ul><li>Fish or bugs: another tank once the groups you have donated no longer fit whole in the tanks there are. Fish tanks run down the left wall, terrariums down the right, and the builders move groups between tanks so each group stays together. Until they come, a group that doesn't fit whole is spread over the free spaces.</li>
+<ul><li>Fish or bugs: another tank once the groups you have donated no longer fit whole in the tanks there are. The builders move groups between tanks so each group stays together. Until they come, a group that doesn't fit whole is spread over the free spaces.</li>
 <li>Big fossils (the 16 skulls, the Mammoth Tusk, the Dino Egg and the like): two more pedestals, in rows at the back.</li>
 <li>Other fossils: another glass case of 8. A case is named for the theme most of its fossils share: Shells of the Old Sea, Clams and Corals, Stars and Sea Lilies, Trilobites and Crawlers, Ancient Plants, Fish and Swimmers, Amber and Small Wonders, or Dinosaurs and Ice Age. A case holding more than one theme says "Mixed finds" under its name.</li>
 <li>Beach finds past 4: an 8-space case.</li></ul>
-<p>A donation only waits in the back room when every space for its kind is taken. Professor Thistle tells you what the builders will put in that night. The hall gets wider and longer only as far as its tanks and cases need. With everything donated it holds 6 fish tanks, 6 terrariums, 16 pedestals and 8 glass cases. Benches go down the middle, and a fountain once there's room for one.</p>
+<p>A donation only waits in the back room when every space for its kind is taken. Professor Thistle tells you what the builders will put in that night. Each room gets bigger only as far as its tanks or cases need: the wings get longer, and the entrance hall gets wider and deeper. With everything donated the Aquarium holds 6 fish tanks, the Insectarium 6 terrariums, and the entrance hall 16 pedestals and 8 glass cases. Once the museum has grown at all, a fountain with a bench each side goes in the middle of the entrance hall.</p>
 <h3>Milestones</h3>
 <p>The outside building grows a step at each of three milestones: more than 8 fish, more than 8 bugs and more than 3 fossils donated. The builders put up the new front the night after you pass one. Only then does Professor Thistle offer to move the museum somewhere else, free. New tanks, pedestals and cases inside never move the building or bring the offer. The first milestone counts as "outgrowing its cottage" for the Grand Town Hall. All three are needed for Lantern Bluff.</p>
 <p>Click a tank (or walk up and press View) for a fullscreen view: tap a specimen for its card (where, when, your biggest).</p>
@@ -1139,7 +1142,7 @@ export const SUMS = {
   farshore: "The wild land round the edge of your island",
   islanders: "Who can move in, gifts and friendship",
   favors: "Errands islanders ask for, picking what to give, the Stories tab and the Island Board",
-  museum: "Donating to Professor Thistle and how the museum grows",
+  museum: "Donating to Professor Thistle, the three museum rooms and how they grow",
   shops: "Every shop, what it sells, backing shopkeepers and your share of the takings",
   tools: "Tool tiers, how long they last, bags and the bike",
   rowboat: "Rowing round the island up to 100 m from land, getting out anywhere",

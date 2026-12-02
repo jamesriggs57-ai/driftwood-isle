@@ -15,9 +15,11 @@ const WORLD_KEYS = ['island','seed','placed','ground','plants','cut','home','sho
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' })[c]);
 
+// Server addresses are relative to the page, so the game works at the root and under a path like vinatix.com/driftwood/
+export const apiUrl = path => new URL(path.replace(/^\//, ''), location.href);
 export async function api(path, opts = {}) {
   try {
-    const r = await fetch(path, { method: opts.method || 'GET', headers: opts.body ? { 'content-type': 'application/json' } : {}, body: opts.body ? JSON.stringify(opts.body) : undefined, credentials: 'same-origin' });
+    const r = await fetch(apiUrl(path), { method: opts.method || 'GET', headers: opts.body ? { 'content-type': 'application/json' } : {}, body: opts.body ? JSON.stringify(opts.body) : undefined, credentials: 'same-origin' });
     let d = {}; try { d = await r.json(); } catch {}
     return { ok: r.ok, status: r.status, ...d };
   } catch (e) { return { ok: false, status: 0, error: 'You seem to be offline.' }; }

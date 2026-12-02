@@ -42,6 +42,14 @@ You need a Cloudflare account (the Workers free plan covers testing; check Cloud
 
 Invite links use whatever address the game was opened on, so after adding your domain, share links from that domain.
 
+## At vinatix.com/driftwood/
+
+The game runs at the root of any address the Worker is on and also under `/driftwood/`. The server takes the `/driftwood` prefix off and puts it back into the links it hands out (sign-in links, the after-sign-in redirect, invite links) and into redirects from the static files (like `/wiki` to `/wiki/`). The client only uses addresses relative to the page (`api/save`, never `/api/save`; the live room's WebSocket too), so it follows whichever path it was opened on.
+
+`wrangler.toml` lists no routes or custom domains on purpose: with none listed, `wrangler deploy` leaves the ones set in the dashboard alone, and listing any makes every deploy replace them with only what is listed. vinatix.com/driftwood/ reaches the game if the Worker has vinatix.com as a custom domain (it then gets every path), or through a route `vinatix.com/driftwood*` on the Worker. If another Worker or site later takes over vinatix.com, add that route in the dashboard first.
+
+The `dw_sess` cookie is set on path `/`, so a sign-in at one path counts at the other.
+
 ## How it works
 
 **Guest mode** (no account): pick Village, Spread out or Highlands. Saved only in the browser, with warnings. Limits: wallet up to 10,000 clams (sales that would go over are refused), common and uncommon finds only (no rare or better fish, bugs, fossils or beach finds, no traveling rare-goods seller), house up to 12 floor squares, a smaller set of house styles. "Make an account" moves the guest island online; the server re-applies the guest limits once on import in case the browser copy was edited, then lifts them.
@@ -757,4 +765,12 @@ Code: `online.js` (search `v1.110`).
 A fish, bug, fossil or beach find whose species is already in the museum gets a small plain brown check in the top-left corner of its icon, everywhere the bag grid shows: the bag, a shop's Sell tab (so you can tell what's safe to sell) and both sides of the storage chest. No check means Thistle doesn't have one yet. Other kinds of things never get one. The multi-select sell tick (green circle, v1.107) moves to the top-right corner so the two never sit on top of each other; the tea room's row ticks are unchanged (the tea room buys nothing the museum takes).
 Code: main.js `inMuseum`, `museumMark` (search `v1.111`), used in `invGrid` and the chest's `cell`; index.html `.slot .mu`, `.slot .ck`. Wiki: The museum, Clams and selling.
 - Tests: `/mnt/project-files/driftwood-plans/tests/museum-check/t-check.mjs`.
+- Save: nothing new.
+
+## v1.122: the game also runs at vinatix.com/driftwood/
+Code: server `index.js` (`BASE`, the `base` argument to `api`), client `boot.js` `apiUrl`, `online.js` `connect`, `wrangler.toml` `run_worker_first`. See "At vinatix.com/driftwood/" near the top.
+- Requests under `/driftwood/` have the prefix taken off; `/driftwood` alone redirects to `/driftwood/`. Sign-in links, the after-sign-in redirect, invite links and static-file redirects keep the prefix.
+- The client calls the server and the live room with addresses relative to the page. The wiki's Play link is relative too.
+- No routes are listed in `wrangler.toml`, so deploys keep whatever the dashboard has.
+- Tests: local `wrangler dev`: pages, wiki, sign-up, sign-in link, save, `/api/boot`, invite link and live room at both the root and `/driftwood/`.
 - Save: nothing new.

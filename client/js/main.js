@@ -212,6 +212,13 @@ S.settings.keys = Object.assign({}, KEY_DEFAULT, S.settings.keys||{});
 { const kb=S.settings.keys; if (Object.keys(kb).some(x=>x!=='north' && kb[x]===kb.north)) kb.north=''; }   // v1.81 a key you already use for something else stays yours
 const KB = () => S.settings.keys;
 if (S.settings.bright===undefined) S.settings.bright=1;
+/* v1.123 Graphics: High or Low (Menu > Graphics). Like the controls it belongs to the device, not the island save, so a phone
+   can run Low while a computer runs High. Low is where everyone starts. It took over from the old Battery saver switch:
+   a device that has never picked comes in on Low, unless the island's save shows Battery saver was switched off by hand. */
+const GFX_KEY='driftwood-gfx-v1';
+let gfxLow = (()=>{ try { const v=localStorage.getItem(GFX_KEY); if (v==='low' || v==='high') return v==='low'; } catch(e){} return S.settings.saver!==false; })();
+try { localStorage.setItem(GFX_KEY, gfxLow?'low':'high'); } catch(e){}
+const lowGfx = () => gfxLow;
 let saveOK=true;
 function save(){ if (typeof saveControls==='function' && S.settings && S.settings.controls) saveControls(); if (BOOT.onSave){ BOOT.onSave(S); return; } try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch(e){ saveOK=false; } }
 
@@ -261,8 +268,8 @@ function recordCatch(id, m){
 const canvas = $('#c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias:true, powerPreference:'high-performance' });
 const isMobile = isTouchDevice;
-// v1.30 performance: at most 1.5x resolution (1x with battery saver)
-const pixelRatio = () => S.settings.saver ? 1 : Math.min(devicePixelRatio||1, 1.5);
+// v1.30 performance: at most 1.5x resolution (1x on Low graphics)
+const pixelRatio = () => Math.min(devicePixelRatio||1, lowGfx() ? 1 : 1.5);
 renderer.setPixelRatio(pixelRatio());
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -289,7 +296,7 @@ let camYaw=0;   // the camera's turn round you (0 = looking north). Declared ear
 const sun = new THREE.DirectionalLight(0xffffff, 2); sun.castShadow = true;
 sun.shadow.mapSize.set(isMobile?1024:2048, isMobile?1024:2048);
 Object.assign(sun.shadow.camera, { left:-26, right:26, top:26, bottom:-26, near:1, far:120 });
-sun.castShadow = !S.settings.saver;
+sun.castShadow = !lowGfx();
 sun.shadow.bias=-0.0006; sun.shadow.normalBias=0.03; scene.add(sun); scene.add(sun.target);
 
 const SKY_KEYS = [
@@ -1456,7 +1463,7 @@ function fenceMenu(f){ if (noEdit()) return; const F=GARDEN_FENCES[f.s]||GARDEN_
     ...(run.length>1 ? [{ label:`Take down all ${run.length} joined pieces`, fn:()=>takeDownFences(run) }] : []),
     { label:'Leave it', fn:()=>{} } ]); }
 // grass tufts, clover and wild flowers inside a garden are hidden so the soil shows
-function applyCover(){ for (const c of COVER){ const a=c.im.instanceMatrix.array; a.set(c.orig); for (let k=0;k<c.im.count;k++){ if (gardenAtXZ(a[k*16+12], a[k*16+14])) for (let q=0;q<16;q++) a[k*16+q]=0; } c.im.instanceMatrix.needsUpdate=true; } }
+function applyCover(){ for (const c of COVER){ const a=c.im.instanceMatrix.array; a.set(c.orig); for (let k=0, n=Math.max(c.im.count, c.im.userData.thin||0);k<n;k++){ if (gardenAtXZ(a[k*16+12], a[k*16+14])) for (let q=0;q<16;q++) a[k*16+q]=0; } c.im.instanceMatrix.needsUpdate=true; } }
 function rebuildGardens(){
   if (S.gardens){ const t=tidyGardens(S.gardens); if (t.changed) S.gardens.splice(0, S.gardens.length, ...t.list); }
   indexGardens(); if (GARDEN_GFX) OUT.remove(GARDEN_GFX); GARDEN_GFX=new THREE.Group(); OUT.add(GARDEN_GFX);
@@ -2065,7 +2072,7 @@ function updateFX(dt){ for (let i=fxList.length-1;i>=0;i--){ let keep=false; try
 
 /* ---------- Particles ---------- */
 const parts=[]; const partGeo=G.ico(0.1,0);
-function puff(pos, color, n=8, spread=1, up=2, size=1, life=0.8){ for(let i=0;i<n;i++){ const m=new THREE.Mesh(partGeo, new THREE.MeshStandardMaterial({ color, flatShading:true, transparent:true })); m.position.copy(pos); m.scale.setScalar(size*(0.6+Math.random()*0.8)); scene.add(m); parts.push({ m, v:new THREE.Vector3((Math.random()-0.5)*spread*3, up*(0.5+Math.random()), (Math.random()-0.5)*spread*3), life, t:0, g:-6 }); } }
+function puff(pos, color, n=8, spread=1, up=2, size=1, life=0.8){ if (lowGfx()) n=Math.ceil(n/2); for(let i=0;i<n;i++){ const m=new THREE.Mesh(partGeo, new THREE.MeshStandardMaterial({ color, flatShading:true, transparent:true })); m.position.copy(pos); m.scale.setScalar(size*(0.6+Math.random()*0.8)); scene.add(m); parts.push({ m, v:new THREE.Vector3((Math.random()-0.5)*spread*3, up*(0.5+Math.random()), (Math.random()-0.5)*spread*3), life, t:0, g:-6 }); } }
 function sparkle(pos){ for(let i=0;i<10;i++){ const m=new THREE.Mesh(partGeo, new THREE.MeshBasicMaterial({ color:i%2?0xfff3a0:0xffffff, transparent:true })); m.position.copy(pos); m.scale.setScalar(0.7); scene.add(m); const a=i/10*TAU; parts.push({ m, v:new THREE.Vector3(Math.cos(a)*2.4,2+Math.random()*2,Math.sin(a)*2.4), life:0.7, t:0, g:-3 }); } }
 const ripples=[]; const ringGeo=new THREE.RingGeometry(0.85,1,28); ringGeo.rotateX(-Math.PI/2);
 function ripple(x,z,s=1){ const m=new THREE.Mesh(ringGeo,new THREE.MeshBasicMaterial({ color:0xffffff, transparent:true, opacity:0.8, depthWrite:false })); m.position.set(x,0.08,z); m.scale.setScalar(0.2*s); scene.add(m); ripples.push({ m, t:0, s }); }
@@ -2073,7 +2080,7 @@ const smokeSrc=[]; let smokeT=0;
 function updateParticles(dt){
   for(let i=parts.length-1;i>=0;i--){ const p=parts[i]; p.t+=dt; p.v.y+=p.g*dt; p.m.position.addScaledVector(p.v,dt); p.m.rotation.x+=dt*4; p.m.material.opacity=1-p.t/p.life; if(p.t>=p.life){ scene.remove(p.m); p.m.material.dispose(); parts.splice(i,1); } }
   for(let i=ripples.length-1;i>=0;i--){ const r=ripples[i]; r.t+=dt; r.m.scale.setScalar((0.2+r.t*1.6)*r.s); r.m.material.opacity=0.8*(1-r.t/1.1); if(r.t>1.1){ scene.remove(r.m); r.m.material.dispose(); ripples.splice(i,1); } }
-  smokeT+=dt; if(smokeT>0.8 && !World.inside){ smokeT=0; for(const s of smokeSrc){ if (s.distanceTo(player.pos)>45) continue; const m=new THREE.Mesh(partGeo,new THREE.MeshStandardMaterial({ color:0xf4f4f4, transparent:true, opacity:0.8, flatShading:true })); m.position.copy(s); m.scale.setScalar(1.5); scene.add(m); parts.push({ m, v:new THREE.Vector3(0.3+Math.random()*0.2,0.9,0), life:3, t:0, g:0 }); } }
+  smokeT+=dt; if(smokeT>(lowGfx()?1.6:0.8) && !World.inside){ smokeT=0; for(const s of smokeSrc){ if (s.distanceTo(player.pos)>45) continue; const m=new THREE.Mesh(partGeo,new THREE.MeshStandardMaterial({ color:0xf4f4f4, transparent:true, opacity:0.8, flatShading:true })); m.position.copy(s); m.scale.setScalar(1.5); scene.add(m); parts.push({ m, v:new THREE.Vector3(0.3+Math.random()*0.2,0.9,0), life:3, t:0, g:0 }); } }
 }
 
 /* ---------- Placement helpers ---------- */
@@ -6723,7 +6730,7 @@ function isleCover(I, grp){
       for (let j=0;j<cl&&n<tuftN;j++){ const xx=x+(r()-0.5)*0.6, zz=z+(r()-0.5)*0.6; if (!ok(xx,zz,1.15)) continue; const im=tms[Math.floor(r()*TV)]; if (im.count>=per) continue;
         dummy.position.set(xx, rawHeight(xx,zz)-0.015, zz); dummy.rotation.set((r()-0.5)*0.25,r()*TAU,(r()-0.5)*0.25); dummy.scale.setScalar(0.75+r()*0.7); dummy.updateMatrix(); im.setMatrixAt(im.count,dummy.matrix);
         col.copy(gcol[Math.floor(r()*gcol.length)]).offsetHSL((r()-0.5)*0.02,0,(r()-0.5)*0.07+(dens-0.5)*0.05); im.setColorAt(im.count,col); im.count++; n++; } }
-    tms.forEach(im=>{ im.userData.thin=im.count; if (S.settings.saver) im.count=Math.ceil(im.count/2); add(im); }); }
+    tms.forEach(im=>{ im.userData.thin=im.count; if (lowGfx()) im.count=Math.ceil(im.count/2); add(im); }); }
   // wild flowers: the meadow is thick with them
   if (PAL.flower.length && I.kind!=='dunes'){ const drifts=Math.round((I.kind==='meadow'?70:I.kind==='bluff'?20:I.kind==='pines'?6:I.kind==='crags'?4:10)*grow)+ISL.fxSpots(I,'field').length*14, fN=drifts*7, sm=GC.swayMat({ height:0.36, amp:0.03, rough:0.8 }), pm=GC.swayMat({ height:0.36, amp:0.03, rough:0.55 });
     const stems=new THREE.InstancedMesh(GC.flowerStemGeo(), sm, fN), daisy=new THREE.InstancedMesh(GC.petalsDaisyGeo(), pm, fN), cup=new THREE.InstancedMesh(GC.petalsCupGeo(), pm, fN), ctr=new THREE.InstancedMesh(GC.flowerCenterGeo(), pm, fN);
@@ -6807,7 +6814,7 @@ function updateStreaming(dt,t){
   if (BLUFF && !PERCH && (bluffT-=dt)<0){ bluffT=1; const I=bluffIsle(); if (I && I.shown) BLUFF.refreshStage(); }   // v1.60 the lighthouse mends as the story moves on
   if ((streamT-=dt)>0) return; streamT=0.35;
   const px=player.pos.x, pz=player.pos.z;
-  for (const c of COVER_CHUNKS){ const s=c.boundingSphere; c.visible = Math.hypot(s.center.x-px, s.center.z-pz) < 85+s.radius; }
+  for (const c of COVER_CHUNKS){ const s=c.boundingSphere; c.visible = Math.hypot(s.center.x-px, s.center.z-pz) < (lowGfx()?60:85)+s.radius; }   // Low graphics: grass and flowers stop nearer
   for (const I of ISLES){ const d=Math.hypot(px-I.cx,pz-I.cz)-I.r;
     if (!I.shown && d<ISLE_IN) loadIsle(I); else if (I.shown && d>ISLE_OUT && !cine) isleShown(I, false); }
 }
@@ -6973,8 +6980,9 @@ const snow=new THREE.Points(snowGeo,new THREE.PointsMaterial({ color:0xffffff, s
 for(let i=0;i<RAIN_N;i++){ const x=(Math.random()-0.5)*50, y=Math.random()*25, z=(Math.random()-0.5)*50; rainPos.set([x,y,z,x,y-0.6,z],i*6); snowPos.set([x,y,z],i*3); }
 function updatePrecip(dt,t){
   const c=player.pos, roofed=World.inside || (BLUFF && BLUFF.roofed); rain.visible=World.weather==='rain'&&!roofed; snow.visible=World.weather==='snow'&&!roofed;   // v1.60 none inside the bluff lighthouse
-  if(rain.visible){ for(let i=0;i<RAIN_N;i++){ let y=rainPos[i*6+1]-dt*22, x=rainPos[i*6], z=rainPos[i*6+2]; if(y<0){ y=20+Math.random()*6; x=c.x+(Math.random()-0.5)*50; z=c.z+(Math.random()-0.5)*50; } rainPos[i*6]=x; rainPos[i*6+1]=y; rainPos[i*6+2]=z; rainPos[i*6+3]=x+0.05; rainPos[i*6+4]=y-0.7; rainPos[i*6+5]=z; } rainGeo.attributes.position.needsUpdate=true; }
-  if(snow.visible){ for(let i=0;i<RAIN_N;i++){ let y=snowPos[i*3+1]-dt*1.6, x=snowPos[i*3]+Math.sin(t+i)*dt*0.4, z=snowPos[i*3+2]; if(y<0){ y=16+Math.random()*6; x=c.x+(Math.random()-0.5)*50; z=c.z+(Math.random()-0.5)*50; } snowPos[i*3]=x; snowPos[i*3+1]=y; snowPos[i*3+2]=z; } snowGeo.attributes.position.needsUpdate=true; }
+  const pn=lowGfx() ? RAIN_N>>1 : RAIN_N;   // Low graphics: half the drops and flakes
+  if(rain.visible){ rainGeo.setDrawRange(0, pn*2); for(let i=0;i<pn;i++){ let y=rainPos[i*6+1]-dt*22, x=rainPos[i*6], z=rainPos[i*6+2]; if(y<0){ y=20+Math.random()*6; x=c.x+(Math.random()-0.5)*50; z=c.z+(Math.random()-0.5)*50; } rainPos[i*6]=x; rainPos[i*6+1]=y; rainPos[i*6+2]=z; rainPos[i*6+3]=x+0.05; rainPos[i*6+4]=y-0.7; rainPos[i*6+5]=z; } rainGeo.attributes.position.needsUpdate=true; }
+  if(snow.visible){ snowGeo.setDrawRange(0, pn); for(let i=0;i<pn;i++){ let y=snowPos[i*3+1]-dt*1.6, x=snowPos[i*3]+Math.sin(t+i)*dt*0.4, z=snowPos[i*3+2]; if(y<0){ y=16+Math.random()*6; x=c.x+(Math.random()-0.5)*50; z=c.z+(Math.random()-0.5)*50; } snowPos[i*3]=x; snowPos[i*3+1]=y; snowPos[i*3+2]=z; } snowGeo.attributes.position.needsUpdate=true; }
 }
 
 /* ---------- Bugs spawn by time, month, weather and habitat ---------- */
@@ -9739,7 +9747,7 @@ function openMenu(){
     <label class="f">Sound <select id="mSnd"><option value="1">On</option><option value="0">Off</option></select></label>
     <label class="f">Music volume</label><input type="range" id="mMus" min="0" max="1" step="0.05" value="${S.settings.music}">
     <label class="f">Brightness</label><input type="range" id="mBr" min="0.7" max="1.7" step="0.05" value="${S.settings.bright}">
-    <label class="f">Battery saver <select id="mSaver"><option value="0">Off</option><option value="1">On</option></select></label><div class="muted" style="font-size:13px">Lower resolution, no shadows and less grass. Runs cooler.</div>
+    <label class="f">Graphics <select id="mGfx"><option value="low">Low</option><option value="high">High</option></select></label><div class="muted" style="font-size:13px">Low runs smoother and cooler: lower resolution, no shadows, less grass, fewer clouds and less rain. High looks sharper but works your device harder. Saved on this device.</div>
     <div class="notice" style="margin-top:14px"><b>Controls</b>
       ${isTouchDevice?'':`<div class="muted" style="margin:4px 0 6px">WASD or the arrow keys walk. Hold Shift, or press the sneak key, to walk slowly so bugs don't notice you. Drag with the mouse, or swipe sideways with two fingers on a trackpad, to look around. Click things that are close by to use them.</div>
       ${KEY_ROWS.map(([k,n])=>`<div class="row" style="padding:4px 0"><div class="grow">${n}</div><button class="btn alt" data-kb="${k}" style="min-width:70px">${keyName(KB()[k])}</button></div>`).join('')}
@@ -9772,7 +9780,7 @@ function openMenu(){
     const snd=$('#mSnd'); snd.value=S.settings.sound?'1':'0'; snd.onchange=()=>{ Snd.setOn(snd.value==='1'); save(); };
     $('#mMus').oninput=e=>{ Snd.setMusic(+e.target.value); save(); };
     $('#mBr').oninput=e=>{ S.settings.bright=+e.target.value; save(); updateSky(); };
-    { const sv=$('#mSaver'); sv.value=S.settings.saver?'1':'0'; sv.onchange=()=>{ S.settings.saver=sv.value==='1'; save(); applySaver(); }; }
+    { const gx=$('#mGfx'); gx.value=lowGfx()?'low':'high'; gx.onchange=()=>setGfx(gx.value==='low'); }
     const sync=()=>{ $('#cJoy').style.display=c.move==='joystick'?'':'none'; save(); applyControls(); };
     pBody.querySelectorAll('[data-kb]').forEach(b=>b.onclick=()=>{ b.textContent='Press a key...'; Snd.click();
       keyCapture=k=>{ keyCapture=null; if (k!=='escape' && !['w','a','s','d',' ','shift','arrowup','arrowdown','arrowleft','arrowright','enter'].includes(k)){ const kb=KB(); const clash=Object.keys(kb).find(x=>kb[x]===k && x!==b.dataset.kb); if (clash) kb[clash]=kb[b.dataset.kb]; kb[b.dataset.kb]=k; save(); applyControls(); } else if (k!=='escape') toast('That key is already used for walking or talking.'); render(); }; });
@@ -10635,7 +10643,7 @@ function updateActButton(){
 const TOOL_LABEL = { axe:'Chop', shovel:'Dig', rod:'Cast', net:'Catch', can:'Water' };
 
 /* ---------- Main loop ---------- */
-const clock=new THREE.Clock(); let t=0, secT=0, saveT=0, started=false;
+const clock=new THREE.Clock(); let t=0, secT=0, saveT=0, started=false, waveTick=0;
 /* v1.30 performance: the game draws at most 30 frames a second on every device, and about 5 a second while a menu
    or the character maker covers the island. (v1.31: shadows are redrawn every drawn frame again; every other frame
    made moving characters' shadows trail behind them.) */
@@ -10657,17 +10665,22 @@ function frame(now){
   story3Tick(dt, t);   // v1.39
   story4Tick(dt, t);   // v1.41
   for(const e of ents.slice()){ if (e.removed) continue; if (e.rag){ updateRag(e,dt,t); continue; } if (e instanceof Resident || e instanceof Peddler || Math.abs(e.pos.x-player.pos.x)<40) e.update(dt,t); }
-  WU.uTime.value=t; if (!World.inside){ updateWater(t); updateAmbient(dt,t); updateFalls(dt,t); updateStreaming(dt,t);
+  WU.uTime.value=t; if (!World.inside){ if (!lowGfx() || (waveTick^=1)) updateWater(t);   // Low graphics: the sea's waves move 15 times a second, not 30
+    updateAmbient(dt,t); updateFalls(dt,t); updateStreaming(dt,t);
     for(const c of clouds){ c.position.x+=c.userData.v*dt; if(c.position.x>150) c.position.x=-150; }
     const lnOn=activeEvents().some(e=>e.id==='lantern-night');
     for(const l of lanterns){ l.visible=lnOn; if(lnOn){ const u=l.userData; u.y+=dt*u.s; if(u.y>18){ u.y=0; u.a=Math.random()*TAU; } l.position.set(Math.cos(u.a+t*0.01)*u.d, 1+u.y, Math.sin(u.a+t*0.01)*u.d); l.children[1].material.opacity=Math.min(1,u.y/2)*(1-u.y/18)*0.9; } } }
   updatePrecip(dt,t); updateParticles(dt); updateFX(dt); updateCamera(dt); holidayTick(dt); HOLI.update(t);
   if (tankView){ tankView.update(t, dt, innerWidth/innerHeight); renderer.render(tankView.scene, tankView.cam); } else renderer.render(scene,camera);
 }
-// v1.30 battery saver: 1x resolution, no shadows, half the grass and clover
-function applySaver(){ const on=!!S.settings.saver; renderer.setPixelRatio(pixelRatio()); resize(); sun.castShadow=!on; renderer.shadowMap.needsUpdate=true;
-  OUT.traverse(o=>{ if (o.isInstancedMesh && o.userData.thin) o.count = on ? Math.ceil(o.userData.thin/2) : o.userData.thin; }); }
-if (S.settings.saver) applySaver();
+/* v1.123 Low graphics: 1x resolution, no sun shadows, half the grass and clover, grass and flowers drawn out to 60 m instead
+   of 85, every other cloud, half the rain and snow, half the bits in each puff of dust or splash, chimney smoke half as
+   often and the sea's waves moved 15 times a second instead of 30. */
+function applyGfx(){ const on=lowGfx(); renderer.setPixelRatio(pixelRatio()); resize(); sun.castShadow=!on; renderer.shadowMap.needsUpdate=true;
+  OUT.traverse(o=>{ if (o.isInstancedMesh && o.userData.thin) o.count = on ? Math.ceil(o.userData.thin/2) : o.userData.thin; });
+  clouds.forEach((c,i)=>{ c.visible = !on || i%2===0; }); streamT=0; }
+function setGfx(low){ gfxLow=!!low; try { localStorage.setItem(GFX_KEY, gfxLow?'low':'high'); } catch(e){} applyGfx(); }
+if (lowGfx()) applyGfx();
 updateSky(); updateHUD(); camTarget.copy(player.pos); updateCamera(1); updateHeld(); updateToolBtn(); applyControls();
 requestAnimationFrame(frame);
 
@@ -11163,3 +11176,4 @@ window.__game.v187 = { get skipper(){ return skipper; }, SKIP_AT, pickAt:(x,y)=>
 window.__game.v185 = { reefInfo:()=>reefInfo(), reefStage:()=>reefStage(), bayZones:()=>bayZones(), bayPool:()=>bayPool(), enterBay:()=>enterBay(), exitBay:()=>exitBay(), storyLog:()=>storyLog(), get bay(){ return BAYR; }, get reef(){ return S.reef; }, get SY(){ return SY; }, sday:()=>sday(), CORAL_SETTLE, CORAL_GROWN, FIRST_FINS };   // v1.85 coral draws fish after a day: tests
 window.__game.tether = { TQ, matCount, matTake, sortList, cookMax:r=>cookMax(r), craftMax:r=>craftMax(r) };   // v1.76 chests feeding crafting, sorting: tests
 window.__game.v181 = { moveYaw, followCam, snapNorth, camIn, camOut, get outYaw(){ return outYaw; }, get moveFrame(){ return moveFrame; }, OUT_KEEP };   // v1.81 test hooks
+window.__game.gfx = { low:()=>lowGfx(), set:setGfx, renderer, OUT, World, player, sun, clouds, rainGeo, snowGeo, puff, parts, COVER_CHUNKS, applyCover, streaming:()=>updateStreaming(0,0), precip:dt=>updatePrecip(dt,0) };   // v1.123 graphics Low or High (tests)

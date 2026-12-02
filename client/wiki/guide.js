@@ -67,7 +67,19 @@ ${tip('Everything unlocks quietly. Characters hint at what they want in their ow
 <p>Going into a building starts you at the room's usual view. Coming back out gives you the angle you had before, unless that would put the building between you and the camera; then it turns just far enough to see you at the door. The lighthouse stairs work the same way. After a spell or a story scene, the camera eases back to the angle you had.</p>
 <p><b>Camera follows you</b> (Menu &gt; Controls, off at first). Outdoors, the camera stays locked directly behind your head, however fast you turn, standing still or walking. Dragging, two-finger turning or the turn keys let you look round while you hold them; let go and the camera snaps straight back behind you. While you keep pushing the joystick or holding a walk key you keep going the way you first pushed, even as the camera turns with you; let go and push again to steer by the new view.</p>
 <p>The top bar keeps Bike, Build (near home), Bag and More. Book, Craft, Sled, Friends and Menu are under More.</p>
-${tip('Menu &gt; Battery saver lowers resolution and turns off shadows if your phone gets warm.')}
+<h3>Graphics</h3>
+<p>Menu &gt; Graphics is <b>Low</b> or <b>High</b>, and every device starts on Low. The choice is kept on that device only, so a phone can stay on Low while a computer runs High.</p>
+<table class="t"><tr><th></th><th>Low</th><th>High</th></tr>
+<tr><td>Resolution</td><td>The screen's own pixel size</td><td>Up to 1.5 times the screen's pixel size on sharp screens</td></tr>
+<tr><td>Shadows</td><td>None</td><td>The sun casts shadows</td></tr>
+<tr><td>Grass and clover</td><td>Half as thick</td><td>Full</td></tr>
+<tr><td>Grass and flowers drawn out to</td><td>60 m</td><td>85 m</td></tr>
+<tr><td>Clouds</td><td>Half as many</td><td>All</td></tr>
+<tr><td>Rain and snow</td><td>Half the drops and flakes</td><td>Full</td></tr>
+<tr><td>Dust, splashes and chimney smoke</td><td>Half as much</td><td>Full</td></tr>
+<tr><td>Sea waves</td><td>Move 15 times a second</td><td>Move 30 times a second</td></tr></table>
+<p>The game draws at most 30 frames a second on either setting.</p>
+${tip('If the island stutters or your phone gets warm, stay on Low. Switch to High for sharper looks on a strong computer or tablet.')}
 `},
 
 { id:'clams', group:'start', title:'Clams and selling', html:`
@@ -1118,7 +1130,7 @@ ${steps(['Talk to them and pick <b>Come and meet people</b>. They follow you for
 /* one line per page for the cards on each tab: what the page covers */
 export const SUMS = {
   welcome: "What the game is and what to do in your first days",
-  controls: "Keys, clicks, touch controls and the camera",
+  controls: "Keys, clicks, touch controls, the camera and graphics",
   clams: "How money works and where to sell for the best price",
   time: "The clock, days, seasons and weather",
   guest: "Playing as a guest versus with an account",

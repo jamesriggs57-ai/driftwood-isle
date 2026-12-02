@@ -211,7 +211,7 @@ S.settings.keys = Object.assign({}, KEY_DEFAULT, S.settings.keys||{});
 { const kb=S.settings.keys; if (Object.keys(kb).some(x=>x!=='north' && kb[x]===kb.north)) kb.north=''; }   // v1.81 a key you already use for something else stays yours
 const KB = () => S.settings.keys;
 if (S.settings.bright===undefined) S.settings.bright=1;
-/* Graphics: High or Low (Menu > Graphics). Like the controls it belongs to the device, not the island save, so a phone
+/* v1.123 Graphics: High or Low (Menu > Graphics). Like the controls it belongs to the device, not the island save, so a phone
    can run Low while a computer runs High. Low is where everyone starts. It took over from the old Battery saver switch:
    a device that has never picked comes in on Low, unless the island's save shows Battery saver was switched off by hand. */
 const GFX_KEY='driftwood-gfx-v1';
@@ -10672,7 +10672,7 @@ function frame(now){
   updatePrecip(dt,t); updateParticles(dt); updateFX(dt); updateCamera(dt); holidayTick(dt); HOLI.update(t);
   if (tankView){ tankView.update(t, dt, innerWidth/innerHeight); renderer.render(tankView.scene, tankView.cam); } else renderer.render(scene,camera);
 }
-/* Low graphics: 1x resolution, no sun shadows, half the grass and clover, grass and flowers drawn out to 60 m instead
+/* v1.123 Low graphics: 1x resolution, no sun shadows, half the grass and clover, grass and flowers drawn out to 60 m instead
    of 85, every other cloud, half the rain and snow, half the bits in each puff of dust or splash, chimney smoke half as
    often and the sea's waves moved 15 times a second instead of 30. */
 function applyGfx(){ const on=lowGfx(); renderer.setPixelRatio(pixelRatio()); resize(); sun.castShadow=!on; renderer.shadowMap.needsUpdate=true;
@@ -11174,4 +11174,4 @@ window.__game.v187 = { get skipper(){ return skipper; }, SKIP_AT, pickAt:(x,y)=>
 window.__game.v185 = { reefInfo:()=>reefInfo(), reefStage:()=>reefStage(), bayZones:()=>bayZones(), bayPool:()=>bayPool(), enterBay:()=>enterBay(), exitBay:()=>exitBay(), storyLog:()=>storyLog(), get bay(){ return BAYR; }, get reef(){ return S.reef; }, get SY(){ return SY; }, sday:()=>sday(), CORAL_SETTLE, CORAL_GROWN, FIRST_FINS };   // v1.85 coral draws fish after a day: tests
 window.__game.tether = { TQ, matCount, matTake, sortList, cookMax:r=>cookMax(r), craftMax:r=>craftMax(r) };   // v1.76 chests feeding crafting, sorting: tests
 window.__game.v181 = { moveYaw, followCam, snapNorth, camIn, camOut, get outYaw(){ return outYaw; }, get moveFrame(){ return moveFrame; }, OUT_KEEP };   // v1.81 test hooks
-window.__game.gfx = { low:()=>lowGfx(), set:setGfx, renderer, OUT, World, player, sun, clouds, rainGeo, snowGeo, puff, parts, COVER_CHUNKS, applyCover, streaming:()=>updateStreaming(0,0), precip:dt=>updatePrecip(dt,0) };   // graphics Low or High (tests)
+window.__game.gfx = { low:()=>lowGfx(), set:setGfx, renderer, OUT, World, player, sun, clouds, rainGeo, snowGeo, puff, parts, COVER_CHUNKS, applyCover, streaming:()=>updateStreaming(0,0), precip:dt=>updatePrecip(dt,0) };   // v1.123 graphics Low or High (tests)

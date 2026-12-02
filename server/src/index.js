@@ -136,11 +136,19 @@ async function passFor(env, token, ownerId) {
 const worldOf = d => Object.fromEntries(WORLD_KEYS.filter(k => d[k] !== undefined).map(k => [k, d[k]]));
 
 /* ---------- routes ---------- */
-async function api(req, env, url) {
+async function api(req, env, url, base) {
   const p = url.pathname, M = req.method;
   let m;
 
   if (p === '/api/time') return json({ now: Date.now() });
+  // Everything the game needs to start, in one request: server time, who you are and your save (was /api/time, /api/me
+  // and /api/save). Works signed out (user is null).
+  if (p === '/api/boot' && M === 'GET') {
+    const now = Date.now(), me = await currentUser(env, req);
+    if (!me) return json({ now, user: null });
+    const s = await loadSave(env, me.id);
+    return json({ now, user: me, save: s || { data: null, version: 0 } });
+  }
 
   // Sign up or sign in: email a 6-digit code (and a backup link)
   if (p === '/api/auth/start' && M === 'POST') {
@@ -157,7 +165,7 @@ async function api(req, env, url) {
     await env.DB.batch([...clearCodes(env, email),
       env.DB.prepare('INSERT INTO login_tokens (token, email, name, display_name, expires) VALUES (?, ?, ?, ?, ?)').bind(token, email, name, display, exp),
       env.DB.prepare('INSERT INTO login_tokens (token, email, name, display_name, expires) VALUES (?, ?, ?, ?, ?)').bind(await codeKey(email, code), email, name, display, exp)]);
-    const link = `${url.origin}/api/auth/verify?t=${token}`;
+    const link = `${url.origin}${base}/api/auth/verify?t=${token}`;
     if (env.RESEND_API_KEY) { if (!(await sendLoginEmail(env, email, code, link))) return err(502, 'Could not send the email. Try again in a minute.'); return json({ sent: true, isNew: !existing }); }
     if (env.DEV_LOGIN === '1') return json({ sent: false, isNew: !existing, devLink: link, devCode: code });
     return err(500, 'Email sending is not set up on this server.');
@@ -186,7 +194,7 @@ async function api(req, env, url) {
     if (!row || row.used || row.expires < Date.now()) return new Response('This sign-in link has expired or was already used. Go back to the game and ask for a new one.', { status: 400 });
     await env.DB.prepare('UPDATE login_tokens SET used = 1 WHERE token = ?').bind(t).run();
     await env.DB.batch(clearCodes(env, row.email));
-    return new Response(null, { status: 302, headers: { location: '/#signedin', 'set-cookie': await startSession(env, row) } });
+    return new Response(null, { status: 302, headers: { location: base + '/#signedin', 'set-cookie': await startSession(env, row) } });
   }
   if (p === '/api/auth/logout' && M === 'POST') {
     const sid = cookie(req, 'dw_sess'); if (sid) await env.DB.prepare('DELETE FROM sessions WHERE id = ?').bind(sid).run();
@@ -243,7 +251,7 @@ async function api(req, env, url) {
     if (!(await loadSave(env, me.id))) return err(400, 'Save your island first.');
     const code = shortCode();
     await env.DB.prepare('INSERT INTO invites (code, owner_id, role, standing, created, expires) VALUES (?, ?, ?, ?, ?, ?)').bind(code, me.id, role, b.standing ? 1 : 0, Date.now(), Date.now() + 14 * DAY).run();
-    return json({ code, url: `${url.origin}/#invite=${code}`, role, standing: !!b.standing });
+    return json({ code, url: `${url.origin}${base}/#invite=${code}`, role, standing: !!b.standing });
   }
   // Invite someone by their exact name (no search, no suggestions). They get a letter with Accept and No thanks;
   // nothing links until they accept. Uses an ordinary invite code that only lives in their mailbox.
@@ -426,14 +434,24 @@ async function api(req, env, url) {
   return err(404, 'Not found');
 }
 
+// The game also runs at vinatix.com/driftwood/ as well as the root of any address this Worker is on. Requests
+// under /driftwood have the prefix taken off, and `base` puts it back into links the server hands out
+// (sign-in links, invites) and into the redirects the static files make (like /wiki to /wiki/).
+const BASE = '/driftwood';
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
+    let base = '';
+    if (url.pathname === BASE) return Response.redirect(url.origin + BASE + '/' + url.search, 301);
+    if (url.pathname.startsWith(BASE + '/')) { base = BASE; url.pathname = url.pathname.slice(BASE.length); req = new Request(url, req); }
     if (url.pathname.startsWith('/api/')) {
-      try { return await api(req, env, url); }
+      try { return await api(req, env, url, base); }
       catch (e) { console.error(e); return err(500, 'Server error'); }
     }
-    return env.ASSETS.fetch(req);
+    const res = await env.ASSETS.fetch(req);
+    const loc = base && res.headers.get('location');
+    if (loc && loc.startsWith('/') && !loc.startsWith('//')) { const h = new Headers(res.headers); h.set('location', base + loc); return new Response(res.body, { status: res.status, headers: h }); }
+    return res;
   },
 };
 
@@ -444,65 +462,85 @@ async function pingMail(env, to) {
 
 /* ---------- Live room: one per island ---------- */
 const EMOTES = ['wave', 'happy', 'laugh', 'heart', 'surprised', 'sad', 'thinking', 'sleepy', 'thanks', 'bye'];
+/* Uses the WebSocket Hibernation API: while nobody sends anything the room sleeps and costs nothing, but sockets stay
+   connected. Who is connected lives on each socket (serializeAttachment) and open trades live in the room's storage, so
+   both survive a sleep. Last positions and throttles are memory only: when someone joins, clients resend their position
+   (online.js), so a sleep never leaves anyone standing in the wrong place. Party games keep no state here: the host's
+   game state is relayed as it comes. */
 export class IslandRoom {
-  constructor(state, env) { this.state = state; this.env = env; this.peers = new Map(); this.trades = new Map(); }
+  constructor(state, env) { this.state = state; this.env = env; this.pos = new Map(); this.thr = new Map(); }
+  live() { const out = []; for (const w of this.state.getWebSockets()) { let p = null; try { p = w.deserializeAttachment(); } catch {} if (p && !p.gone) out.push([w, p]); } return out; }
   async fetch(req) {
     // new mail for the island's owner: tell their open tab so the mailbox flag and doorstep package update (no socket)
     if (req.headers.get('x-notify') === 'mail') { this.broadcast({ t: 'mail', to: req.headers.get('x-owner') }); return new Response(null, { status: 204 }); }
     const pair = new WebSocketPair(); const [client, ws] = Object.values(pair);
-    ws.accept();
-    const me = { id: req.headers.get('x-user'), name: decodeURIComponent(req.headers.get('x-name') || ''), role: req.headers.get('x-role'), owner: req.headers.get('x-owner'), st: null };
+    const me = { id: req.headers.get('x-user'), name: decodeURIComponent(req.headers.get('x-name') || ''), role: req.headers.get('x-role'), owner: req.headers.get('x-owner') };
     // one connection per player: a new tab replaces the old one
-    for (const [w, p] of this.peers) if (p.id === me.id) { try { w.close(4000, 'replaced'); } catch {} this.peers.delete(w); }
-    this.peers.set(ws, me);
-    ws.send(JSON.stringify({ t: 'hello', you: me.id, peers: [...this.peers.values()].filter(p => p.id !== me.id).map(p => ({ id: p.id, name: p.name, role: p.role, st: p.st })) }));
+    for (const [w, p] of this.live()) if (p.id === me.id) { try { w.serializeAttachment({ ...p, gone: 1 }); w.close(4000, 'replaced'); } catch {} }
+    this.state.acceptWebSocket(ws); ws.serializeAttachment(me);
+    ws.send(JSON.stringify({ t: 'hello', you: me.id, peers: this.live().filter(([, p]) => p.id !== me.id).map(([, p]) => ({ id: p.id, name: p.name, role: p.role, st: this.pos.get(p.id) || null })) }));
     this.broadcast({ t: 'join', id: me.id, name: me.name, role: me.role }, ws);
-    ws.addEventListener('message', ev => this.onMsg(ws, me, ev.data));
-    const bye = () => { if (this.peers.get(ws) === me) { this.peers.delete(ws); this.broadcast({ t: 'leave', id: me.id }); this.cancelTradesOf(me.id); } };
-    ws.addEventListener('close', bye); ws.addEventListener('error', bye);
     return new Response(null, { status: 101, webSocket: client });
   }
-  broadcast(msg, except) { const s = JSON.stringify(msg); for (const w of this.peers.keys()) if (w !== except) { try { w.send(s); } catch {} } }
-  sendTo(id, msg) { const s = JSON.stringify(msg); for (const [w, p] of this.peers) if (p.id === id) { try { w.send(s); } catch {} } }
+  async webSocketMessage(ws, raw) { let me = null; try { me = ws.deserializeAttachment(); } catch {} if (me && !me.gone) await this.onMsg(ws, me, raw); }
+  async webSocketClose(ws, code, reason) { await this.bye(ws); try { ws.close(code >= 1000 && code < 5000 && ![1004, 1005, 1006, 1015].includes(code) ? code : 1000, reason); } catch {} }
+  async webSocketError(ws) { await this.bye(ws); }
+  async bye(ws) {
+    let me = null; try { me = ws.deserializeAttachment(); } catch {} if (!me || me.gone) return;
+    try { ws.serializeAttachment({ ...me, gone: 1 }); } catch {}
+    if (this.live().some(([w, p]) => w !== ws && p.id === me.id)) return;   // still here on another socket
+    this.pos.delete(me.id); this.broadcast({ t: 'leave', id: me.id }); await this.cancelTradesOf(me.id);
+  }
+  broadcast(msg, except) { const s = JSON.stringify(msg); for (const [w] of this.live()) if (w !== except) { try { w.send(s); } catch {} } }
+  sendTo(id, msg) { const s = JSON.stringify(msg); for (const [w, p] of this.live()) if (p.id === id) { try { w.send(s); } catch {} } }
+  here(id) { return this.live().some(([, p]) => p.id === id); }
+  async trades() { return (await this.state.storage.get('trades')) || {}; }
+  async putTrades(t) { if (Object.keys(t).length) await this.state.storage.put('trades', t); else await this.state.storage.delete('trades'); }
+  throttled(id, key, ms) { const k = id + key, now = Date.now(); if (now - (this.thr.get(k) || 0) < ms) return true; this.thr.set(k, now); return false; }
   async onMsg(ws, me, raw) {
+    if (typeof raw !== 'string' || raw.length > 4000) return;
     let m; try { m = JSON.parse(raw); } catch { return; }
-    if (typeof raw === 'string' && raw.length > 4000) return;
+    if (!m || typeof m !== 'object') return;
     switch (m.t) {
       case 'pos': {   // position, facing, moving; numbers only
         const st = { x: +m.x || 0, z: +m.z || 0, y: +m.y || 0, f: +m.f || 0, w: m.w ? 1 : 0, b: m.b ? 1 : 0, in: typeof m.in === 'string' ? m.in.slice(0, 20) : null, lk: typeof m.lk === 'string' && m.lk.length <= 1500 && /^[a-z]{2,12}(\.\d{1,2}){6,11}(~g[A-Za-z0-9_-]{8,1400})?$/.test(m.lk) ? m.lk : '' };
         if (Array.isArray(m.rg) && m.rg.length === 4 && m.rg.every(v => Number.isFinite(+v))) { st.rg = m.rg.map(v => Math.max(-1, Math.min(1, +v))); st.rs = m.rs ? 1 : 0; }   // tumbling pose (v1.6)
-        me.st = st; this.broadcast({ t: 'pos', id: me.id, ...st }, ws); break; }
+        this.pos.set(me.id, st); this.broadcast({ t: 'pos', id: me.id, ...st }, ws); break; }
       case 'emote': if (EMOTES.includes(m.e)) this.broadcast({ t: 'emote', id: me.id, e: m.e }); break;
       case 'bonk': {   // a playful knock-over: no effect on saves, just an animation for everyone in the room
-        const now = Date.now(); if (now - (me.bonkT || 0) < 400) return; me.bonkT = now;
-        const to = String(m.to); if (to === me.id || ![...this.peers.values()].some(p => p.id === to)) return;
+        if (this.throttled(me.id, 'bonk', 400)) return;
+        const to = String(m.to); if (to === me.id || !this.here(to)) return;
         const dx = Math.max(-1, Math.min(1, +m.dx || 0)), dz = Math.max(-1, Math.min(1, +m.dz || 0));
         const p = Math.max(0.5, Math.min(1.5, +m.p || 1));   // v1.40: Ultrabonk launch power from the sender's tool
         this.broadcast({ t: 'bonk', id: me.id, to, dx, dz, p }, ws); break; }
       case 'game': {   // party games (v1.14): the host's game state, ball hits, join/leave. Relayed as-is; nothing here touches saves.
-        const now = Date.now(); if (now - (me.gameT || 0) < 40) return; me.gameT = now;
+        if (this.throttled(me.id, 'game', 40)) return;
         if (!m.d || typeof m.d !== 'object' || Array.isArray(m.d) || JSON.stringify(m.d).length > 1500) return;
         this.broadcast({ t: 'game', id: me.id, d: m.d }, ws); break; }
       case 'world': if (me.role === 'owner' || me.role === 'resident') this.broadcast({ t: 'world', id: me.id, v: m.v | 0 }, ws); break;   // "island changed, refresh when ready"
       case 'gift': this.sendTo(String(m.to), { t: 'gift', from: me.id, name: me.name }); break;      // the gift itself went through /api/mail
-      case 'trade-ask': { const to = String(m.to); if (to === me.id || ![...this.peers.values()].some(p => p.id === to)) return;
-        const id = rid(8); this.trades.set(id, { id, a: me.id, b: to, offer: { [me.id]: [], [to]: [] }, ok: {}, ver: {} });
+      case 'trade-ask': { const to = String(m.to); if (to === me.id || !this.here(to)) return;
+        const T = await this.trades(), id = rid(8); T[id] = { id, a: me.id, b: to, offer: { [me.id]: [], [to]: [] }, ok: {}, ver: {} }; await this.putTrades(T);
         this.sendTo(to, { t: 'trade-ask', trade: id, from: me.id, name: me.name }); this.sendTo(me.id, { t: 'trade-open', trade: id, with: to }); break; }
-      case 'trade-accept': { const tr = this.trades.get(m.trade); if (!tr || tr.b !== me.id) return; tr.open = true; this.sendTo(tr.a, { t: 'trade-open', trade: tr.id, with: tr.b }); this.sendTo(tr.b, { t: 'trade-open', trade: tr.id, with: tr.a }); break; }
-      case 'trade-offer': { const tr = this.trades.get(m.trade); if (!tr || !tr.open || (tr.a !== me.id && tr.b !== me.id)) return;
-        tr.offer[me.id] = (Array.isArray(m.items) ? m.items : []).slice(0, 8).map(i => ({ slot: i.slot | 0, id: String(i.id) })).filter(i => !KEEP_IDS.test(i.id)); tr.ok = {};
+      case 'trade-accept': { const T = await this.trades(), tr = T[m.trade]; if (!tr || tr.b !== me.id) return; tr.open = true; await this.putTrades(T);
+        this.sendTo(tr.a, { t: 'trade-open', trade: tr.id, with: tr.b }); this.sendTo(tr.b, { t: 'trade-open', trade: tr.id, with: tr.a }); break; }
+      case 'trade-offer': { const T = await this.trades(), tr = T[m.trade]; if (!tr || !tr.open || (tr.a !== me.id && tr.b !== me.id)) return;
+        tr.offer[me.id] = (Array.isArray(m.items) ? m.items : []).slice(0, 8).map(i => ({ slot: i.slot | 0, id: String(i.id) })).filter(i => !KEEP_IDS.test(i.id)); tr.ok = {}; await this.putTrades(T);
         this.sendTo(tr.a, { t: 'trade-state', trade: tr.id, offer: tr.offer, ok: tr.ok }); this.sendTo(tr.b, { t: 'trade-state', trade: tr.id, offer: tr.offer, ok: tr.ok }); break; }
-      case 'trade-ok': { const tr = this.trades.get(m.trade); if (!tr || !tr.open || (tr.a !== me.id && tr.b !== me.id)) return;
+      case 'trade-ok': { const T = await this.trades(), tr = T[m.trade]; if (!tr || !tr.open || (tr.a !== me.id && tr.b !== me.id)) return;
         tr.ok[me.id] = true; tr.ver[me.id] = m.version | 0;
+        const both = tr.ok[tr.a] && tr.ok[tr.b]; if (both) delete T[tr.id]; await this.putTrades(T);   // settled once: a second ok can't run it again
         this.sendTo(tr.a, { t: 'trade-state', trade: tr.id, offer: tr.offer, ok: tr.ok }); this.sendTo(tr.b, { t: 'trade-state', trade: tr.id, offer: tr.offer, ok: tr.ok });
-        if (tr.ok[tr.a] && tr.ok[tr.b]) await this.settle(tr); break; }
-      case 'trade-cancel': { const tr = this.trades.get(m.trade); if (!tr || (tr.a !== me.id && tr.b !== me.id)) return; this.trades.delete(tr.id); const msg = { t: 'trade-end', trade: tr.id, done: false, by: me.name }; this.sendTo(tr.a, msg); this.sendTo(tr.b, msg); break; }
+        if (both) await this.settle(tr); break; }
+      case 'trade-cancel': { const T = await this.trades(), tr = T[m.trade]; if (!tr || (tr.a !== me.id && tr.b !== me.id)) return; delete T[tr.id]; await this.putTrades(T);
+        const msg = { t: 'trade-end', trade: tr.id, done: false, by: me.name }; this.sendTo(tr.a, msg); this.sendTo(tr.b, msg); break; }
     }
   }
-  cancelTradesOf(uid) { for (const tr of this.trades.values()) if (tr.a === uid || tr.b === uid) { this.trades.delete(tr.id); const msg = { t: 'trade-end', trade: tr.id, done: false, by: 'disconnect' }; this.sendTo(tr.a, msg); this.sendTo(tr.b, msg); } }
+  async cancelTradesOf(uid) { const T = await this.trades(); let n = 0;
+    for (const tr of Object.values(T)) if (tr.a === uid || tr.b === uid) { delete T[tr.id]; n++; const msg = { t: 'trade-end', trade: tr.id, done: false, by: 'disconnect' }; this.sendTo(tr.a, msg); this.sendTo(tr.b, msg); }
+    if (n) await this.putTrades(T); }
   // Both players confirmed: swap the items in both saves in one database transaction
-  async settle(tr) {
-    this.trades.delete(tr.id);
+  async settle(tr) {   // already taken out of storage by the caller
     const fail = why => { const msg = { t: 'trade-end', trade: tr.id, done: false, by: why }; this.sendTo(tr.a, msg); this.sendTo(tr.b, msg); };
     const env = this.env;
     const A = await loadSave(env, tr.a), B = await loadSave(env, tr.b);

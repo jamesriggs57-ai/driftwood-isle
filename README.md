@@ -42,6 +42,14 @@ You need a Cloudflare account (the Workers free plan covers testing; check Cloud
 
 Invite links use whatever address the game was opened on, so after adding your domain, share links from that domain.
 
+## At vinatix.com/driftwood/
+
+The game runs at the root of any address the Worker is on and also under `/driftwood/`. The server takes the `/driftwood` prefix off and puts it back into the links it hands out (sign-in links, the after-sign-in redirect, invite links) and into redirects from the static files (like `/wiki` to `/wiki/`). The client only uses addresses relative to the page (`api/save`, never `/api/save`; the live room's WebSocket too), so it follows whichever path it was opened on.
+
+`wrangler.toml` lists no routes or custom domains on purpose: with none listed, `wrangler deploy` leaves the ones set in the dashboard alone, and listing any makes every deploy replace them with only what is listed. vinatix.com/driftwood/ reaches the game if the Worker has vinatix.com as a custom domain (it then gets every path), or through a route `vinatix.com/driftwood*` on the Worker. If another Worker or site later takes over vinatix.com, add that route in the dashboard first.
+
+The `dw_sess` cookie is set on path `/`, so a sign-in at one path counts at the other.
+
 ## How it works
 
 **Guest mode** (no account): pick Village, Spread out or Highlands. Saved only in the browser, with warnings. Limits: wallet up to 10,000 clams (sales that would go over are refused), common and uncommon finds only (no rare or better fish, bugs, fossils or beach finds, no traveling rare-goods seller), house up to 12 floor squares, a smaller set of house styles. "Make an account" moves the guest island online; the server re-applies the guest limits once on import in case the browser copy was edited, then lifts them.
@@ -759,7 +767,15 @@ Code: main.js `inMuseum`, `museumMark` (search `v1.111`), used in `invGrid` and 
 - Tests: `/mnt/project-files/driftwood-plans/tests/museum-check/t-check.mjs`.
 - Save: nothing new.
 
-## Graphics: Low or High
+## v1.122: the game also runs at vinatix.com/driftwood/
+Code: server `index.js` (`BASE`, the `base` argument to `api`), client `boot.js` `apiUrl`, `online.js` `connect`, `wrangler.toml` `run_worker_first`. See "At vinatix.com/driftwood/" near the top.
+- Requests under `/driftwood/` have the prefix taken off; `/driftwood` alone redirects to `/driftwood/`. Sign-in links, the after-sign-in redirect, invite links and static-file redirects keep the prefix.
+- The client calls the server and the live room with addresses relative to the page. The wiki's Play link is relative too.
+- No routes are listed in `wrangler.toml`, so deploys keep whatever the dashboard has.
+- Tests: local `wrangler dev`: pages, wiki, sign-up, sign-in link, save, `/api/boot`, invite link and live room at both the root and `/driftwood/`.
+- Save: nothing new.
+
+## v1.123: Graphics Low or High, Low by default
 Menu > Graphics took over from Battery saver. It is Low or High, kept per device in localStorage (`driftwood-gfx-v1`), not in the island save, so a phone and a computer can differ and a friend's island never changes it. A device that has never picked starts on Low; the one exception is a save where Battery saver had been switched back off by hand (`settings.saver === false`), which starts on High.
 Low: 1x resolution, no sun shadows, half the grass and clover, grass and flowers drawn out to 60 m instead of 85, every other cloud, half the rain and snow, half the bits in each puff, chimney smoke every 1.6 s instead of 0.8, and the sea's waves moved every other drawn frame.
 Fix along the way: `applyCover` now clears grass inside gardens across the whole batch, so switching Low to High no longer shows the hidden half of the grass growing through garden soil.

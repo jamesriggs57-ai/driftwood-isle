@@ -14,7 +14,7 @@ const G = () => window.__game;
 let B = null;
 
 /* ---------- saving ---------- */
-let ownVer = 0, hostVer = 0, pending = null, timer = null, inflight = null, lastWorld = '', blocked = false;
+let ownVer = 0, hostVer = 0, timer = null, dueAt = 0, dirty = false, inflight = null, lastWorld = '', blocked = false;
 // Last island copy we know the server has, per part. Used to merge when someone else changed the island meanwhile.
 let base = {};
 /* v1.103 the player part (bag, quests, clams, ...) as the server last had it. Only your own devices and tabs change it
@@ -67,6 +67,13 @@ function mergeWorld(S, server) {
   base = snap(server); return { took: changed.length, changed };
 }
 const own = () => B.mode === 'visit' ? B.own : null;
+// The friends list is reused for a minute (Friends tab and Portal Station), and dropped whenever you change it
+let friendsCache = null;
+async function friendsList() {
+  if (friendsCache && Date.now() - friendsCache.at < 60000) return friendsCache.r;
+  const r = await api('/api/friends'); if (r.ok) friendsCache = { at: Date.now(), r }; return r;
+}
+const dropFriends = () => { friendsCache = null; };
 
 export function setup(boot) {
   B = boot; B.flush = flush;   // the wizard's spells save and reload the island
@@ -74,25 +81,59 @@ export function setup(boot) {
   B.livePeers = () => [...peers.values()].map(p => ({ id: p.id, name: p.name }));   // v1.34: who's here, for group trips
   ownVer = (B.mode === 'visit' || B.mode === 'trip') ? B.ownVersion : (B.version || 0); hostVer = B.hostVersion || 0;
   // v1.26 boat trips: your bag and clams save to your own island's save; the trip island lives in this tab only
-  if (B.mode === 'trip') B.onSave = S => { try { sessionStorage.setItem('dw-trip-world', JSON.stringify({ ground: S.ground, cut: S.cut, stumps: S.stumps, plants: S.plants, day: S.day, placed: S.placed })); } catch {} queue(); };
-  if (B.mode === 'account') B.onSave = S => { cacheLocal(S); queue(); };
-  if (B.mode === 'visit') { base = snap(B.save); lastWorld = JSON.stringify(worldForPush(B.save)); B.onSave = () => queue(); }
-  if (B.mode === 'account' && B.save) { base = snap(B.save); lastAnnounced = J(pick(B.save, WORLD_KEYS)); }
-  pbase = psnap(B.mode === 'account' ? B.save : B.own);
+  if (B.mode === 'trip') B.onSave = S => { try { sessionStorage.setItem('dw-trip-world', JSON.stringify({ ground: S.ground, cut: S.cut, stumps: S.stumps, plants: S.plants, day: S.day, placed: S.placed })); } catch {} keepPending(S); queue(); };
+  if (B.mode === 'account') B.onSave = S => { keepPending(S); queue(); };
+  if (B.mode === 'visit') { base = snap(B.save); lastWorld = JSON.stringify(worldForPush(B.save)); B.onSave = S => { keepPending(S); queue(); }; }
+  // what the server has: normally the save we loaded, or the server's copy when boot.js picked up changes kept in this browser
+  const server = B.serverCopy || (B.mode === 'account' ? B.save : B.own);
+  if (B.mode === 'account' && B.save) { base = snap(server); lastAnnounced = J(pick(server, WORLD_KEYS)); }
+  pbase = psnap(server);
+  if (B.recovered) dirty = true;   // changes kept in this browser last time never reached the server: afterGame saves them
 }
 const pick = (o, keys) => Object.fromEntries(keys.filter(k => o[k] !== undefined).map(k => [k, o[k]]));
-function cacheLocal(S) { try { localStorage.setItem('driftwood-cloud-cache-' + B.user.id, JSON.stringify(S)); } catch {} }
-function queue() { if (blocked) return; clearTimeout(timer); timer = setTimeout(flush, 2000); }
+/* Fewer requests: the free Cloudflare plan allows 100,000 a day for all players together, and saving every couple of
+   seconds used most of them. Alone, your island saves online at most once a minute (30 seconds on a visit or trip), and
+   right away when you switch apps, close the tab, travel, trade or send mail. With anyone else in the room it saves
+   2 seconds after a change, as before, so live island sync stays quick. Every change is also kept in this browser at
+   once, so if the page is killed before it saves, boot.js picks it up next time (only if the server copy hasn't moved). */
+const pendKey = () => 'driftwood-cloud-pending-' + B.user.id;
+// your own save as it would be sent now: the whole island at home, or your own island plus your bag when away
+function ownCopy(S) {
+  if (B.mode === 'account') return S;
+  const mine = { ...B.own, ...pick(S, PLAYER_KEYS) };
+  if (B.mode === 'visit') mine.visits = { ...(B.own.visits || {}), [B.host.id]: { day: S.day } };
+  return mine;
+}
+function keepPending(S) { if (!B.user || blocked) return; try { localStorage.setItem(pendKey(), JSON.stringify({ v: ownVer, d: ownCopy(S) })); } catch {} }
+// saved: forget the copy kept in this browser, unless it was written on a newer version (another tab that saved since)
+function dropPending() { if (!B.user) return; try { const p = JSON.parse(localStorage.getItem(pendKey()) || 'null'); if (p && (p.v | 0) <= ownVer) localStorage.removeItem(pendKey()); } catch {} }
+function queue() {
+  if (blocked) return; dirty = true;
+  if (peers.size) { clearTimeout(timer); dueAt = Date.now() + 2000; timer = setTimeout(flush, 2000); return; }
+  const delay = B.mode === 'account' ? 60000 : 30000, at = Date.now() + delay;
+  if (timer && dueAt <= at) return;   // a save is already coming sooner
+  clearTimeout(timer); dueAt = at; timer = setTimeout(flush, delay);
+}
+// save only if something changed since the last save (switching apps, closing the tab)
+function flushIfDirty() { return dirty ? flush() : Promise.resolve(true); }
 
 // Push the current state to the server now. Resolves once it's stored (or failed).
 export function flush() {
-  clearTimeout(timer); if (blocked) return Promise.resolve(false); if (B.mode !== 'account' && B.mode !== 'visit' && B.mode !== 'trip') return Promise.resolve(true);
+  clearTimeout(timer); timer = null; if (blocked) return Promise.resolve(false); if (B.mode !== 'account' && B.mode !== 'visit' && B.mode !== 'trip') return Promise.resolve(true);
   // one push at a time, in order, so two pushes never race with the same version
   inflight = (inflight || Promise.resolve()).then(doFlush, doFlush);
   return inflight;
 }
 async function doFlush() {
   if (blocked) return false;
+  dirty = false;   // anything changed from here on marks it again
+  const ok = await pushNow();
+  if (ok) { if (dirty) keepPending(G().S); else dropPending(); }   // changed while saving: keep it under the new version
+  else if (!blocked) dirty = true;   // offline or a server hiccup: tried again on the next change or app switch; the copy in this browser stays
+  return ok;
+}
+async function pushNow() {
+  if (!G() || !G().S) return false;   // the game isn't running yet
   {
     const S = G().S;
     if (B.mode === 'account') {
@@ -171,7 +212,7 @@ async function doPull() {
 function pullWorld() { if (blocked) return; inflight = (inflight || Promise.resolve()).then(doPull, doPull).catch(() => {}); }
 function conflict(why) {
   blocked = true; clearTimeout(timer);
-  banner(`${why} Reload to get the latest copy. (Changes from the last few seconds here may be lost.)`, 'Reload', () => location.reload(), true);
+  banner(`${why} Reload to get the latest copy. (Your most recent changes here may be lost.)`, 'Reload', () => location.reload(), true);
 }
 
 /* ---------- live room ---------- */
@@ -189,12 +230,14 @@ function connect() {
     if (ev.code === 4000) return;   // opened in another tab
     setTimeout(connect, Math.min(30000, 1000 * 2 ** wsTries++)); };
 }
-const send = m => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); };
+// game and island-changed notes only go to the others in the room, so with nobody else here they are not sent at all
+const send = m => { if (!ws || ws.readyState !== 1) return; if (!peers.size && (m.t === 'game' || m.t === 'world')) return; ws.send(JSON.stringify(m)); };
 function onLive(m) {
   const net = G().net;
   switch (m.t) {
-    case 'hello': if (m.you) { myId = m.you; B.myId = m.you; } for (const p of m.peers) { peers.set(p.id, p); net.remoteUpsert(p.id, p.name, p.st); } renderHere(); break;
-    case 'join': peers.set(m.id, m); net.remoteUpsert(m.id, m.name); net.toast(`${m.name} ${m.id === liveOwner() ? 'is home' : 'arrived'}!`); renderHere(); break;
+    case 'hello': if (m.you) { myId = m.you; B.myId = m.you; } for (const p of m.peers) { peers.set(p.id, p); net.remoteUpsert(p.id, p.name, p.st); } if (peers.size && dirty) flush(); renderHere(); break;
+    case 'join': peers.set(m.id, m); lastPos = ''; if (dirty) flush();   // show the newcomer where we are and the latest island
+      net.remoteUpsert(m.id, m.name); net.toast(`${m.name} ${m.id === liveOwner() ? 'is home' : 'arrived'}!`); renderHere(); break;
     case 'leave': { const p = peers.get(m.id); peers.delete(m.id); net.remoteLeave(m.id); if (p) net.toast(`${p.name} left.`); if (trade && trade.with === m.id) trade = null; renderHere(); break; }
     case 'pos': { const p = peers.get(m.id); if (p) { p.st = m; net.remoteUpsert(m.id, p.name, m); } break; }
     case 'emote': net.remoteEmote(m.id === myId ? 'me' : m.id, m.e); break;
@@ -219,7 +262,7 @@ function applyServerBag(r) {
   try { const pb = JSON.parse(pbase || '{}'); pb.inv = r.inv; if (r.seen) pb.seen = r.seen; if (r.equip !== undefined) { if (r.equip === null) delete pb.equip; else pb.equip = r.equip; } pbase = psnap(pb); } catch {}
 }
 function tickPos() {
-  const g = G(); if (!g || !g.net.started || !ws || ws.readyState !== 1) return;
+  const g = G(); if (!g || !g.net.started || !ws || ws.readyState !== 1 || !peers.size) return;   // nobody to see it: send nothing
   const st = g.net.playerState(), k = JSON.stringify(st); if (k === lastPos) return; lastPos = k; send({ t: 'pos', ...st });
 }
 
@@ -257,13 +300,13 @@ async function renderPanel() {
         <button class="btn alt" id="logout">Sign out</button>
         <div style="margin-top:18px"><button class="btn sm alt" id="delAcct">Delete my account</button></div>`;
       $('#delAcct').onclick = async () => { const t = window.prompt ? window.prompt('This deletes your island, friends and mail for good. Type DELETE to confirm.') : null; if (t !== 'DELETE') return;
-        const r = await api('/api/me', { method: 'DELETE', body: { confirm: 'DELETE' } }); if (r.ok) { blocked = true; location.href = location.pathname; } else G().net.toast(r.error || 'Could not delete.'); };
+        const r = await api('/api/me', { method: 'DELETE', body: { confirm: 'DELETE' } }); if (r.ok) { blocked = true; try { localStorage.removeItem(pendKey()); } catch {} location.href = location.pathname; } else G().net.toast(r.error || 'Could not delete.'); };
       $('#logout').onclick = async () => { await flush(); await api('/api/auth/logout', { method: 'POST' }); try { localStorage.removeItem('dw-signedin'); } catch {} location.href = location.pathname; };
     }
   }
   if (panelTab === 'friends') {
     body.innerHTML = '<div class="muted">Loading...</div>';
-    const f = await api('/api/friends'); if (panelTab !== 'friends') return;
+    const f = await friendsList(); if (panelTab !== 'friends') return;
     const canInvite = B.mode === 'account';
     const inv = f.invitable || [];   // v1.55: friends who can't come over right now
     body.innerHTML = `${canInvite ? `<div class="notice"><b>Invite a friend</b><br><span class="muted">Only your friends and people you send a link to can visit. There's no way for strangers to find your island.</span>
@@ -285,7 +328,7 @@ async function renderPanel() {
       if (role.value === 'resident' && !confirmBox(`Residents can change or ruin your island. Only invite people you know in real life and trust. Invite ${nm} to live here?`)) return;
       bn.disabled = true; const r = await api('/api/invites/byname', { method: 'POST', body: { name: nm, role: role.value, standing: $('#invStand').value === '1' } }); bn.disabled = false;
       if (!r.ok) { $('#invOut').innerHTML = `<div class="muted" style="margin-top:6px;color:#c0503a">${esc(r.error || 'Could not send the invite. Try again.')}</div>`; return; }
-      $('#invName').value = ''; $('#invOut').innerHTML = `<div class="muted" style="margin-top:6px">Invite sent to ${esc(nm)}. Once they accept it in their mailbox, they'll show up here.</div>`; };
+      dropFriends(); $('#invName').value = ''; $('#invOut').innerHTML = `<div class="muted" style="margin-top:6px">Invite sent to ${esc(nm)}. Once they accept it in their mailbox, they'll show up here.</div>`; };
     const mk = $('#mkInv'); if (mk) mk.onclick = async () => {
       if (role.value === 'resident' && !confirmBox('Residents can change or ruin your island. Only invite people you know in real life and trust. Make a resident invite?')) return;
       const r = await api('/api/invites', { method: 'POST', body: { role: role.value, standing: $('#invStand').value === '1' } });
@@ -299,15 +342,15 @@ async function renderPanel() {
       b.disabled = true;
       const r = await api(`/api/friends/${b.dataset.inv}/invite`, { method: 'POST', body: { role: role.value, standing: $('#invStand').value === '1' } });
       if (!r.ok) { G().net.toast(r.error || 'Could not invite. Try again.'); b.disabled = false; return; }
-      G().net.toast(`Invited ${b.dataset.name}.${r.letter ? ' A letter is on its way to them.' : ''}`); renderPanel();
+      dropFriends(); G().net.toast(`Invited ${b.dataset.name}.${r.letter ? ' A letter is on its way to them.' : ''}`); renderPanel();
     });
     body.querySelectorAll('[data-visit]').forEach(b => b.onclick = async () => { await flush(); sessionStorage.setItem('dw-visit', b.dataset.visit); travelNote('visit', b.dataset.name); location.reload(); });
     body.querySelectorAll('[data-gift]').forEach(b => b.onclick = () => pickGift(b.dataset.gift, b.dataset.name, false));
-    body.querySelectorAll('[data-leave]').forEach(b => b.onclick = async () => { if (!confirmBox('Remove this island from your list? You would need a new invite to visit again.')) return; await api(`/api/links/${b.dataset.leave}/${B.user.id}`, { method: 'DELETE' }); renderPanel(); });
-    body.querySelectorAll('[data-revoke]').forEach(b => b.onclick = async () => { if (!confirmBox('Stop this friend from visiting your island?')) return; await api(`/api/links/${B.user.id}/${b.dataset.revoke}`, { method: 'DELETE' }); renderPanel(); });
+    body.querySelectorAll('[data-leave]').forEach(b => b.onclick = async () => { if (!confirmBox('Remove this island from your list? You would need a new invite to visit again.')) return; await api(`/api/links/${b.dataset.leave}/${B.user.id}`, { method: 'DELETE' }); dropFriends(); renderPanel(); });
+    body.querySelectorAll('[data-revoke]').forEach(b => b.onclick = async () => { if (!confirmBox('Stop this friend from visiting your island?')) return; await api(`/api/links/${B.user.id}/${b.dataset.revoke}`, { method: 'DELETE' }); dropFriends(); renderPanel(); });
     body.querySelectorAll('[data-role]').forEach(b => b.onclick = async () => { const to = b.dataset.r === 'resident' ? 'visitor' : 'resident';
       if (to === 'resident' && !confirmBox('Residents can change or ruin your island. Only do this for people you know in real life and trust.')) return;
-      await api(`/api/links/${B.user.id}/${b.dataset.role}`, { method: 'PATCH', body: { role: to, standing: b.dataset.s === '1' } }); renderPanel(); });
+      await api(`/api/links/${B.user.id}/${b.dataset.role}`, { method: 'PATCH', body: { role: to, standing: b.dataset.s === '1' } }); dropFriends(); renderPanel(); });
   }
   if (panelTab === 'here') renderHere();
 }
@@ -397,7 +440,7 @@ export function afterGame() {
     setTimeout(() => banner('Guest island: saved in this browser only, and it can be lost.' + (B.online ? ' Make an account to keep it safe.' : ''), B.online ? 'Make account' : null, () => { $('#netBanner').style.display = 'none'; openPanel('island'); }), 4000); }
   // the Portal Station (main.js) uses these to list islands, travel, and open the invite panel
   B.portal = { online: online(),
-    list: () => api('/api/friends'),
+    list: () => friendsList(),
     visit: async id => { await flush(); sessionStorage.setItem('dw-visit', id); location.reload(); },
     home: async () => { await flush(); travelNote('home'); location.href = location.pathname; },
     invite: () => openPanel('friends'), friends: () => openPanel('friends'), account: () => openPanel('island'),
@@ -412,7 +455,7 @@ export function afterGame() {
       open: async id => { await flush(); const r = await api(`/api/mail/${id}/claim`, { method: 'POST', body: { baseVersion: ownVer } });
         if (r.ok && r.inv) applyServerBag(r); return r; },
       // a friend invite sent by name: accept links you, either way the letter is cleared
-      accept: async (id, code) => { const a = await api(`/api/invites/${code}/accept`, { method: 'POST' });
+      accept: async (id, code) => { const a = await api(`/api/invites/${code}/accept`, { method: 'POST' }); dropFriends();
         if (!a.ok && a.status !== 410) return a;
         await api(`/api/mail/${id}/claim`, { method: 'POST', body: { baseVersion: ownVer } }); return a; },
       decline: id => api(`/api/mail/${id}/claim`, { method: 'POST', body: { baseVersion: ownVer } }),
@@ -421,12 +464,16 @@ export function afterGame() {
     // visiting: leave something in the host's mailbox (it shows up on their doorstep)
     giftHost: B.mode === 'visit' && B.host ? () => pickGift(B.host.id, B.host.name, false) : null };
   if (online() || tripRoom()) {
-    api('/api/me').then(r => { if (r.ok) { myId = r.user.id; B.myId = myId; } });
+    if (B.user) { myId = B.user.id; B.myId = myId; }   // known from startup, no extra request
     connect(); posTimer = setInterval(tickPos, 200);
     // mail check
     setTimeout(mailChanged, 4000);
-    addEventListener('pagehide', () => { flush(); });
-    document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); else if (B.mode === 'account') { pullWorld(); mailChanged(); } });   // v1.103 coming back to a tab: check for a newer save first
+  }
+  // saving online (home, visits and every boat trip, with or without friends along)
+  if (B.mode === 'account' || B.mode === 'visit' || B.mode === 'trip') {
+    if (B.recovered) setTimeout(() => flush(), 3000);   // the game is up: save what boot.js picked up from this browser
+    addEventListener('pagehide', () => { flushIfDirty(); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) flushIfDirty(); else if (B.mode === 'account') { pullWorld(); mailChanged(); } });   // v1.103 coming back to a tab: check for a newer save first
   }
 }
 // let the game send emotes from elsewhere later

@@ -34,7 +34,7 @@ export const PAGES = [
 
 /* ============================== GETTING STARTED ============================== */
 { id:'welcome', group:'start', title:'Welcome to Driftwood Isle', html:`
-<p>Driftwood Isle is a cozy island life game you play in the browser at <a href="/">vinatix.com</a>. You arrive with a tent, a few neighbors and a lot of open beach. From there you fish, catch bugs, dig fossils, grow gardens, build a house, fill a museum, grow a town, and eventually help every islander chase a dream of their own.</p>
+<p>Driftwood Isle is a cozy island life game you play in the browser at <a href="../">vinatix.com</a>. You arrive with a tent, a few neighbors and a lot of open beach. From there you fish, catch bugs, dig fossils, grow gardens, build a house, fill a museum, grow a town, and eventually help every islander chase a dream of their own.</p>
 <p>Catalog pages (fish, bugs, furniture and so on) are read straight from the game's own data, so their prices and seasons always match the game.</p>
 <h3>Your first days</h3>
 ${steps([
@@ -109,6 +109,8 @@ ${note('Guest mode caps your wallet at 10,000 clams. Make an account to lift it.
 <tr><td>House</td><td>Up to 12 squares, fewer styles</td><td>Up to 20 x 20, four floors</td></tr>
 <tr><td>Friends, trips, loans, income</td><td>No</td><td>Yes</td></tr></table>
 <p>Sign in with an emailed 6-digit code, no password. Making an account can carry your guest island over, or start fresh in the island maker. Hilly, mountainous and cliff islands get a waterfall.</p>
+<h3>Saving</h3>
+<p>An account island saves online as you play. On your own it saves about once a minute (every 30 seconds on a visit or boat trip). With someone else on the island it saves a couple of seconds after each change, so everyone sees the same island. It also saves right away when you switch apps, close the game, travel, trade, send mail or open a gift. Every change is kept in your browser straight away too, so if the game closes before it saves, you carry on from where you were the next time you open it on that device, as long as the island wasn't saved from another device in between.</p>
 <h3>Playing on more than one device</h3>
 <p>An account island is the same on every device. If you play on one device while the game is still open on another, the other one notices when you go back to it or when it next tries to save: it shows a short note, saves nothing, and reloads your newest save. Anything done in that older tab after you switched is not kept, so your progress on the device you were really playing on is never undone.</p>
 <h3>Loading</h3>

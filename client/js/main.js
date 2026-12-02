@@ -67,7 +67,7 @@ import { createRaces } from './party-race.js';   // races on a little race islan
 import { createCatch } from './party-catch.js';   // catch contests: fishing and bug tournaments, co-op catch goals
 import { buildPlot, buildStand, buildStore, buildTownHall, buildMuseumTier, buildCrop, buildStairs } from './models3.js';
 import { buildCottage, cottageStyle as COTTAGE_STYLE, mergeStatic } from './cottage.js';
-import { museumFit, museumGrown, museumShort, museumPlanWords, museumTierOf, museumShow, museumLayout, buildMuseumHall, buildDesk, buildBench, buildPalm, buildCenterpiece, buildShellCase, shellSlots, buildPedestal, fossilModel, shellModel, buildFossilCase, fossilCaseSlots, caseFossilModel, FCASE_TOP, buildTank, buildTankView } from './museum.js';
+import { museumFit, museumGrown, museumShort, museumPlanWords, museumTierOf, museumShow, museumLayout, buildMuseumHall, buildDesk, buildBench, buildPalm, buildCenterpiece, buildShellCase, shellSlots, buildPedestal, fossilModel, shellModel, buildFossilCase, fossilCaseSlots, caseFossilModel, FCASE_TOP, buildTank, buildTankView, freeTank, DOOR_HALF } from './museum.js';
 import { buildShopBuilding, buildMuseum, buildKeeper, buildMossby, buildExhibit, buildTower, buildWizard } from './models2.js';
 import { hasUpstairs, winAt, winKey, trelAt, balcAt, buildCustomHouse, buildHomeInterior, planGrid, planCells, planProblem, fixDoor, linkKey, linkOf, defaultExt, defaultRoom,
   NFLOORS, FLOOR_KEYS, STAIR_KEYS, FLOOR_NAME, FLOOR_SHORT, floorOf, floorHas, topFloor, stairsOf, shiftPlan, ex as hex_, ez as hez_, ix as hix_, iz as hiz_, cellInside, ridgeOf, cellRects,
@@ -2434,24 +2434,48 @@ if (S.museum.tier===undefined) S.museum.tier=museumTierNow();
 const museumKey = () => JSON.stringify(S.museum.st2)+'|'+S.museum.tier;
 let museumEnt=null, thistle=null;
 const museumRoom=()=>ROOMS.museum;
+// v1.12x the museum is three rooms: the entrance hall (fossils, beach finds, Professor Thistle) with the aquarium wing
+// through a doorway on its left and the insectarium wing on its right. Only the room you're in is drawn, and a wing's
+// tanks are built the first time you walk into it (then kept, until what's on display there changes).
+const MUSEUM_ROOMS=['museum','museumfish','museumbug'], WING_ROOM={ fish:'museumfish', bug:'museumbug' }, WING_IDX={ fish:92, bug:93 };
+const isMuseumRoom = id => MUSEUM_ROOMS.includes(id);
 function buildMuseumAll(){
   const t=S.museum.tier, LY=museumLayout(S.museum.st2), W=LY.W, D=LY.D;
   if (museumEnt) museumEnt.remove(); setRects('museum',[]); clearMuseumEnts();
   museumEnt=placeBuilding('museum', PLACES.museum[0], PLACES.museum[1], buildMuseumTier(t), 'Enter', ()=>enterRoom('museum')); museumEnt.tier=t; museumEnt.key=museumKey();
-  clearRoom('museum');
-  const [ox,oz]=roomOrigin(11), container=new THREE.Group(); container.visible=false; scene.add(container);
-  const shell=buildMuseumHall(LY); shell.position.set(ox,0,oz); container.add(shell);
-  const put=(m,x,z,ry=0)=>{ m.position.set(ox+x,0,oz+z); m.rotation.y=ry; container.add(m); return m; };
-  put(buildDesk(), LY.desk[0], LY.desk[1], Math.PI);
-  for (const [x,z,ry] of LY.benches) put(buildBench(), x, z, ry);
-  for (const [x,z] of LY.plants) put(buildPalm(), x, z);
-  put(buildShellCase(LY.shells.len, LY.shells.slots), LY.shells.x, LY.shells.z);
-  if (LY.center) put(buildCenterpiece(t), LY.center.x, LY.center.z);
-  ROOMS.museum={ id:'museum', ox, oz, w:W, d:D, group:container, shell, spec:{ mood:'museum' }, layout:LY, entry:[ox, oz+D/2-1.2], exit:[museumEnt.doorPt[0], museumEnt.doorPt[1]+0.2], bed:[ox,oz],
-    walk:(x,z)=>{ const lx=x-ox, lz=z-oz; if (!(Math.abs(lx)<W/2-0.4 && lz>-D/2+0.4 && lz<D/2-0.05)) return false; for (const b of LY.blocks) if (lx>b[0]-0.28 && lx<b[2]+0.28 && lz>b[1]-0.28 && lz<b[3]+0.28) return false; return true; } };
+  for (const id of MUSEUM_ROOMS) clearRoom(id);
+  const exit=[museumEnt.doorPt[0], museumEnt.doorPt[1]+0.2];
+  const blocked=(L, lx, lz)=>{ for (const b of L.blocks) if (lx>b[0]-0.28 && lx<b[2]+0.28 && lz>b[1]-0.28 && lz<b[3]+0.28) return true; return false; };
+  // a side doorway is walkable right up to the wall line, where you step through
+  const inDoor=(L, lx, lz)=>{ for (const s of ['L','R']){ const z=L.doors[s]; if (z==null) continue; if (Math.abs(lz-z)<DOOR_HALF-0.35 && (s==='L' ? lx<0 : lx>0) && Math.abs(lx)<L.W/2+0.25) return true; } return false; };
+  const room=(id, idx, L)=>{ const [ox,oz]=roomOrigin(idx), container=new THREE.Group(); container.visible=false; scene.add(container);
+    const shell=buildMuseumHall(L); shell.position.set(ox,0,oz); container.add(shell);
+    const R=ROOMS[id]={ id, ox, oz, w:L.W, d:L.D, group:container, shell, spec:{ mood:'museum' }, layout:L, entry:[ox, oz+L.D/2-1.2], exit, bed:[ox,oz],
+      walk:(x,z)=>{ const lx=x-ox, lz=z-oz; if (inDoor(L, lx, lz)) return true; if (!(Math.abs(lx)<L.W/2-0.4 && lz>-L.D/2+0.4 && lz<L.D/2-0.05)) return false; return !blocked(L, lx, lz); },
+      // walking through a side doorway takes you to the room beyond it
+      pass:(x,z)=>{ const lx=x-ox, lz=z-oz; for (const p of L.passages){ const dz=L.doors[p.wall]; if (Math.abs(lz-dz)<DOOR_HALF && (p.wall==='L' ? lx<-L.W/2+0.3 : lx>L.W/2-0.3)) return p.kind==='hall' ? 'museum' : WING_ROOM[p.kind]; } return null; } };
+    if (id!=='museum'){ R.entry=[ox+L.side*(L.W/2-1.1), oz+L.zDoor]; R.exitCheck=()=>false; }
+    const put=(m,x,z,ry=0)=>{ m.position.set(ox+x,0,oz+z); m.rotation.y=ry; container.add(m); return m; };
+    for (const [x,z,ry] of L.benches) put(buildBench(), x, z, ry);
+    for (const [x,z] of L.plants) put(buildPalm(), x, z);
+    return { R, put }; };
+  const H=room('museum', 11, LY), ox=H.R.ox, oz=H.R.oz;
+  H.put(buildDesk(), LY.desk[0], LY.desk[1], Math.PI);
+  H.put(buildShellCase(LY.shells.len, LY.shells.slots), LY.shells.x, LY.shells.z);
+  if (LY.center) H.put(buildCenterpiece(t), LY.center.x, LY.center.z);
+  for (const k of ['fish','bug']) if (LY.wings[k]) room(WING_ROOM[k], WING_IDX[k], LY.wings[k]);
   thistle=new Keeper(KEEPERS.thistle, ox+LY.keeper[0], oz+LY.keeper[1], ()=>talkCurator());
   if (typeof spawnExhibits==='function') spawnExhibits();
 }
+// Step through a doorway from one museum room to the next: you come out just inside the matching doorway, facing in
+let museumStep=false;
+function museumGo(to){ if (museumStep || !ROOMS[to]) return; const from=World.inside; museumStep=true; stopMove(); Snd.door();
+  fade(()=>{ museumStep=false; const R=ROOMS[to], L=R.layout; World.inside=to; for (const k in ROOMS) ROOMS[k].group.visible=(k===to);
+    let x, z, face;
+    if (to==='museum'){ const k=from==='museumbug'?'bug':'fish', s=k==='fish'?-1:1; x=R.ox+s*(L.W/2-1.1); z=R.oz+L.zDoor; face=s<0?Math.PI/2:-Math.PI/2; }
+    else { x=R.entry[0]; z=R.entry[1]; face=L.side>0?-Math.PI/2:Math.PI/2; }
+    player.pos.set(x,0,z); player.face=face; player.obj.rotation.y=face; camTarget.copy(player.pos); R.cutState=null;
+    if (to!=='museum') loadWing(to); updateSky(); updateCamera(1); }); }
 
 // Keep room around every building for the biggest it can grow, so trees never end up inside a bigger version later
 KEEPOUT.push([PLACES.museum[0], PLACES.museum[1]+0.5, 8.4], [PLACES.shop[0], PLACES.shop[1], 4.8], [PLACES.aquarium[0], PLACES.aquarium[1], 5.9], [PLACES.garden[0], PLACES.garden[1], 6.1]);
@@ -2461,7 +2485,7 @@ for (const R of RESIDENTS) if (!isOrig(R.id) && R.home) KEEPOUT.push([R.home[0],
 // Shops, museum and town hall go up once the day is set (the store shelves need today's stock)
 function initTownBuildings(){ buildStoreAll(); for (const id of ['aquarium','garden']) buildShop(id); buildMuseumAll(); buildHall(); buildPlaza(); refreshSmoke(); }
 let rebuildOnExit={};   // a shop you're standing in is rebuilt when you step outside
-function rebuildPlace(id){ const room = id==='general'?'store':id; if (World.inside===room){ rebuildOnExit[id]=true; return; }
+function rebuildPlace(id){ const room = id==='general'?'store':id; if (World.inside===room || (id==='museum' && isMuseumRoom(World.inside))){ rebuildOnExit[id]=true; return; }
   if (id==='general') buildStoreAll(); else if (id==='museum') buildMuseumAll(); else if (id==='hall') buildHall(); else buildShop(id); }
 
 /* ---------- Town hall ---------- */
@@ -7056,7 +7080,7 @@ function updateSky(){
     sky.visible=stars.visible=moon.visible=false; scene.background=new THREE.Color(0x2e2420); scene.fog.color.setHex(0x2e2420); scene.fog.near=60; scene.fog.far=200;
     hemi.color.setHex(0xfff0dc); hemi.groundColor.setHex(0x8a6a50); hemi.intensity=1.6-World.night*0.35; sun.color.setHex(0xfff0dc); sun.intensity=1.3; sunDir.set(0.3,1,0.45).normalize();
     if (homeFloorOf(World.inside)>=0 && S.home && S.home.built){ hemi.color.setHex(0xfff0dc); hemi.groundColor.setHex(0x6a5040); hemi.intensity=LT.amb-World.night*0.2; sun.color.setHex(0xfff0dc); sun.intensity=LT.sun; sunDir.set(0.3,1,0.45).normalize(); }
-    if (World.inside==='museum'){ hemi.color.setHex(0xffe4c4); hemi.groundColor.setHex(0x5a3e2c); hemi.intensity=0.85; sun.color.setHex(0xffdcb0); sun.intensity=0.6; sunDir.set(0.15,1,0.35).normalize(); }
+    if (isMuseumRoom(World.inside)){ hemi.color.setHex(0xffe4c4); hemi.groundColor.setHex(0x5a3e2c); hemi.intensity=0.85; sun.color.setHex(0xffdcb0); sun.intensity=0.6; sunDir.set(0.15,1,0.35).normalize(); }
     if (World.inside==='tower'){ hemi.color.setHex(0xf0e6ff); hemi.groundColor.setHex(0x4e4060); hemi.intensity=1.25-World.night*0.15; sun.color.setHex(0xffe4c4); sun.intensity=0.85; sunDir.set(0.2,1,0.4).normalize(); }   // v1.47 Wendell's workroom
     if (World.inside==='towertop'){ const n=World.night; hemi.color.setHex(n>0.5?0xd0d4ff:0xfff4e4); hemi.groundColor.setHex(0x4e4060); hemi.intensity=1.45-n*0.35; sun.color.setHex(n>0.5?0xc8d0ff:0xfff0dc); sun.intensity=1.1-n*0.45; sunDir.set(0.3,1,0.5).normalize(); }
     renderer.toneMappingExposure = 1.15*(S.settings.bright||1);
@@ -8145,23 +8169,33 @@ class Exhibit extends Ent {
 // A whole aquarium tank or terrarium. Walk up and press View (or click it) for the fullscreen view.
 // v1.68 a tank is shared: T.group is made fresh from what's on display (its name, theme, specimens and "?" spots).
 class MuseumTank extends Ent {
-  constructor(T, R){ super('tank', R.ox+T.x, R.oz+T.z, 0.5); this.T=T; this.solid=false; this.reach=T.len/2+1.2;
+  constructor(T, R){ super('tank', R.ox+T.x, R.oz+T.z, 0.5); this.T=T; this.R=R; this.solid=false; this.reach=T.len/2+1.2;
     this.have=T.group.have; const g=buildTank(T.group, T.len, this.have); g.rotation.y=T.rot; this.attach(g); }
   label(){ return 'View'; }
   act(){ openTankView(this); }
-  update(dt,t){ const u=this.obj.userData; if (u.update && World.inside==='museum') u.update(t,dt); }
+  update(dt,t){ const u=this.obj.userData; if (u.update && World.inside===this.R.id) u.update(t,dt); }
+  remove(k){ super.remove(k); if (this.obj) freeTank(this.obj); }
 }
 const exhibits={}, museumTanks=[], exhibitQ=[]; let exhibitJob=false;
-// Fossil models are made while you're in the museum, about 8 ms of work a frame. Each one is made once a session and
-// copied after that (models.js), so later visits fill in at once.
-function queueExhibit(fn){ exhibitQ.push(fn); if (exhibitJob) return; exhibitJob=true;
-  FX.add(()=>{ if (World.inside!=='museum') return true; const t0=performance.now();
-    do { const f=exhibitQ.shift(); try { if (f) f(); } catch(e){ console.warn(e); } } while (exhibitQ.length && performance.now()-t0<8);
+const wingTanks={ fish:[], bug:[] }, wingKey={ fish:null, bug:null };
+// Fossil models and wing tanks are made while you're in the museum, about 8 ms of work a frame, the room you're in first.
+// Each fossil model is made once a session and copied after that (models.js), so later visits fill in at once.
+function queueExhibit(fn, room='museum'){ exhibitQ.push({ fn, room }); if (exhibitJob) return; exhibitJob=true;
+  FX.add(()=>{ if (!isMuseumRoom(World.inside)) return true; const t0=performance.now();
+    do { let i=exhibitQ.findIndex(q=>q.room===World.inside); if (i<0) i=0; const q=exhibitQ.splice(i,1)[0]; try { if (q) q.fn(); } catch(e){ console.warn(e); } } while (exhibitQ.length && performance.now()-t0<8);
     if (exhibitQ.length) return true; exhibitJob=false; return false; }); }
-function clearMuseumEnts(){ exhibitQ.length=0; for (const id in exhibits){ exhibits[id].remove(); delete exhibits[id]; } for (const e of museumTanks) e.remove(); museumTanks.length=0; }
-// Everything on display is rebuilt together (cheap, and only when something changes)
-function spawnExhibits(){ const R=museumRoom(); if (!R || !R.layout) return; clearMuseumEnts(); const LY=R.layout, show=museumShowNow();
-  for (const T of LY.tanks){ const grp=show.tanks[T.kind][T.index]; if (grp) museumTanks.push(new MuseumTank({ ...T, group:grp }, R)); }
+function clearWing(k){ for (let i=exhibitQ.length-1;i>=0;i--) if (exhibitQ[i].room===WING_ROOM[k]) exhibitQ.splice(i,1); for (const e of wingTanks[k]) e.remove(); wingTanks[k].length=0; wingKey[k]=null; }
+function clearMuseumEnts(){ exhibitQ.length=0; for (const id in exhibits){ exhibits[id].remove(); delete exhibits[id]; } for (const e of museumTanks) e.remove(); museumTanks.length=0; clearWing('fish'); clearWing('bug'); }
+// A wing's tanks: built when you walk in (one at a time, a few frames apart), and again only if what's on show there changed
+function loadWing(id){ const k=id==='museumfish'?'fish':id==='museumbug'?'bug':null, R=ROOMS[id]; if (!k || !R) return;
+  const tanks=museumShowNow().tanks[k], key=JSON.stringify(tanks.map(t=>[t.name, t.have])); if (wingKey[k]===key) return;
+  clearWing(k); wingKey[k]=key;
+  for (const T of R.layout.tanks){ const grp=tanks[T.index]; if (!grp) continue;
+    queueExhibit(()=>{ if (ROOMS[id]!==R) return; wingTanks[k].push(new MuseumTank({ ...T, group:grp }, R)); }, id); } }
+// The hall's exhibits are rebuilt together (cheap, and only when something changes); a wing you're standing in is refreshed too
+function spawnExhibits(){ const R=museumRoom(); if (!R || !R.layout) return;
+  exhibitQ.splice(0, exhibitQ.length, ...exhibitQ.filter(q=>q.room!=='museum')); for (const id in exhibits){ exhibits[id].remove(); delete exhibits[id]; } for (const e of museumTanks) e.remove(); museumTanks.length=0;
+  const LY=R.layout, show=museumShowNow();
   // v1.65: fossil models come in a few per frame once you're inside (80 of them would freeze a phone for seconds)
   LY.pedestals.forEach((p,i)=>{ const id=show.peds[i]||null, g=buildPedestal(id, p.h, true, !!id);
     const e=exhibits[id||('ped'+i)]=new Exhibit(id, R.ox+p.x, R.oz+p.z, g, null, 'fossil');
@@ -8172,7 +8206,10 @@ function spawnExhibits(){ const R=museumRoom(); if (!R || !R.layout) return; cle
     sc.ids.forEach((id,i)=>{ if (!sl[i]) return; const g=new THREE.Group(), e=exhibits[id]=new Exhibit(id, R.ox+c.x+sl[i][0], R.oz+c.z+sl[i][1], g, null, 'fossil');
       queueExhibit(()=>{ const m=caseFossilModel(id); m.position.y=FCASE_TOP+m.userData.h/2+0.005; g.add(m); m.traverse(k=>{ k.userData.ent=e; }); }); }); });
   const sl=shellSlots(LY.shells.len, LY.shells.slots); show.shown.shell.forEach((id,i)=>{ if (!sl[i]) return; const m=shellModel(id), g=new THREE.Group(); m.position.y=0.89+m.userData.h/2; g.add(m);
-    exhibits[id]=new Exhibit(id, R.ox+LY.shells.x+sl[i][0], R.oz+LY.shells.z+sl[i][1], g, null, 'shell'); }); }
+    exhibits[id]=new Exhibit(id, R.ox+LY.shells.x+sl[i][0], R.oz+LY.shells.z+sl[i][1], g, null, 'shell'); });
+  // a wing that was built but now shows something else is rebuilt next time you walk in (or now, if you're in it)
+  for (const k of ['fish','bug']){ if (wingKey[k]===null) continue; if (World.inside===WING_ROOM[k]) loadWing(WING_ROOM[k]); else {
+    const key=JSON.stringify(show.tanks[k].map(t=>[t.name, t.have])); if (key!==wingKey[k]) clearWing(k); } } }
 // a fossil glass case (just furniture; each fossil in it is its own Exhibit)
 class MuseumCase extends Ent {
   constructor(R, x, z, obj){ super('fcase', R.ox+x, R.oz+z, 0.5); this.solid=false; this.attach(obj); }
@@ -8208,7 +8245,7 @@ body.tankOpen #hud,body.tankOpen #grade{visibility:hidden}
 #tankView .tvChip.sel{border-color:#fff;box-shadow:0 0 0 3px #f2b84a}
 `; document.head.appendChild(st); }
 function openTankView(ent){
-  if (tankView || tankZoom) return; const T=ent.T, R=museumRoom(); stopMove(); hideHint();
+  if (tankView || tankZoom) return; const T=ent.T, R=ent.R||museumRoom(); stopMove(); hideHint();
   const c=new THREE.Vector3(R.ox+T.x, 1.42, R.oz+T.z), n=new THREE.Vector3(T.front[0]-T.x, 0, T.front[1]-T.z).normalize();
   tankZoom={ t:0, from:camera.position.clone(), to:c.clone().addScaledVector(n, 2.9).setY(1.8), look:c, lookFrom:camTarget.clone() };
   Snd.pop(); document.body.classList.add('tankOpen'); player.obj.visible=false;
@@ -10577,7 +10614,7 @@ function movePlayer(dt,t){
   } else if (sledding){ /* sitting on the sled */ } else if (riding){ u.legs[0].rotation.x=-0.9; u.legs[1].rotation.x=-0.9; u.arms[0].rotation.x=-0.9; u.arms[1].rotation.x=-0.9; } else { u.legs.forEach(l=>l.rotation.x*=0.8); u.body.position.y*=0.8; u.arms[0].rotation.x*=0.8;
     u.arms[1].rotation.x = player.act>0 ? -Math.sin(player.act/0.35*Math.PI)*1.6 : (Fishing.state!=='idle'?-1.1:(S.equip?-0.3:u.arms[1].rotation.x*0.8)); }
   player.act=Math.max(0,player.act-dt);
-  if (World.inside && !buildMode){ const R=ROOMS[World.inside]; if (R.exitCheck ? R.exitCheck(player.pos.x,player.pos.z) : (player.pos.z > R.oz+R.d/2-0.35 && Math.abs(player.pos.x-R.ox)<1.3)) exitRoom(); }
+  if (World.inside && !buildMode){ const R=ROOMS[World.inside]; const to=R.pass && R.pass(player.pos.x,player.pos.z); if (to) museumGo(to); else if (R.exitCheck ? R.exitCheck(player.pos.x,player.pos.z) : (player.pos.z > R.oz+R.d/2-0.35 && Math.abs(player.pos.x-R.ox)<1.3)) exitRoom(); }
   player.pos.y=lerp(player.pos.y, World.inside?0:groundY(player.pos.x,player.pos.z), Math.min(1,dt*14));
   player.obj.position.copy(player.pos);
   let d=player.face-player.obj.rotation.y; d=Math.atan2(Math.sin(d),Math.cos(d)); player.obj.rotation.y+=d*Math.min(1,dt*12);
@@ -11109,7 +11146,7 @@ function runWorldSync(){
     syncPend.clear();
   }
 }
-window.__game = { v113:{ HOLI, refreshPlazaMid, buildPlaza, festDay, festOn, festLevel, eventTalk, holidayShelf, holidayPresent, holidayGift, refreshFest, get plazaMid(){ return plazaMid; } }, v140:EN.dev, v140b:BN.dev, v123:{ toolPitch, pitchTool, buyTool, talkShop, get storeVisit(){ return storeVisit; } }, v120:{ track, checkAch, achValue, grantWear, ownsWear, openAchievements, makeFavor, rollFavors, favorChoices, npcOf, clothesStock, wardrobeOwned, get Q(){ return Q; } }, party:PARTY, race:RACE, v119:{ tierPick, openChest, townCap:()=>townCap() }, v13:{ shopStock:w=>shopStock(w), learnPlan, rareRoll, knowsPlan, unfoundPlans, stockWeight, RARE_WORK, GroundItem, ShopItem, Furniture }, v1:{ scene, camera, OUT, updateSky, updateHUD, snowPass, SNOW_U, townNewDay, applyTown, talkHall, openHallPanel, buildPlaza, refreshStoreItems, buildStoreAll, buildShop, buildMuseumAll, spawnExhibits, mentorMoment, teachWoodworking, openCraft, doCook, nearStation, toggleSled, setSled, get sledding(){ return sledding; }, sledV, eatFood, Plant, fullBagCatch, KB, landSeaTap, terraLand, LAMPS:()=>LAMPS, hasUpstairs, ShopItem, Stairs, get exhibits(){ return exhibits; }, onDisplay, museumNeeds, museumExpand, museumFitState, museumTanks, renderer, nearestEnt:()=>nearestEnt(), doAction:()=>doAction(), openTankView, closeTankView, get tankView(){ return tankView; }, KEEPOUT, dayKeyOf, World, startPlacing, checkPlace, get placing(){ return placing; }, FX, homeStock, buyHome, draftUnowned, get homeRack(){ return homeRack; }, openShop, openBuild:(o)=>openBuild(o), closeBuild, get buildMode(){ return buildMode; }, ents, Tree, Stump, Weed, Bug, bugs, player, interact, layoutBar, pickNote, itemToast, reel, Fishing, fishes, spawnFish, WU, relayout, enterRoom:(id)=>enterRoom(id), trees }, get S(){ return S; }, dbg:{ setCine:(c)=>{ cine=c; }, showChoices:(t,c)=>showChoices(t,c), dialog:(...a)=>dialog(...a), setRiding:(v)=>setRiding(v), enterRoom:(id)=>enterRoom(id), openBuild:()=>openBuild(), rooms:()=>Object.keys(ROOMS), get yaw(){ return camYaw; }, set yaw(v){ camYaw=v; }, get riding(){ return riding; }, get snow(){ return SNOW_U.value; }, setWeather:(w)=>{ weatherOverride=w; World.weather=w; snowT=0; }, get dlg(){ return !!dlgState; } }, walkable, blocked, groundY, launchRag, ragdolls, swing, meBody, refreshPortals, portalArches, get portalEnt(){ return portalEnt; }, enterRoom, PLACES, net:{ party:(id,d)=>{ if (d && d.cc) CATCH.onNet(id,d); else if (d && typeof d.k==='string' && d.k.slice(0,2)==='R:') RACE.onNet(id,d); else PARTY.onNet(id,d); }, trip:(id,name,d)=>onTripNet(id,name,d), bonked, visibleRemotes:()=>[...remotes.values()].filter(r=>r.obj.visible).map(r=>[r.name,+r.pos.x.toFixed(1),+r.pos.z.toFixed(1)]), remoteUpsert, remotePos, remoteLeave, remoteEmote, playerState, setInventory, toast:(m)=>toast(m), updateHUD:()=>updateHUD(), get started(){ return started; } }, ITEMS, itemThumb:(id)=>thumb(id), layoutInfo:()=>({ id:LAYOUT_ID, PLACES, PATHS, LOT, rects:RECTS.map(r=>r.slice(0,4)), lot:lotRect() }), terrainH:(x,z)=>rawHeight(x,z), terrainSlope:(x,z)=>hillSlope(x,z), interact, spawnBug:(id,x,z)=>new Bug(id,x,z), tapOdds:()=>Object.fromEntries(Object.keys(TAP_BASE).map(k=>[k, +tapChance({rarity:k}).toFixed(2)])), placingObj:()=>placing&&placing.m, toScreen:v=>{ const p=v.clone().project(camera); return [(p.x*0.5+0.5)*innerWidth, (-p.y*0.5+0.5)*innerHeight]; }, rebuildHome:()=>{ buildPlayerHouse(); rebuildHomeRoom(); }, openBuild, closeBuild, get buildMode(){ return buildMode; }, talkShop, openDonate, talkCurator, spawnMossby, onFelled, findPath, startPlacing, LOT, RECTS, shopEnts, museumEnt, houseEnt:()=>houseEnt, Time, player, ents, ITEMS, residents, World, ROOMS, goTo, handleTap, doAction, updateSky, rollDay, spawnDaily, castAt, Fishing, fishes, bugs, openBag, openBook, openShop, openBoard, openMenu, openCraft, doCraft, WOODWORK, enterRoom, exitRoom, equip, startLayout, endLayout, trees, applyControls, magic:{ startMagic, endMagic, landTap, magicPlace, castMagic, get mode(){ return magicMode; }, raiseTower, talkWizard, drinkPotion, potionOn, luckW, rollFavors, Q, favorChoices, findTowerSpot, get tower(){ return towerEnt; }, PLACES, TERRA, FALLS } };
+window.__game = { v113:{ HOLI, refreshPlazaMid, buildPlaza, festDay, festOn, festLevel, eventTalk, holidayShelf, holidayPresent, holidayGift, refreshFest, get plazaMid(){ return plazaMid; } }, v140:EN.dev, v140b:BN.dev, v123:{ toolPitch, pitchTool, buyTool, talkShop, get storeVisit(){ return storeVisit; } }, v120:{ track, checkAch, achValue, grantWear, ownsWear, openAchievements, makeFavor, rollFavors, favorChoices, npcOf, clothesStock, wardrobeOwned, get Q(){ return Q; } }, party:PARTY, race:RACE, v119:{ tierPick, openChest, townCap:()=>townCap() }, v13:{ shopStock:w=>shopStock(w), learnPlan, rareRoll, knowsPlan, unfoundPlans, stockWeight, RARE_WORK, GroundItem, ShopItem, Furniture }, v1:{ scene, camera, OUT, updateSky, updateHUD, snowPass, SNOW_U, townNewDay, applyTown, talkHall, openHallPanel, buildPlaza, refreshStoreItems, buildStoreAll, buildShop, buildMuseumAll, spawnExhibits, mentorMoment, teachWoodworking, openCraft, doCook, nearStation, toggleSled, setSled, get sledding(){ return sledding; }, sledV, eatFood, Plant, fullBagCatch, KB, landSeaTap, terraLand, LAMPS:()=>LAMPS, hasUpstairs, ShopItem, Stairs, get exhibits(){ return exhibits; }, onDisplay, museumNeeds, museumExpand, museumFitState, get museumTanks(){ return [...museumTanks, ...wingTanks.fish, ...wingTanks.bug]; }, wingTanks, loadWing, museumGo, MUSEUM_ROOMS, museumQ:()=>[exhibitQ.length, exhibitJob], renderer, nearestEnt:()=>nearestEnt(), doAction:()=>doAction(), openTankView, closeTankView, get tankView(){ return tankView; }, KEEPOUT, dayKeyOf, World, startPlacing, checkPlace, get placing(){ return placing; }, FX, homeStock, buyHome, draftUnowned, get homeRack(){ return homeRack; }, openShop, openBuild:(o)=>openBuild(o), closeBuild, get buildMode(){ return buildMode; }, ents, Tree, Stump, Weed, Bug, bugs, player, interact, layoutBar, pickNote, itemToast, reel, Fishing, fishes, spawnFish, WU, relayout, enterRoom:(id)=>enterRoom(id), trees }, get S(){ return S; }, dbg:{ setCine:(c)=>{ cine=c; }, showChoices:(t,c)=>showChoices(t,c), dialog:(...a)=>dialog(...a), setRiding:(v)=>setRiding(v), enterRoom:(id)=>enterRoom(id), openBuild:()=>openBuild(), rooms:()=>Object.keys(ROOMS), get yaw(){ return camYaw; }, set yaw(v){ camYaw=v; }, get riding(){ return riding; }, get snow(){ return SNOW_U.value; }, setWeather:(w)=>{ weatherOverride=w; World.weather=w; snowT=0; }, get dlg(){ return !!dlgState; } }, walkable, blocked, groundY, launchRag, ragdolls, swing, meBody, refreshPortals, portalArches, get portalEnt(){ return portalEnt; }, enterRoom, PLACES, net:{ party:(id,d)=>{ if (d && d.cc) CATCH.onNet(id,d); else if (d && typeof d.k==='string' && d.k.slice(0,2)==='R:') RACE.onNet(id,d); else PARTY.onNet(id,d); }, trip:(id,name,d)=>onTripNet(id,name,d), bonked, visibleRemotes:()=>[...remotes.values()].filter(r=>r.obj.visible).map(r=>[r.name,+r.pos.x.toFixed(1),+r.pos.z.toFixed(1)]), remoteUpsert, remotePos, remoteLeave, remoteEmote, playerState, setInventory, toast:(m)=>toast(m), updateHUD:()=>updateHUD(), get started(){ return started; } }, ITEMS, itemThumb:(id)=>thumb(id), layoutInfo:()=>({ id:LAYOUT_ID, PLACES, PATHS, LOT, rects:RECTS.map(r=>r.slice(0,4)), lot:lotRect() }), terrainH:(x,z)=>rawHeight(x,z), terrainSlope:(x,z)=>hillSlope(x,z), interact, spawnBug:(id,x,z)=>new Bug(id,x,z), tapOdds:()=>Object.fromEntries(Object.keys(TAP_BASE).map(k=>[k, +tapChance({rarity:k}).toFixed(2)])), placingObj:()=>placing&&placing.m, toScreen:v=>{ const p=v.clone().project(camera); return [(p.x*0.5+0.5)*innerWidth, (-p.y*0.5+0.5)*innerHeight]; }, rebuildHome:()=>{ buildPlayerHouse(); rebuildHomeRoom(); }, openBuild, closeBuild, get buildMode(){ return buildMode; }, talkShop, openDonate, talkCurator, spawnMossby, onFelled, findPath, startPlacing, LOT, RECTS, shopEnts, museumEnt, houseEnt:()=>houseEnt, Time, player, ents, ITEMS, residents, World, ROOMS, goTo, handleTap, doAction, updateSky, rollDay, spawnDaily, castAt, Fishing, fishes, bugs, openBag, openBook, openShop, openBoard, openMenu, openCraft, doCraft, WOODWORK, enterRoom, exitRoom, equip, startLayout, endLayout, trees, applyControls, magic:{ startMagic, endMagic, landTap, magicPlace, castMagic, get mode(){ return magicMode; }, raiseTower, talkWizard, drinkPotion, potionOn, luckW, rollFavors, Q, favorChoices, findTowerSpot, get tower(){ return towerEnt; }, PLACES, TERRA, FALLS } };
 window.__game.net.applyWorld = applyWorld;
 window.__game.mailbox = { refresh:()=>refreshMail(), open:()=>openMailbox(), get mail(){ return netMail; }, get ent(){ return mailEnt; }, get pkg(){ return pkgEnt; } };
 window.__game.v1105 = { refreshBath, placeVents, get S3B(){ return S3B; } };   // v1.105 test hooks

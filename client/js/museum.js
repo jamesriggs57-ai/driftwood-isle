@@ -146,11 +146,15 @@ export function museumShow(st, don){
   out.shown.shell=byTime(don,'shell').slice(0, SHELL_CAP[st.shell?1:0]);
   return out; }
 
-/* ---------- Layout (room coordinates: door at +z, back wall at -z) ---------- */
+/* ---------- Layout (room coordinates: door at +z, back wall at -z) ----------
+   The museum is three rooms. You walk into the entrance hall: Professor Thistle's desk, the beach finds and the fossils.
+   A doorway in its left wall leads to the aquarium wing (the fish tanks) and one in its right wall to the insectarium
+   wing (the terrariums). Only one room is drawn at a time, and a wing's tanks are built the first time you walk in. */
 export const FCASE_LEN=3.4, FCASE_DEP=1.3;
-const SLOT=TANK_LEN+0.6, PED_ROW=2.3, PED_GAP=2.3, CASE_ROW=2.6, CASE_GAP=1.2, WIDTHS=[11, 15, 19, 23];
-const TANK0=3.6;   // the tank rows start this far in from the front wall (clear of the curator's desk)
-const centerW = W => W-5.8;   // the middle strip between the two tank aisles
+const SLOT=TANK_LEN+0.6, PED_ROW=2.3, PED_GAP=2.3, CASE_ROW=2.6, CASE_GAP=1.2, WIDTHS=[11, 13, 15, 17, 19, 21];
+const SIDE=1.5;                 // a clear walkway this wide down each side of the hall, to the wing doorways
+const centerW = W => W-2*SIDE;  // the middle strip the fossils use
+export const DOOR_HALF=1.3;     // every museum doorway is 2.6 wide
 const pedPerRow = W => Math.max(2, Math.floor((centerW(W)-1.24)/PED_GAP)+1);
 const casesPerRow = W => Math.max(1, Math.floor((centerW(W)+CASE_GAP)/(FCASE_LEN+CASE_GAP)));
 // depth the middle needs, back wall to the front: fossil rows, the beach case, then room for the desk
@@ -159,26 +163,27 @@ function middle(W, st){
   const zPed0=1.3, pedEnd=zPed0+(pr-1)*PED_ROW+0.62, zCase0=pedEnd+1.35+FCASE_DEP/2, caseEnd=cr?zCase0+(cr-1)*CASE_ROW+FCASE_DEP/2:pedEnd;
   const zShell=caseEnd+1.6+0.6;
   return { pr, cr, zPed0, pedEnd, zCase0, caseEnd, zShell, need:zShell+0.62+4.2 }; }
+const emptyRoom = () => ({ tanks:[], pedestals:[], fcases:[], shells:null, blocks:[], benches:[], plants:[], cols:[], zones:[], signs:[], sconces:[], lights:[], doors:{}, passages:[], desk:null, keeper:null, center:null });
+// The entrance hall. Returns its layout with .wings = { fish, bug }, the layout of each wing (null if it has no tanks).
 export function museumLayout(st){
-  const L={ tanks:[], pedestals:[], fcases:[], shells:null, blocks:[], benches:[], plants:[], cols:[], zones:[], signs:[], sconces:[], lights:[], desk:null, keeper:null, center:null };
-  const nT=Math.max(st.fish, st.bug), dTanks=Math.max(10.5, TANK0+nT*SLOT+0.6);
-  // the narrowest hall whose middle is no longer than the tank rows; if none is, the narrowest that makes the middle shortest
-  let W=WIDTHS[0], best=1e9; for (const w of WIDTHS){ const n=middle(w, st).need; if (n<=dTanks+1.0){ W=w; break; } if (n<best-0.01){ best=n; W=w; } }
-  const M=middle(W, st), D=Math.max(dTanks, M.need), front=D/2, back=-D/2, cw=centerW(W);
-  const wings={ fish:st.fish>1, bug:st.bug>1 }, fd=M.caseEnd+0.9, zLB=back+fd;
-  Object.assign(L, { W, D, front, back, zLB, W0:W, wings, fd, cw });
-  // floors: a tiled aisle along each tank row, stone under the fossils, planks and a rug down the middle
-  const run0=front-TANK0+0.2, run1=front-TANK0-nT*SLOT-0.2, aisle=2.6;
-  if (st.fish) L.zones.push({ x0:-W/2, z0:front-TANK0-st.fish*SLOT-0.2, x1:-W/2+aisle, z1:run0, floor:'fish' });
-  if (st.bug) L.zones.push({ x0:W/2-aisle, z0:front-TANK0-st.bug*SLOT-0.2, x1:W/2, z1:run0, floor:'bug' });
-  L.zones.push({ x0:-W/2+aisle, z0:back, x1:W/2-aisle, z1:zLB, floor:'fossil' });
-  L.zones.push({ x0:-W/2+aisle, z0:zLB, x1:W/2-aisle, z1:front, floor:'planks', rug:true });
-  // tanks: fish down the left wall, bugs down the right, front to back
-  for (const [k,s] of [['fish',-1],['bug',1]]){ const x=s*(W/2-0.75), rot=s<0?Math.PI/2:-Math.PI/2, z1=front-TANK0;
-    for (let i=0;i<st[k];i++){ const z=z1-SLOT*(i+0.5);
-      L.tanks.push({ kind:k, index:i, x, z, len:TANK_LEN, rot, front:[x-s*0.95, z] }); L.blocks.push([x-0.62, z-TANK_LEN/2-0.08, x+0.62, z+TANK_LEN/2+0.08]);
-      L.sconces.push({ wall:s<0?'L':'R', at:z-TANK_LEN/2-0.3 }, { wall:s<0?'L':'R', at:z+TANK_LEN/2+0.3 }); }
-    const zm=z1-SLOT*st[k]/2; L.signs.push({ wall:s<0?'L':'R', at:zm, text:st[k]>1?(k==='fish'?'Aquarium':'Insectarium'):MIX_GROUPS[k].name, w:st[k]>1?3.0:2.6 }); }
+  const L=emptyRoom();
+  // the narrowest hall that is no deeper than it is wide (give or take); if none is, the one with the shortest middle
+  let W=WIDTHS[0], best=1e9; for (const w of WIDTHS){ const n=middle(w, st).need; if (n<=w+2){ W=w; break; } if (n<best-0.01){ best=n; W=w; } }
+  const M=middle(W, st), grown=st.fish>1 || st.bug>1 || st.ped>PED_STEP || st.cases>1 || !!st.shell;
+  // once the museum has grown at all the hall gets room for a fountain between the fossils and the beach finds
+  const D=Math.max(12, M.need+(grown?4.6:0)), front=D/2, back=-D/2, cw=centerW(W), fd=M.caseEnd+0.9, zLB=back+fd, zDoor=front-5.4;
+  Object.assign(L, { kind:'hall', W, D, front, back, zLB, W0:W, fd, cw, zDoor });
+  L.wings={ fish:st.fish>0 ? wingLayout('fish', st.fish) : null, bug:st.bug>0 ? wingLayout('bug', st.bug) : null };
+  L.walls={ L:WALL_C.left, R:WALL_C.right, B:WALL_C.back, F:WALL_C.front };
+  // floors: stone under the fossils, planks and a rug from there to the door, tiles at each wing doorway
+  L.zones.push({ x0:-W/2, z0:back, x1:W/2, z1:zLB, floor:'fossil' });
+  L.zones.push({ x0:-W/2, z0:zLB, x1:W/2, z1:front, floor:'planks', rug:true });
+  for (const [k,s] of [['fish',-1],['bug',1]]) if (L.wings[k]){ const wall=s<0?'L':'R';
+    L.doors[wall]=zDoor; L.passages.push({ wall, at:zDoor, kind:k });
+    L.zones.push({ x0:s<0?-W/2:W/2-1.3, z0:zDoor-DOOR_HALF, x1:s<0?-W/2+1.3:W/2, z1:zDoor+DOOR_HALF, floor:k });
+    L.signs.push({ wall, at:zDoor, text:k==='fish'?'Aquarium':'Insectarium', w:2.8 });
+    L.sconces.push({ wall, at:zDoor-DOOR_HALF-0.55 }, { wall, at:zDoor+DOOR_HALF+0.55 }); }
+  for (const wall of ['L','R']) for (let z=zDoor-DOOR_HALF-0.55-4.6; z>back+1.2; z-=4.6) L.sconces.push({ wall, at:z });
   // fossils: pedestals at the back, then the glass cases
   const ppr=pedPerRow(W), cpr=casesPerRow(W);
   for (let r=0;r<M.pr;r++){ const cnt=Math.min(ppr, st.ped-r*ppr), z=back+M.zPed0+r*PED_ROW;
@@ -187,17 +192,46 @@ export function museumLayout(st){
     const x=-(inRow-1)*(FCASE_LEN+CASE_GAP)/2+k*(FCASE_LEN+CASE_GAP), z=back+M.zCase0+r*CASE_ROW;
     L.fcases.push({ x, z, len:FCASE_LEN }); L.blocks.push([x-FCASE_LEN/2-0.05, z-FCASE_DEP/2-0.05, x+FCASE_LEN/2+0.05, z+FCASE_DEP/2+0.05]); }
   const big=st.ped>PED_STEP || st.cases>1; L.signs.push({ wall:'B', at:0, text:big?'Fossil Hall':'Fossils', w:big?3.0:2.2 });
+  L.mural=true;
   // beach finds near the door
   { const len=st.shell?3.6:2.0, z=front-4.8; L.shells={ x:0, z, len, slots:SHELL_CAP[st.shell?1:0] }; L.blocks.push([-len/2-0.2, z-0.62, len/2+0.2, z+0.62]); }
-  // the free middle between the fossils and the beach case: a fountain once there's room, then benches facing the tanks
-  { let z0=back+fd+0.4, z1=front-4.8-0.62-0.6;
-    if (z1-z0>=4.2){ const cz=z1-2.0; L.center={ x:0, z:cz }; L.blocks.push([-1.75,cz-1.75,1.75,cz+1.75]); z1=cz-1.75-0.8; }
-    for (let z=z1-1.0; z-1.0>=z0; z-=4.2){ L.benches.push([0, z, 0]); L.blocks.push([-0.42, z-1.0, 0.42, z+1.0]); } }
+  // the free middle between the fossils and the beach case: a fountain with a bench each side once there's room
+  { const z0=back+fd+0.4, z1=front-4.8-0.62-0.6;
+    if (z1-z0>=4.2){ const cz=z1-2.0; L.center={ x:0, z:cz }; L.blocks.push([-1.75,cz-1.75,1.75,cz+1.75]);
+      if (cw/2>=3.1) for (const s of [-1,1]){ L.benches.push([s*2.65, cz, 0]); L.blocks.push([s*2.65-0.42, cz-1.0, s*2.65+0.42, cz+1.0]); } } }
   // warm lights down the middle, one every 9 or so
-  { const n=Math.min(4, Math.max(1, Math.round(D/9))); for (let i=0;i<n;i++) L.lights.push([0, back+D*(i+0.5)/n]); }
+  { const n=Math.min(3, Math.max(1, Math.round(D/9))); for (let i=0;i<n;i++) L.lights.push([0, back+D*(i+0.5)/n]); }
   // Professor Thistle's desk by the door, plants in the front corners
   L.desk=[-3.3, front-2.3]; L.keeper=[-3.3, front-3.15]; L.blocks.push([-4.6, front-2.75, -2.0, front-1.85]);
   for (const x of [-W/2+0.9, W/2-0.9]){ const z=front-1.0; L.plants.push([x,z]); L.blocks.push([x-0.45,z-0.45,x+0.45,z+0.45]); }
+  L.doors.F=true;
+  return L;
+}
+/* A wing: a gallery of tanks along both long walls. The doorway from the hall is in the wall nearest the hall
+   (the fish wing's right wall, the bug wing's left wall), just inside the front corner. Tank 0 is on the far wall,
+   straight ahead as you walk in, then they alternate: far wall, near wall, far wall... */
+export const WING_W=9;
+function wingLayout(kind, n){
+  const L=emptyRoom(), W=WING_W, far=kind==='fish'?-1:1, near=-far, nf=Math.ceil(n/2), nn=Math.floor(n/2);
+  const FAR0=0.6, NEAR0=3.2;   // where each tank row starts, in from the front wall (the near row starts past the doorway)
+  const D=Math.max(8.4, Math.max(FAR0+nf*SLOT, NEAR0+nn*SLOT)+0.6), front=D/2, back=-D/2, zDoor=front-1.7, dw=near<0?'L':'R', fw=far<0?'L':'R';
+  Object.assign(L, { kind, W, D, front, back, zDoor, side:near });
+  L.walls = kind==='fish' ? { L:WALL_C.left, R:WALL_C.left, B:WALL_C.left, F:WALL_C.front } : { L:WALL_C.right, R:WALL_C.right, B:WALL_C.right, F:WALL_C.front };
+  L.doors[dw]=zDoor; L.passages.push({ wall:dw, at:zDoor, kind:'hall' });
+  L.zones.push({ x0:-W/2, z0:back, x1:W/2, z1:front, floor:'planks', rug:true });
+  for (let i=0;i<n;i++){ const onFar=i%2===0, k=Math.floor(i/2), s=onFar?far:near, x=s*(W/2-0.75), rot=s<0?Math.PI/2:-Math.PI/2;
+    const z=front-(onFar?FAR0:NEAR0)-SLOT*(k+0.5);
+    L.tanks.push({ kind, index:i, x, z, len:TANK_LEN, rot, front:[x-s*0.95, z] }); L.blocks.push([x-0.62, z-TANK_LEN/2-0.08, x+0.62, z+TANK_LEN/2+0.08]);
+    L.sconces.push({ wall:s<0?'L':'R', at:z-TANK_LEN/2-0.3 }, { wall:s<0?'L':'R', at:z+TANK_LEN/2+0.3 }); }
+  // tiles along each tank row
+  for (const s of [far, near]){ const cnt=s===far?nf:nn; if (!cnt) continue; const z1=front-(s===far?FAR0:NEAR0)+0.2;
+    L.zones.push({ x0:s<0?-W/2:W/2-2.4, z0:z1-cnt*SLOT-0.4, x1:s<0?-W/2+2.4:W/2, z1, floor:kind }); }
+  L.signs.push({ wall:'B', at:0, text:kind==='fish'?'Aquarium':'Insectarium', w:3.0 });
+  L.painting = kind==='fish' ? 'ocean' : 'meadow';
+  L.signs.push({ wall:dw, at:zDoor, text:'Entrance Hall', w:2.6 });
+  // benches down the middle, facing the tanks
+  for (let z=front-NEAR0-2.0; z-1.0>=back+2.2; z-=4.6){ L.benches.push([0, z, 0]); L.blocks.push([-0.42, z-1.0, 0.42, z+1.0]); }
+  { const nl=Math.min(3, Math.max(1, Math.round(D/8))); for (let i=0;i<nl;i++) L.lights.push([0, back+D*(i+0.5)/nl]); }
   return L;
 }
 export function colPoints(c){ const out=[];
@@ -264,8 +298,13 @@ const tileTex = (key, a, b, line) => ctex('m:tile'+key, 128, 128, (x,w,h)=>{ con
   for (let j=0;j<2;j++) for (let i=0;i<2;i++){ x.fillStyle=(i+j)%2?a:b; x.fillRect(i*64,j*64,64,64); x.globalAlpha=0.12; for (let k=0;k<30;k++){ x.fillStyle=r()<0.5?'#fff':'#000'; x.fillRect(i*64+r()*64, j*64+r()*64, 2+r()*4, 1+r()*2); } x.globalAlpha=1; }
   x.strokeStyle=line; x.lineWidth=2; for (let k=0;k<=2;k++){ x.beginPath(); x.moveTo(k*64,0); x.lineTo(k*64,h); x.stroke(); x.beginPath(); x.moveTo(0,k*64); x.lineTo(w,k*64); x.stroke(); } }, true);
 const FLOORS = { fish:()=>tileTex('fish','#5f7478','#6a8084','#3e4e52'), bug:()=>tileTex('bug','#a86a4a','#b8785a','#6e4430'), fossil:()=>tileTex('fossil','#cdbf9e','#d8cbac','#9a8a6a') };
+// The shell of one museum room (the entrance hall or a wing): floors, walls, doorways, signs, sconces and lights.
+// L.doors: F (true: the front door outside), L and R (room z of a doorway in that side wall, to the next room).
+const PASS_GLOW = { fish:0x8fd4f0, bug:0xc8e890, hall:0xffd9a0 };
+const passGlowTex = () => ctex('m:passglow', 64, 128, (x,w,h)=>{ const g=x.createLinearGradient(0,0,0,h); g.addColorStop(0,'rgba(255,255,255,.55)'); g.addColorStop(0.55,'rgba(255,255,255,.95)'); g.addColorStop(1,'rgba(255,255,255,.7)'); x.fillStyle=g; x.fillRect(0,0,w,h);
+  const v=x.createLinearGradient(0,0,w,0); v.addColorStop(0,'rgba(0,0,0,.35)'); v.addColorStop(0.2,'rgba(0,0,0,0)'); v.addColorStop(0.8,'rgba(0,0,0,0)'); v.addColorStop(1,'rgba(0,0,0,.35)'); x.fillStyle=v; x.fillRect(0,0,w,h); });
 export function buildMuseumHall(L){
-  const g=new THREE.Group(), H=3.7, { W, D, back, front } = L;
+  const g=new THREE.Group(), H=3.7, { W, D, back, front } = L, WC=L.walls;
   const floor=mk(G.box(W,0.1,D), new THREE.MeshStandardMaterial({ map:rep(floorTex(), W/3.4, D/3.4), roughness:0.55, metalness:0.0 }), 0,-0.05,0,g); floor.castShadow=false;
   for (const zn of L.zones){ const w=zn.x1-zn.x0, d=zn.z1-zn.z0, cx=(zn.x0+zn.x1)/2, cz=(zn.z0+zn.z1)/2;
     if (zn.floor!=='planks'){ const f=noShadow(mk(G.box(w,0.012,d), new THREE.MeshStandardMaterial({ map:rep(FLOORS[zn.floor](), w/1.6, d/1.6), roughness:0.45 }), cx,0.006,cz,g)); f.receiveShadow=true; }
@@ -278,28 +317,40 @@ export function buildMuseumHall(L){
   // v1.34: the side walls (side=true) fit between the front and back walls instead of running through them, and
   // their trim stops where the back and front trim begins. Before, the corners had two copies of every molding in
   // the same spot, and the crown molding's top sat exactly level with the wall's top, so edges shimmered.
-  const wall=(len, color, x, z, ry, nx, nz, door, side)=>{
+  // door: null, or where the doorway's middle is along the wall (wall-local x)
+  const wall=(len, color, x, z, ry, nx, nz, door, side, pass)=>{
     const grp=new THREE.Group(); grp.position.set(x,0,z); grp.rotation.y=ry; g.add(grp); const hide=[];
-    const pieces = door ? [[-(len/2+1.3)/2, (len/2-1.3)], [(len/2+1.3)/2, (len/2-1.3)]] : [[0,len]];
-    const tin = side ? 0.24 : 0;   // trim inset at each end of a side wall
-    for (const [cx,l] of pieces){ if (l<=0.01) continue;
-      mk(G.box(side?l-0.08:l,1.05,0.24), new THREE.MeshStandardMaterial({ map:rep(panelTex(), l/1.8, 1), roughness:0.6 }), cx,0.525,0.02,grp);
+    // wall pieces [from, to, from is a corner, to is a corner]
+    const pieces = door==null ? [[-len/2, len/2, true, true]] : [[-len/2, door-DOOR_HALF, true, false], [door+DOOR_HALF, len/2, false, true]];
+    const tin = side ? 0.24 : 0;   // trim inset at each corner end of a side wall
+    for (const [a,b,ca,cb] of pieces){ const l=b-a; if (l<=0.01) continue; const cx=(a+b)/2;
+      const pa=side&&ca?0.04:0, pb=side&&cb?0.04:0; mk(G.box(l-pa-pb,1.05,0.24), new THREE.MeshStandardMaterial({ map:rep(panelTex(), l/1.8, 1), roughness:0.6 }), cx+(pa-pb)/2,0.525,0.02,grp);
       mk(G.box(l,H-1.05,0.2), new THREE.MeshStandardMaterial({ map:rep(wallTex(color), l/1.4, (H-1.05)/1.4), roughness:0.9 }), cx,1.05+(H-1.05)/2,0,grp);
-      const tl = side ? l-2*tin : l+0.04;   // front/back trim pokes just past the wall's ends so their end faces never coincide
-      mk(G.box(tl,0.08,0.3), trimWood(), cx,1.085,0.04,grp); mk(G.box(tl,0.2,0.32), M(0xf0e4cc), cx,H-0.08,0.05,grp); mk(G.box(tl,0.12,0.28), trimWood(), cx,0.07,0.04,grp); }
-    if (door){ mk(G.box(2.6,H-2.55,0.22), new THREE.MeshStandardMaterial({ map:rep(wallTex(color), 2, 1), roughness:0.9 }), 0,2.55+(H-2.55)/2,0,grp);
-      for (const s of [-1,1]) mk(G.box(0.18,2.6,0.34), trimWood(), s*1.3,1.3,0.04,grp); mk(G.box(2.96,0.22,0.36), trimWood(), 0,2.62,0.04,grp); }
+      // front/back trim pokes just past the wall's ends so their end faces never coincide
+      const ta = side ? (ca?tin:0) : (ca?-0.02:0), tb = side ? (cb?tin:0) : (cb?-0.02:0), tl=l-ta-tb, tx=cx+(ta-tb)/2;
+      mk(G.box(tl,0.08,0.3), trimWood(), tx,1.085,0.04,grp); mk(G.box(tl,0.2,0.32), M(0xf0e4cc), tx,H-0.08,0.05,grp); mk(G.box(tl,0.12,0.28), trimWood(), tx,0.07,0.04,grp); }
+    if (door!=null){ mk(G.box(DOOR_HALF*2,H-2.55,0.22), new THREE.MeshStandardMaterial({ map:rep(wallTex(color), 2, 1), roughness:0.9 }), door,2.55+(H-2.55)/2,0,grp);
+      for (const s of [-1,1]) mk(G.box(0.18,2.6,0.34), trimWood(), door+s*DOOR_HALF,1.3,0.04,grp); mk(G.box(DOOR_HALF*2+0.36,0.22,0.36), trimWood(), door,2.62,0.04,grp); }
+    // a doorway to the next room: a short passage behind it, lit at the far end in that room's colour
+    if (pass){ const p=new THREE.Group(); p.position.set(door,0,0); grp.add(p); const pd=1.5, wd=DOOR_HALF*2;
+      noShadow(mk(G.box(wd+0.2,0.1,pd), new THREE.MeshStandardMaterial({ map:rep(floorTex(), 0.8, 0.5), roughness:0.6 }), 0,-0.05,-pd/2-0.1,p));
+      for (const s of [-1,1]) noShadow(mk(G.box(0.1,2.6,pd), new THREE.MeshStandardMaterial({ map:rep(wallTex(color), 1, 2), roughness:0.9 }), s*(DOOR_HALF+0.05),1.3,-pd/2-0.1,p));
+      noShadow(mk(G.box(wd+0.2,0.1,pd), M(0x3a2a20,{roughness:0.9}), 0,2.6,-pd/2-0.1,p));
+      noShadow(mk(plane(wd,2.6), basic({ map:passGlowTex(), color:PASS_GLOW[pass]||0xffd9a0, toneMapped:false }), 0,1.3,-pd-0.05,p)); }
     cutWalls.push({ meshes:[grp], hide, nx, nz }); return { grp, hide }; };
-  const small=!L.wings.fish && !L.wings.bug && !L.fd;
-  const WL={ L:wall(D, L.wings.fish?WALL_C.left:WALL_C.small, -W/2-0.1, 0, Math.PI/2, -1, 0, false, true), R:wall(D, L.wings.bug?WALL_C.right:WALL_C.small, W/2+0.1, 0, -Math.PI/2, 1, 0, false, true),
-    B:wall(W+0.4, L.fd?WALL_C.back:WALL_C.small, 0, back-0.1, 0, 0, -1) };
-  wall(W+0.4, WALL_C.front, 0, front+0.1, Math.PI, 0, 1, true);
+  const dz=L.doors||{}, pk=w=>{ const q=(L.passages||[]).find(p=>p.wall===w); return q ? q.kind : null; };
+  // side walls: wall-local x runs along -z on the left wall and +z on the right
+  const WL={ L:wall(D, WC.L, -W/2-0.1, 0, Math.PI/2, -1, 0, dz.L!=null ? -dz.L : null, true, pk('L')),
+    R:wall(D, WC.R, W/2+0.1, 0, -Math.PI/2, 1, 0, dz.R!=null ? dz.R : null, true, pk('R')),
+    B:wall(W+0.4, WC.B, 0, back-0.1, 0, 0, -1, null, false, null) };
+  wall(W+0.4, WC.F, 0, front+0.1, Math.PI, 0, 1, dz.F ? 0 : null, false, null);
   const along=(w, at)=> w==='L' ? -at : w==='R' ? at : at;   // wall-local x for a room coordinate along that wall
   // section signs: dark wood with gold letters
-  for (const sg of L.signs){ const Wl=WL[sg.wall], s=new THREE.Group(); s.position.set(along(sg.wall,sg.at), sg.wall==='B'&&L.fd?3.12:3.0, 0.16); Wl.grp.add(s); Wl.hide.push(s);
+  const topB = L.mural || L.painting;
+  for (const sg of L.signs){ const Wl=WL[sg.wall], s=new THREE.Group(); s.position.set(along(sg.wall,sg.at), sg.wall==='B'&&topB?3.12:3.0, 0.16); Wl.grp.add(s); Wl.hide.push(s);
     mk(G.box(sg.w,0.5,0.06), trimWood(), 0,0,0,s); noShadow(mk(plane(sg.w-0.12,0.42), new THREE.MeshStandardMaterial({ map:textPlate(sg.text,'',512,96,'wood'), roughness:0.5, metalness:0.2 }), 0,0,0.035,s)); }
-  // a mural behind the fossils once they have their own hall: an old sea, in warm sepia
-  if (L.fd){ const mt=ctex('m:mural', 512, 160, (x,w,h)=>{ const gr=x.createLinearGradient(0,0,0,h); gr.addColorStop(0,'#d9b98a'); gr.addColorStop(1,'#b48a5a'); x.fillStyle=gr; x.fillRect(0,0,w,h);
+  // a mural behind the fossils: an old sea, in warm sepia
+  if (L.mural){ const mt=ctex('m:mural', 512, 160, (x,w,h)=>{ const gr=x.createLinearGradient(0,0,0,h); gr.addColorStop(0,'#d9b98a'); gr.addColorStop(1,'#b48a5a'); x.fillStyle=gr; x.fillRect(0,0,w,h);
       x.fillStyle='rgba(90,55,30,.35)'; x.beginPath(); x.moveTo(0,h); for (let i=0;i<=w;i+=16) x.lineTo(i, h*0.72-Math.sin(i*0.02)*14-Math.sin(i*0.07)*6); x.lineTo(w,h); x.fill();
       x.strokeStyle='rgba(90,55,30,.4)'; x.lineWidth=3; for (const [cx,cy,r] of [[80,70,26],[400,60,20],[250,95,14]]){ x.beginPath(); for (let a=0;a<TAU*2.6;a+=0.1){ const rr=r*a/(TAU*2.6); x.lineTo(cx+Math.cos(a)*rr, cy+Math.sin(a)*rr); } x.stroke(); }
       x.fillStyle='rgba(90,55,30,.3)'; for (const [cx,cy] of [[170,50],[330,40],[460,85]]){ x.beginPath(); x.ellipse(cx,cy,22,8,-0.2,0,TAU); x.fill(); x.beginPath(); x.moveTo(cx-20,cy); x.lineTo(cx-34,cy-9); x.lineTo(cx-34,cy+9); x.fill(); }
@@ -307,19 +358,21 @@ export function buildMuseumHall(L){
     const mw=Math.min(W-6, 11), mu=new THREE.Group(); mu.position.set(0,2.05,0.13); WL.B.grp.add(mu); WL.B.hide.push(mu);
     mk(G.box(mw+0.2,1.55,0.05), M(0xb8904a,{ metalness:0.6, roughness:0.35 }), 0,0,0,mu); noShadow(mk(plane(mw,1.4), new THREE.MeshStandardMaterial({ map:mt, roughness:0.9 }), 0,0,0.03,mu));
     L.sconces.push({ wall:'B', at:-mw/2-0.5 }, { wall:'B', at:mw/2+0.5 }); }
-  // brass wall sconces beside the cases
+  // a wing's back wall: a big framed painting of where its animals live
+  if (L.painting){ const pw=Math.min(W-4, 5.2), pa=new THREE.Group(); pa.position.set(0,1.95,0.13); WL.B.grp.add(pa); WL.B.hide.push(pa);
+    mk(G.box(pw+0.24,1.7,0.06), M(0xb8904a,{ metalness:0.6, roughness:0.35 }), 0,0,0,pa); noShadow(mk(plane(pw,1.46), basic({ map:backdrop(L.painting) }), 0,0,0.035,pa));
+    L.sconces.push({ wall:'B', at:-pw/2-0.5 }, { wall:'B', at:pw/2+0.5 }); }
+  // brass wall sconces beside the cases (none in a doorway)
   const seen=new Set();
   for (const sc0 of L.sconces){ const key=sc0.wall+Math.round(sc0.at*4); if (seen.has(key)) continue; seen.add(key);
+    const dw=dz[sc0.wall]; if (typeof dw==='number' && Math.abs(sc0.at-dw)<DOOR_HALF+0.3) continue;
+    if (sc0.wall!=='B' && (sc0.at>front-0.4 || sc0.at<back+0.4)) continue;
     const Wl=WL[sc0.wall], sc=new THREE.Group(); sc.position.set(along(sc0.wall,sc0.at),2.55,0.14); Wl.grp.add(sc); Wl.hide.push(sc);
     mk(G.box(0.16,0.24,0.05), brass(), 0,0,0.05,sc); const arm=mk(G.cyl(0.02,0.02,0.22,6), brass(), 0,0.04,0.16,sc); arm.rotation.x=Math.PI/2;
     mk(ocyl(0.06,0.11,0.14,12), new THREE.MeshStandardMaterial({ color:0xfff0d0, emissive:0xffc070, emissiveIntensity:1.2, side:THREE.DoubleSide }), 0,0.12,0.27,sc);
     glowBall(sc, 0,0.12,0.3, 0.9, 0xffc080, 0.55); lightPool(sc, 1.6,1.9, 0,0.1,0.02, 0xffb070, 0.22, true); }
-  // colonnades between the main room and each hall
-  for (const c of L.cols) for (const [x,z] of colPoints(c)){ const p=new THREE.Group(); p.position.set(x,0,z); g.add(p);
-    mk(G.box(0.5,0.22,0.5), M(0xe0d4bc,{roughness:0.4}), 0,0.11,0,p); mk(G.cyl(0.17,0.2,H-0.6,14), M(0xf0e6d2,{roughness:0.35}), 0,0.22+(H-0.6)/2,0,p);
-    mk(G.box(0.48,0.2,0.48), M(0xe0d4bc,{roughness:0.4}), 0,H-0.28,0,p); mk(G.box(0.56,0.08,0.56), M(0xf2e8d4,{roughness:0.5}), 0,H-0.14,0,p); }
   // the room's own lights: warm and low, so the cases glow
-  for (const [x,z] of L.lights){ const l=new THREE.PointLight(0xffd6a0, small?22:26, small?13:16, 1.4); l.position.set(x,3.0,z); g.add(l); }
+  for (const [x,z] of L.lights){ const l=new THREE.PointLight(0xffd6a0, 26, 16, 1.4); l.position.set(x,3.0,z); g.add(l); }
   g.userData.cutWalls=cutWalls; return g;
 }
 
@@ -449,11 +502,11 @@ export function buildTank(group, len, have){
   lightPool(g, len*0.9, hgt*0.95, 0,y0+hgt*0.55,-Dp/2+0.06, fish?0xbfe8ff:0xfff0c0, fish?0.22:0.16, true);
   // specimens
   for (const id of have){ const it=ITEMS[id];
-    if (fish){ const m=wrapModel(id, SIZE_ROOM[it.size]||0.28, 'x'); inner.add(m); const bottom=BOT2.has(id) || !!m.userData.u.bottom;
+    if (fish){ const m=wrapModel(id, SIZE_ROOM[it.size]||0.28, 'x'); m.userData.live=true; inner.add(m); const bottom=BOT2.has(id) || !!m.userData.u.bottom;
       const A={ m, ph:r()*TAU, w:0.25+r()*0.25, ax:len/2-0.25-(SIZE_ROOM[it.size]||0.28)/2, az:Dp/2-0.22, y: bottom?0.12+m.userData.h/2+0.04:0.3+r()*(hgt-0.7), bob:r()*TAU, bottom };
       anims.push((t)=>{ const s=t*A.w+A.ph, x=Math.sin(s)*A.ax, z=Math.sin(s*2+A.bob)*A.az*0.6, dx=Math.cos(s)*A.ax, dz=Math.cos(s*2+A.bob)*A.az*1.2;
         A.m.position.set(x, A.y+(A.bottom?0:Math.sin(t*0.9+A.bob)*0.06), z); A.m.rotation.y=Math.atan2(-dz,dx); const tl=A.m.userData.u.tail; if (tl) tl.rotation.y=Math.sin(t*7+A.ph)*0.35; if (A.m.userData.u.idle) A.m.userData.u.idle(t); }); }
-    else { const w=bugMove(it), m=wrapModel(id, it.model.w ? (BUG_SIZE[w]||0.2) : bugLen(it)*0.25); inner.add(m); const fly=['fly','moth','dragon'].includes(w)||(w==='beetle'&&it.model.glow);
+    else { const w=bugMove(it), m=wrapModel(id, it.model.w ? (BUG_SIZE[w]||0.2) : bugLen(it)*0.25); m.userData.live=true; inner.add(m); const fly=['fly','moth','dragon'].includes(w)||(w==='beetle'&&it.model.glow);
       const px=(r()-0.5)*(len-0.5), pz=(r()-0.3)*(Dp-0.4)*0.6; const A={ m, ph:r()*TAU, fly, base:new THREE.Vector3(px, 0.12+m.userData.h/2+(fly?0.35+r()*0.5:0), pz), rot:r()*TAU };
       m.position.copy(A.base); m.rotation.y=A.rot;
       anims.push((t)=>{ const wings=A.m.userData.u.wings||[];
@@ -462,14 +515,37 @@ export function buildTank(group, len, have){
         else for (const wg of wings) wg.rotation.z=wg.userData.side*(0.1+Math.max(0,Math.sin(t*0.7+A.ph))*0.25);
         if (A.m.userData.u.idle) A.m.userData.u.idle(t); }); } }
   g.userData.update=(t,dt)=>{ for (const f of anims) f(t,dt); };
+  // v1.12x: nothing inside the glass casts a shadow, and everything that doesn't move is merged by material, so a
+  // tank is a few dozen draw calls instead of a few hundred. The fish, bugs and waving weed stay as they are.
+  inner.traverse(o=>{ if (o.isMesh) o.castShadow=false; });
+  mergeStill(g);
   return g;
 }
+// Merge the meshes under root that never move (not marked userData.live, nor inside something that is) into one mesh
+// per material. The new geometries are listed in root.userData.merged so they can be freed when the tank goes.
+export function mergeStill(root){
+  root.updateMatrixWorld(true); const inv=new THREE.Matrix4().copy(root.matrixWorld).invert(), rel=new THREE.Matrix4();
+  const live=o=>{ for (let p=o; p && p!==root; p=p.parent) if (p.userData.live) return true; return false; };
+  const buckets=new Map(), dead=[], made=root.userData.merged||(root.userData.merged=[]);
+  root.traverse(o=>{ if (!o.isMesh || Array.isArray(o.material) || live(o) || !o.geometry.attributes.uv || !o.geometry.attributes.normal || !o.visible) return;
+    const k=o.material.uuid+'|'+(o.castShadow?1:0)+(o.receiveShadow?1:0)+'|'+o.renderOrder; if (!buckets.has(k)) buckets.set(k,{ mat:o.material, cast:o.castShadow, recv:o.receiveShadow, ro:o.renderOrder, list:[] }); buckets.get(k).list.push(o); });
+  for (const { mat, cast, recv, ro, list } of buckets.values()){ if (list.length<2) continue;
+    const parts=list.map(o=>{ const g=o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(); rel.multiplyMatrices(inv, o.matrixWorld); g.applyMatrix4(rel); return g; });
+    let n=0; for (const g of parts) n+=g.attributes.position.count;
+    const pos=new Float32Array(n*3), nor=new Float32Array(n*3), uv=new Float32Array(n*2); let i=0;
+    for (const g of parts){ pos.set(g.attributes.position.array, i*3); nor.set(g.attributes.normal.array, i*3); uv.set(g.attributes.uv.array, i*2); i+=g.attributes.position.count; g.dispose(); }
+    const mg=new THREE.BufferGeometry(); mg.setAttribute('position',new THREE.BufferAttribute(pos,3)); mg.setAttribute('normal',new THREE.BufferAttribute(nor,3)); mg.setAttribute('uv',new THREE.BufferAttribute(uv,2)); mg.computeBoundingSphere();
+    const m=new THREE.Mesh(mg, mat); m.castShadow=cast; m.receiveShadow=recv; m.renderOrder=ro; root.add(m); made.push(mg); dead.push(...list); }
+  for (const o of dead) o.parent && o.parent.remove(o);
+  return root; }
+// Free what a tank made for itself when it is taken down
+export function freeTank(root){ for (const g of root.userData.merged||[]) g.dispose(); root.userData.merged=[]; }
 
 /* Theme props, used both in the hall (scale 'room') and the fullscreen view ('view').
    Sizes are given for the room tank and multiplied up for the big view. */
 function ribbon(parent, h, w, color, x, z, anims, ph, segs=10, sway=0.08){
   const geo=new THREE.PlaneGeometry(w, h, 1, segs); geo.translate(0,h/2,0); const base=geo.attributes.position.array.slice();
-  const m=new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, side:THREE.DoubleSide, roughness:0.7 })); m.position.set(x,0,z); m.rotation.y=ph; m.castShadow=true; parent.add(m);
+  const m=new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, side:THREE.DoubleSide, roughness:0.7 })); m.position.set(x,0,z); m.rotation.y=ph; m.castShadow=true; m.userData.live=true; parent.add(m);
   anims.push((t)=>{ const p=geo.attributes.position.array; for (let i=0;i<p.length;i+=3){ const y=base[i+1], k=Math.max(0,y/h)**1.4; p[i]=base[i]+Math.sin(t*0.9+y*1.6/h*3+ph)*sway*k*h; p[i+2]=base[i+2]+Math.cos(t*0.7+y*2/h+ph)*sway*0.5*k*h; } geo.attributes.position.needsUpdate=true; });
   return m; }
 function flowerAt(parent, x, z, h, s, color, r){ const st=mk(G.cyl(0.012*s,0.016*s,h,5), M(0x4f8a3a), x,h/2,z,parent);

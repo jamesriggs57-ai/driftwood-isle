@@ -40,7 +40,7 @@ export const PAGES = [
 ${steps([
  'Pick up what is lying around: branches, fruit, beach finds. Shake trees for fruit and sometimes a surprise.',
  'Buy a Flimsy tool or two from <b>Pemberton</b> at the general store (axe, shovel, net, rod, watering can).',
- 'Sell to the right shop. Pemberton buys anything at the standard price; <b>Marlo</b> (Tidepool) pays more for fish and <b>Sprig</b> (Bug &amp; Bloom) pays more for bugs and flowers.',
+ 'Sell to the right shop. Pemberton buys anything at the standard price; <b>Marlo</b> (Tidepool) pays more for fish and <b>Sprig</b> (Bug &amp; Bloom) pays more for bugs and anything that grows.',
  'Talk to everyone every day. Friendship opens favors, gifts, conversations and later the island stories.',
  'Visit <b>Clementine</b> at the town tent. She can loan you a base-model house (50,000 clams, no interest, pay back any time).',
  'Bring your first fish, bug, fossil and beach find to <b>Professor Thistle</b> at the museum.',
@@ -88,10 +88,11 @@ ${tip('If the island stutters or your phone gets warm, stay on Low. Switch to Hi
 <table class="t"><tr><th>Shop</th><th>Buys</th><th>Rate</th></tr>
 <tr><td>Pemberton's General Store</td><td>Anything</td><td>100%, up to 110% as you invest</td></tr>
 <tr><td>Tidepool (Marlo)</td><td>Fish only</td><td>120%, up to 150% as you invest</td></tr>
-<tr><td>Bug &amp; Bloom (Sprig)</td><td>Bugs and flowers</td><td>120%, up to 150% as you invest</td></tr>
+<tr><td>Bug &amp; Bloom (Sprig)</td><td>Bugs and anything that grows: flowers, seeds, saplings and shrub starts, vegetables, herbs, berries, fruit and weeds</td><td>120%, up to 150% as you invest</td></tr>
 <tr><td>Mabel's Tea Room (story)</td><td>Fruit, vegetables, herbs, berries, honey</td><td>150%</td></tr></table>
 <h3>Selling several things at once</h3>
-<p>In a shop's Sell tab, tap one thing to see what it's worth with <b>Sell 1</b> and <b>Sell all</b> buttons. Tap more things and each gets a green tick in its top-right corner: the bottom bar shows how many you picked and what they come to, and <b>Sell for</b> sells them all in one go. Picking several sells the whole stack of each. Tap a picked thing again to unpick it, or <b>Clear</b> to start over. Something a shop won't buy can't join the pile (Marlo won't take a bug), and anything that can't be sold stays out too. Marlo and Sprig also have a button that sells everything of theirs in your bag.</p>
+<p>In a shop's Sell tab, tap one thing to see what it's worth with <b>Sell 1</b> and <b>Sell all</b> buttons. Tap more things and each gets a green tick in its top-right corner: the bottom bar shows how many you picked and what they come to, and <b>Sell for</b> sells them all in one go. Picking several sells the whole stack of each. Tap a picked thing again to unpick it, or <b>Clear</b> to start over. Something a shop won't buy can't join the pile (Marlo won't take a bug), and anything that can't be sold stays out too. Marlo and Sprig also have a sell-all button. Marlo's sells every fish in your bag. Sprig's sells every bug and flower, and leaves your seeds, saplings, crops and fruit alone so you don't sell what you mean to plant.</p>
+<p>Once it opens, the tea room pays 150% for fruit, vegetables, herbs and berries: as much as Sprig at her top tier, and more before that.</p>
 <p>A small brown check in an icon's top-left corner means that fish, bug, fossil or beach find is already in the museum, so it's safe to sell. No check means the museum doesn't have one yet.</p>
 <p>The tea room works the same way: tap rows to pick them, or <b>Pick all</b>, then sell them together.</p>
 <p>To see what something is worth, hover over it in your bag or in a storage chest with a mouse. On a phone, tap it in your bag, or press and hold it (in your bag or in a chest) and the note fades a moment after you let go. It shows the most any shop pays for it today (with your shop upgrades and the size of a catch counted) and who pays that. Story items say they can't be sold.</p>
@@ -1096,7 +1097,7 @@ ${steps(['Talk to them and pick <b>Come and meet people</b>. They follow you for
 <p>Isle bugs only come out while you're on or right by their isle, and they always land on it. Clover Meadow: Spittlebug (flowers) and Cuckoo Wasp (flying). Old Pinewood: Longhorn Beetle and Moss Katydid (tree trunks). Sandpiper Dunes: Antlion (ground) and Mole Crab (beach). Lantern Bluff: Garden Tiger Moth (flying) and Lanternfly (tree trunks). Hollow Crags: Cave Cricket and Rock Scorpion (ground) and the Atlas Beetle (tree trunks). Starfall Isle adds the Star Plume Moth and the Ribbontail Moth to its sky bugs.</p>
 <p>Trip bugs: Orchard Isle (Shield Bug), Bloom Isle (Bee Fly), Castaway Isle (Giraffe Weevil, Atlas Moth, Golden Birdwing), Fossil Bluffs (Scorpionfly), Moonlit Isle (Moonlit Glow-worm) and Frost Isle (Ice Crawler).</p>` },
 { id:'fossils', group:'catalog', title:'Fossils and beach finds', data:'dig', html:`<p>Dig cracks with a shovel for fossils. There are 80 kinds. A fossil you have never found is twice as likely to turn up as one you have, so the last few come sooner. That doesn't apply to the very rare and legendary ones, which keep their own odds. Beach finds wash up daily. Very rare finds come up about 0.4% of the time as a group, legendary about 1 in 5,000.</p>` },
-{ id:'fruit', group:'catalog', title:'Fruit, flowers and plants', data:'plants', html:`<p>Your island has one native fruit (100). Every other fruit sells for 250.</p>` },
+{ id:'fruit', group:'catalog', title:'Fruit, flowers and plants', data:'plants', html:`<p>Your island has one native fruit (100). Every other fruit sells for 250. Sprig buys all of these (flowers, seeds, saplings, crops, herbs, berries and fruit) at 120% to 150%.</p>` },
 { id:'materials', group:'catalog', title:'Materials and special items', data:'materials', html:`` },
 { id:'furniture', group:'catalog', title:'Furniture', data:'furniture', html:`<p>Shop furniture sells for a quarter of its buy price. Pieces you make sell for about what went into them (see Woodworking). "Where" shows where a piece comes from.</p>` },
 { id:'clothes', group:'catalog', title:'Clothes', data:'clothes', html:`` },

@@ -914,10 +914,14 @@ export const SHOPS = {
     sell:[1.2,1.3,1.4,1.5], discount:[0,0.05,0.1,0.15], slots:[2,3,3,4],   // v1.36 (was 3/4/5/6)
     tiers:['Bait Shack','Aquarium Supply','Tidepool Aquarium','Grand Aquarium Hall'],
     perks:['', 'Fish sell for 130%, ship\'s wheels and buoy lamps', 'Fish sell for 140%, coral lamps', 'Fish sell for 150%, the Grand Aquarium'] },
-  garden:{ id:'garden', name:'Sprig\'s Bug & Bloom', keeper:'sprig', buys:['bug','flower'], hours:[8,22],
+  // v1.126: Sprig buys bugs and anything that grows: flowers, seeds, saplings and starts, crops, herbs, berries, fruit, weeds.
+  // buys holds item kinds or single item ids. Her Sell all button still only takes bugs and flowers (sellAll), so it never
+  // empties your seed packets, saplings or crops by surprise.
+  garden:{ id:'garden', name:'Sprig\'s Bug & Bloom', keeper:'sprig', buys:['bug','flower','seed','sapling','veg','herb','berry','fruit','weed'],
+    buysName:'bugs and plants', sellAll:['bug','flower'], sellAllName:'bugs and flowers', hours:[8,22],
     sell:[1.2,1.3,1.4,1.5], discount:[0,0.05,0.1,0.15], slots:[2,3,4,5],   // v1.36 (was 4/5/6/8)
     tiers:['Seed Cart','Bug & Bloom','Bug & Bloom Greenhouse','Botanical Conservatory'],
-    perks:['', 'Bugs and flowers sell for 130%, saplings and moth lanterns', 'Bugs and flowers sell for 140%, rose arches', 'Bugs and flowers sell for 150%, garden fountains'] },
+    perks:['', 'Bugs and plants sell for 130%, saplings and moth lanterns', 'Bugs and plants sell for 140%, rose arches', 'Bugs and plants sell for 150%, garden fountains'] },
 };
 // Investing opens once you have a real house and you've done this much trade at the shop (buying plus selling).
 export const INVEST = { cost:[0,100000,200000,400000], trade:50000 };   // v1.48: was 300,000 and 800,000
@@ -935,8 +939,8 @@ export const KEEPERS = {
     lock:'Someday, once we know each other better, maybe you\'ll back a bigger shop?',
     invest:['You\'re backing me? Splash! I\'ll put up an awning and stock ship\'s wheels!','More tanks! More coral! You won\'t regret it.','A Grand Aquarium Hall! I\'m going to cry into a bucket.'] },
   sprig:{ id:'sprig', acc:['vest'], accC:0x3a5a8a,  name:'Sprig', species:'fox', ears:'cat', fur:0xe8803a, muzzle:0xfff4e8, shirt:0x7cb85a, cheek:0xf5a3a3, voice:640,
-    greet:['Hi hi! Bugs and blooms, that\'s my whole world. I pay extra for both!','Psst. I just got a terrarium in. It\'s beautiful. Want to see?'],
-    refuse:'Oh, I only buy bugs and flowers! Pemberton takes the rest.',
+    greet:['Hi hi! Bugs and blooms, that\'s my whole world. I pay extra for bugs and for anything that grows!','Psst. I just got a terrarium in. It\'s beautiful. Want to see?'],
+    refuse:'Oh, I only buy bugs and things that grow! Pemberton takes the rest.',
     closed:'Closed for the night. Bug & Bloom opens at 8 AM. (Shh, the beetles are sleeping.)',
     lock:'Keep coming by! One day I\'d love a partner to help me grow!',
     invest:['A partner! I\'ll build a little greenhouse!','More glass, more plants, more bugs! Thank you!','A conservatory. A whole conservatory. I need to sit down.'] },

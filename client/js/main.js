@@ -7898,7 +7898,7 @@ function openBook(tab='story'){   // v1.102 the book opens on Stories, its first
 }
 
 /* Shops. Skyrim-style: Pemberton's General Store buys anything at the standard price. Specialists (Marlo's aquarium
-   shop for fish, Sprig's Bug & Bloom for bugs and flowers) pay a lot more for what they love and refuse everything else.
+   shop for fish, Sprig's Bug & Bloom for bugs and plants) pay a lot more for what they love and refuse everything else.
    Later in the game you can invest in a shop: bigger building, more and rarer stock, cheaper prices, better sell prices. */
 /* v1.23: better tools aren't on the shelf the moment you buy the one below. On a later visit, once you can use the next tier
    and have the clams for it, Pemberton brings it out from the back himself. One pitch per visit. After that it stays on the Tools tab. */
@@ -7971,13 +7971,17 @@ function heirloomTalk(t, n, after){
 function reqMet(t, tier){ const q=TOOLS[t].tiers[tier].req; if(!q) return true; if(q.tool!==undefined && (S.toolEver[t]===undefined || S.toolEver[t]<q.tool)) return false; if(q.stat && (S.stats[TOOLS[t].stat]||0)<q.stat) return false; return true; }
 function packReq(i){ const q=BACKPACKS[i].req; if(!q) return true; if(q.caught && S.caught<q.caught) return false; if(q.discovered && discovered()<q.discovered) return false; if(q.bestFriends && bestFriends()<q.bestFriends) return false; return true; }
 const shopKey = which => which==='stall' ? 'general' : which;
-const PLURAL = { fish:'fish', bug:'bugs', flower:'flowers' }; const buysText = sh => sh.buys.map(k=>PLURAL[k]||k+'s').join(' and ');
+const PLURAL = { fish:'fish', bug:'bugs', flower:'flowers' }; const buysText = sh => sh.buysName || sh.buys.map(k=>PLURAL[k]||k+'s').join(' and ');
+// v1.126: a specialist's buys list can name item kinds or single item ids (Sprig takes weeds, which are a material)
+const shopTakes = (sh, id) => !sh.buys || sh.buys.includes(ITEMS[id].kind) || sh.buys.includes(id);
+// the specialist's Sell all button: sellAll narrows it (Sprig's only takes bugs and flowers, not seeds or crops you mean to plant)
+const sellAllTakes = (sh, id) => !sh.sellAll || sh.sellAll.includes(ITEMS[id].kind) || sh.sellAll.includes(id);
 // what a shop pays for one bag entry, or null if it won't buy it
 function sellPrice(s, which){
   if (ITEMS[s.id].noSell) return null;   // v1.38 relics and story parts
   const id=shopKey(which), base=entryPrice(s); if (which==='rare') return base;
   const sh=SHOPS[id]; if (!sh) return base; const t=shopTier(id);
-  if (sh.buys && !sh.buys.includes(ITEMS[s.id].kind)) return null;
+  if (!shopTakes(sh, s.id)) return null;
   return Math.round(base*sh.sell[t]);
 }
 const buyPrice = (which, it) => { const sh=SHOPS[shopKey(which)]; return Math.round(it.buy*(1-(sh&&which!=='rare'?sh.discount[shopTier(shopKey(which))]:0))); };
@@ -8114,7 +8118,7 @@ function openShop(which, startTab){
           pick.clear(); if(!n){ render(); return; } addClams(got); addTrade(which,got); track('sold',n); track('earned',got); Snd.coin(); save(); toast(`Sold ${fmt(n)} thing${n>1?'s':''} for ${fmt(got)} clams`); render(); };
       } else setFoot('');
       // quick sell-everything-they-want button for specialists
-      if (which!=='stall' && which!=='rare'){ const total=S.inv.reduce((a,x)=>{ const p=sellPrice(x,which); return a+(p===null?0:p*x.n); },0); if(total>0) h+=`<button class="btn" id="sAllShop" style="margin-top:10px">Sell all ${buysText(SHOPS[sid])} for ${fmt(total)}</button>`; } }
+      if (which!=='stall' && which!=='rare'){ const ss=SHOPS[sid], total=S.inv.reduce((a,x)=>{ const p=sellAllTakes(ss,x.id)?sellPrice(x,which):null; return a+(p===null?0:p*x.n); },0); if(total>0) h+=`<button class="btn" id="sAllShop" style="margin-top:10px">Sell all ${ss.sellAllName||buysText(ss)} for ${fmt(total)}</button>`; } }
     if (tab==='home'){ const st=homeStock();
       if (GUEST) h+='<div class="notice">Home goods are for homeowners. Make an account to get a house.</div>';
       else if (!st.length) h+='<div class="notice">You own every style Pemberton can get. Impressive!</div>';
@@ -8144,7 +8148,7 @@ function openShop(which, startTab){
       else if ([...pick.keys()].some(j=>S.inv[j] && sellPrice(S.inv[j],which)!==null)){ toast(ITEMS[s.id].noSell?`${ITEMS[s.id].name} can't be sold.`:`${KEEPERS[SHOPS[sid].keeper].name} won't buy that.`); return; }
       else { pick.clear(); pick.set(i,s.id); }
       render(); });
-    const sAll=pBody.querySelector('#sAllShop'); if(sAll) sAll.onclick=()=>{ let tot=0, cnt=0; for(let i=S.inv.length-1;i>=0;i--){ const x=S.inv[i], p=sellPrice(x,which); if(p===null) continue; if(GUEST && S.clams+tot+p*x.n>GUEST_CAP.clams) continue; tot+=p*x.n; cnt+=x.n; CU.sold(x.id); SX.sold(x.id); S.inv.splice(i,1); } addClams(tot); addTrade(which,tot); track('sold',cnt); track('earned',tot); Snd.coin(); save(); pick.clear(); render(); };
+    const sAll=pBody.querySelector('#sAllShop'); if(sAll) sAll.onclick=()=>{ let tot=0, cnt=0; for(let i=S.inv.length-1;i>=0;i--){ const x=S.inv[i], p=sellAllTakes(SHOPS[sid],x.id)?sellPrice(x,which):null; if(p===null) continue; if(GUEST && S.clams+tot+p*x.n>GUEST_CAP.clams) continue; tot+=p*x.n; cnt+=x.n; CU.sold(x.id); SX.sold(x.id); S.inv.splice(i,1); } addClams(tot); addTrade(which,tot); track('sold',cnt); track('earned',tot); Snd.coin(); save(); pick.clear(); render(); };
     pBody.querySelectorAll('[data-fb]').forEach(b=>b.onclick=()=>{ const [id,k0]=b.dataset.fb.split(':'), k=+k0, price=ITEMS[id].buy*k; if (S.clams<price) return; if (!roomFor([[id,k]])){ toast('Your bag is full.'); return; }
       S.clams-=price; addTrade(which,price); let isNew=false; for (let q=0;q<k;q++) if (addItem(id)==='new') isNew=true; Snd.coin(); updateHUD(); toast(`${isNew?'New! ':''}Bought ${k} ${ITEMS[id].name.toLowerCase()} piece${k>1?'s':''}.`, thumb(id), isNew?'new':''); save(); render(); });
     pBody.querySelectorAll('[data-is]').forEach(b=>b.onclick=()=>{ const [id,k0]=b.dataset.is.split(':'), k=+k0, price=ISLAND_SEED_BUY*k; if (S.clams<price) return; if (!roomFor([[id,k]])){ toast('Your bag is full.'); return; }

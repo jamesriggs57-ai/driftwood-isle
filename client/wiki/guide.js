@@ -887,7 +887,7 @@ ${steps([
  'Gill tells you the reef off the cays died and took the fish with it. He wonders if Sprig could grow coral.',
  'Sprig asks for <b>3 coral fragments</b>. Fragments wash up on your island\'s beaches from day 1, 10 to 13 a day, and visitors find their own on a friend\'s beaches (brain, staghorn, sea fan, table; table is rarer). More on Sandpiper Dunes, and 15 to 20 on a Coral Atoll trip.',
  'Marlo builds a nursery tank beside Sprig\'s shop: <b>20,000 clams, 10 stone, 4 iron</b>. Ready the next day.',
- 'At the nursery: <b>2 fragments of one kind + 300 clams = 1 coral starter</b>, ready tomorrow. Sprig starts with 5 a day. Any day you fill every spot she has, she gets better: 8, then 12, 16 and 20 at once. Investing in Sprig adds 1/2/3 more, and a helper adds 1.',
+ 'At the nursery: <b>2 fragments of one kind + 300 clams = 1 coral starter</b>, ready tomorrow. Sprig starts with 5 a day. Any day you fill every spot she has, she gets better: 8, then 12, 16 and 20 at once. Investing in Sprig adds 1/2/3 more, and a helper adds 1. The tank gets longer and deeper as she can start more, and it always stands beside her shop, even after Wendell moves it.',
  'Gill lends you his old rowboat at the dock. Tap it and pick "Row out to Cay Bay" to go to <b>Cay Bay</b>, or "Row around the island" (see Gill\'s rowboat).',
  'Row with the joystick or WASD. Over old rubble, <b>Drop</b> a starter. Anywhere else, <b>Cast</b>. The way home is the buoy with the tall yellow flag and lamp. A <b>Home</b> tag sits over it, or points to it from the edge of the screen when it is out of sight. Tap the tag to row home from anywhere, or row up to the buoy and press <b>Row home</b>.'])}
 <h3>Reef stages</h3>

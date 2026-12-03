@@ -119,11 +119,13 @@ export function buildRowboat(){
   g.userData.oars=oars; g.userData.seat=[-0.05, Dp*0.72+0.03, 0]; g.userData.len=L; return g; }
 
 /* ---------- Sprig's coral nursery: a long glass tank on a wooden stand ---------- */
-export function buildNurseryTank(){
+// grow 0..1: the tank gets wider and deeper as Sprig can start more coral a day (1.9 x 0.72 m up to 2.9 x 1.2 m)
+export function buildNurseryTank(grow=0){
   const g=new THREE.Group(), wood=M(0x8a5e3a), dark=M(0x5a3e28), brass=M(0xc9a050,{ metalness:0.6, roughness:0.35 });
-  const W=1.9, D=0.72, Hs=0.78, Ht=0.62;
+  const k0=Math.max(0,Math.min(1,grow)), W=1.9+k0*1.0, D=0.72+k0*0.48, Hs=0.78, Ht=0.62+k0*0.1;
   mk(G.box(W+0.12,0.08,D+0.12), wood, 0,Hs,0,g); for (const [x,z] of [[-1,-1],[1,-1],[-1,1],[1,1]]) mk(G.box(0.09,Hs,0.09), dark, x*(W/2-0.02), Hs/2, z*(D/2-0.02), g);
   mk(G.box(W-0.1,0.05,D-0.1), wood, 0,0.22,0,g); for (let i=0;i<3;i++) mk(G.cyl(0.12,0.12,0.14,10), M(0xc8845a), -0.5+i*0.5, 0.31, 0, g);   // spare plugs on the shelf
+  if (k0>0.4) for (const z of [-1,1]) mk(G.box(0.09,Hs,0.09), dark, 0, Hs/2, z*(D/2-0.02), g);   // a middle leg each side once it's long
   const glass=new THREE.MeshPhysicalMaterial({ color:0xe8fbff, roughness:0.05, transmission:0, transparent:true, opacity:0.22, depthWrite:false });
   const water=new THREE.MeshStandardMaterial({ color:0x5ed8e0, transparent:true, opacity:0.32, roughness:0.1, depthWrite:false });
   const y0=Hs+0.04; mk(G.box(W,0.04,D), M(0xe8dcb8), 0,y0+0.02,0,g);   // sand floor
@@ -136,7 +138,8 @@ export function buildNurseryTank(){
   // little plugs with sprigs of coral growing in rows; setSprigs shows what's growing tonight
   const sprigs=new THREE.Group(); g.add(sprigs);
   g.userData.setSprigs = list => { while (sprigs.children.length) sprigs.remove(sprigs.children[0]);
-    list.slice(0,14).forEach((k,i)=>{ const col=i%7, row=Math.floor(i/7), p=new THREE.Group(); p.position.set(-W/2+0.2+col*0.25, y0+0.04, -0.15+row*0.3); sprigs.add(p);
+    const cols=Math.floor((W-0.3)/0.25)+1, rows=Math.max(2, Math.floor((D-0.2)/0.26)+1), z0=-(rows-1)*0.26/2;
+    list.slice(0,cols*rows).forEach((k,i)=>{ const col=i%cols, row=Math.floor(i/cols), p=new THREE.Group(); p.position.set(-W/2+0.2+col*0.25, y0+0.04, z0+row*0.26); sprigs.add(p);
       mk(G.cyl(0.07,0.06,0.06,10), M(0xc8845a), 0,0.03,0,p); const c=buildCoral(k, 0, i*31+7); c.scale.multiplyScalar(1.0); c.position.y=0.06; p.add(c); }); };
   // bubbles rising from an air stone at one end
   const bub=[]; const bm=new THREE.MeshStandardMaterial({ color:0xffffff, transparent:true, opacity:0.55, roughness:0.1 });

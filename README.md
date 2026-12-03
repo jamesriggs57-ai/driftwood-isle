@@ -793,3 +793,14 @@ Known and left alone: the room's `pos` keeps only listed fields and drops `st` (
 Code: new `client/js/net-core.js`; `online.js` `tickPos`, `ping`, `liveLag`; main.js `remotePos`, `updateRemotes`; `party-race.js`; server `index.js` `IslandRoom` (`allowed`, `lk`, `pos`).
 - Tests: `/mnt/project-files/driftwood-plans/tests/multiplayer-latency/t-sim.mjs` (old vs new drawing error at 30, 60, 120 ms one way) and `t-room.mjs` (room with faked state and sockets).
 - Save: nothing new.
+
+## v1.128: Fishing from the rowboat round the island
+Rowing round the island (v1.84) used to turn off every tool, so the rod only worked from the boat out in Cay Bay. Now, with a rod in the bag, you can fish from Gill's rowboat anywhere you can row.
+- Buttons: the swing button shows in the boat when you have a rod and reads Cast or Reel. The action button reads Fish away from the shore, Get out or Tie up near it, and Reel whenever the line is out.
+- Cast: off the bow at 4.2 m (`ROW_CAST_FAR`), or 1.4 m short of the nearest fish shadow within 9 m of the boat (`ROW_CAST_AIM`). If the bow has no fish water, the first fish water around the boat at 4.2 or 3 m. None at all: "Too shallow here to fish."
+- Fish: the island's own fishing, unchanged (`spawnFish`, `FISH_NEAR`, `FISH_MAX`, `FISH_RATE`, `waterType`). Shadows already spawned round the player while rowing; nothing about them changed. Sea fish, an isle's fish near it, river fish at the river mouth.
+- With the line out you can't row (stick, keys or tap), the same as Cay Bay. Getting out reels in.
+- Finds while rowing (rare rolls, scrolls and sketches off the hook) go straight into the bag; with no room they're dropped on land, at the shore spot beside the boat or else by the dock, with a note. Swapping a non-fish out of a full bag for a catch puts it on land the same way.
+Code: main.js `rowCast`, `rowCastPt`, `rowLandAt`, `rowingNow`, `rowAct`, `rowActLabel`, `rowMove`, `rowTap`, `stopRowing`, `swing`, `updateActButton`, `updateFishing` (hand), `dropNear`, `fullBagCatch`; index.html `#hud.inboat.boatrod`. Wiki: Gill's rowboat, Fish.
+- Tests: `/mnt/project-files/driftwood-plans/tests/rowfish/t-rowfish.mjs` (desktop, PHONE=1, and SAVE=../harness/row-save.json with every isle up), plus the rowboat test `t-row.mjs` unchanged and passing.
+- Save: nothing new.

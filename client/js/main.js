@@ -1856,7 +1856,9 @@ function fullBagCatch(id, meta, kept){
   const it=ITEMS[id], letGo=()=>{ toast(`You let the ${it.name} go.`, thumb(id)); Snd.swoosh(); };
   dialog('Your bag is full', 500, [], null, [
     { label:'Swap something out', fn:()=>openBag('swap', slot=>{ const s=S.inv[slot]; if(!s) return; const o=ITEMS[s.id], m=s.m, n=s.n; removeAt(slot,n);   // the whole stack, so the slot is free
-        if (o.kind==='fish'||o.kind==='bug') toast(`You let the ${o.name} go.`); else for (let i=0;i<n;i++) dropNear(s.id, player.pos, 1.2+i*0.04, false, m);
+        if (o.kind==='fish'||o.kind==='bug') toast(`You let the ${o.name} go.`);
+        else if (rowingNow()){ const [lx,lz]=rowLandAt(), at=new THREE.Vector3(lx,0,lz); for (let i=0;i<n;i++) dropNear(s.id, at, 1.2+i*0.04, false, m); toast(`Left the ${o.name} on the shore.`, thumb(s.id), '', rowLandNote()); }   // v1.128 out in the rowboat
+        else for (let i=0;i<n;i++) dropNear(s.id, player.pos, 1.2+i*0.04, false, m);
         panelClose=null; closePanel(); const r=addItem(id, meta); if (r) kept(r); else letGo(); }, letGo) },
     { label:'Let it go', alt:true, fn:letGo } ]);
   dlgText.textContent=`You caught ${article(it.name)} ${it.name}! (${statText(id,meta)}) There's no room in your bag.`;
@@ -1980,7 +1982,8 @@ function updateFishing(dt,t){
     else if (f.state==='flee'){ f.t+=dt; f.m.position.x+=dt*5; if(f.t>1.2){ f.m.parent && f.m.parent.remove(f.m); fishes.splice(i,1); } }
   }
   if (Fishing.state==='idle') return;
-  const hand=player.pos.clone().add(new THREE.Vector3(Math.sin(player.face)*0.9, 1.9, Math.cos(player.face)*0.9));
+  const hand = rowingNow() ? player.pos.clone().add(new THREE.Vector3(Math.sin(player.face)*0.4, 1.3, Math.cos(player.face)*0.4))   // v1.128 sitting in the rowboat
+    : player.pos.clone().add(new THREE.Vector3(Math.sin(player.face)*0.9, 1.9, Math.cos(player.face)*0.9));
   Fishing.t+=dt;
   if (Fishing.state==='cast'){ const k=Math.min(1,Fishing.t/0.5); bobber.position.lerpVectors(hand, Fishing.pt, k); bobber.position.y+=Math.sin(k*Math.PI)*1.5; if(k>=1){ Fishing.state='wait'; Fishing.t=0; Snd.plip(); ripple(Fishing.pt.x,Fishing.pt.z); } }
   else if (Fishing.state==='wait'){ bobber.position.set(Fishing.pt.x, Math.sin(t*2)*0.03-Fishing.dip, Fishing.pt.z); Fishing.dip=Math.max(0,Fishing.dip-dt);
@@ -2119,6 +2122,8 @@ var DROP_CLAIMED=new Map();   // group -> performance.now() until which its late
 const CLAIM_MS=2500;   // longer than the slowest delayed drop (fruit, plans and scrolls land within about 1.2 s)
 function dropGroup(g, fn){ DROP_CLAIMED.delete(g); const o=DROP_GRP; DROP_GRP=g; try { return fn(); } finally { DROP_GRP=o; } }
 function dropNear(id, at, rad=1.4, exact=false, meta, grp=DROP_GRP){
+  // v1.128 a find while you're out in the rowboat (a rare find, a scroll off the hook) goes straight into your bag; with no room it waits on land
+  const boat = rowingNow() && !walkable(at.x, at.z); if (boat){ const [lx,lz]=rowLandAt(); at=new THREE.Vector3(lx, 0, lz); exact=false; }
   let x=at.x, z=at.z, fallback=null;
   // look for open ground on the camera's side first, and never tuck it behind a tree, rock or building
   const a0=Math.atan2(Math.cos(camYaw), Math.sin(camYaw))-Math.PI/2;   // v1.81 the half circle toward the camera, whichever way it faces
@@ -2127,6 +2132,7 @@ function dropNear(id, at, rad=1.4, exact=false, meta, grp=DROP_GRP){
   if (fallback){ x=fallback[0]; z=fallback[1]; }
   const rec={ id, x, z, fresh:true }; if(meta) rec.m=meta; if(grp) rec.g=grp; if (!CAN_EDIT) rec.beach=true;   // v1.95 a visitor's drops (fruit they shook, a branch) are their own copy, like beach finds: theirs to pick up, never sent to the host
   S.ground.push(rec); const gi=new GroundItem(rec); Snd.pop(); save();
+  if (boat){ if (!gi.take()) toast('Your bag is full, so it\'s waiting for you on the shore.', thumb(id), '', rowLandNote()); return; }
   if (grp && DROP_CLAIMED.get(grp)>performance.now() && !gi.take(true)){ DROP_CLAIMED.delete(grp); toast('Your bag is full, so the rest is still on the ground.'); }
 }
 /* Part 3: building the island, rooms, daily reset, sky, dialogue, UI, input, main loop */
@@ -3266,9 +3272,33 @@ function rowShoreSpot(){ let x=rowboatEnt.pos.x, z=rowboatEnt.pos.z; if (rowAtMo
   for (let d=1.0; d<=RC.ROW_EXIT+1e-6; d+=0.25) for (let k=0;k<24;k++){ const a=k/24*TAU, px=x+Math.cos(a)*d, pz=z+Math.sin(a)*d;
     if (walkable(px,pz) && !blocked(px,pz,0.35) && groundY(px,pz)<2.6) return [px,pz]; }
   return null; }
-function rowAct(){ if (!ROW.on) return; const sp=rowShoreSpot(); if (sp) stopRowing(sp); }
+function rowAct(){ if (!ROW.on) return; if (Fishing.state!=='idle'){ reel(); return; } const sp=rowShoreSpot(); if (sp){ stopRowing(sp); return; } if (hasTool('rod')) rowCast(); }
+
+/* v1.128 FISHING FROM THE ROWBOAT round the island. The fish are the island's own (the same shadows, spawn rates and
+   waters as from the shore: sea fish, an isle's fish near that isle, river fish at the river mouth); the boat just takes
+   you to them. With a rod in your bag, Cast (the swing button, or the action button away from the shore) throws the line
+   off the bow, or just short of the nearest fish shadow within ROW_CAST_AIM metres. While the line is out you can't row;
+   Reel brings it in. Cay Bay's fishing is its own and unchanged. */
+const ROW_CAST_AIM = 9, ROW_CAST_FAR = 4.2;
+function rowingNow(){ try { return !!ROW.on; } catch(e){ return false; } }   // safe to ask before this part of the file has run
+let rowLandKind='shore';
+// where a find you have no room for waits: the shore beside the boat, or else by the dock
+function rowLandAt(){ const sp=rowboatEnt && rowShoreSpot(); if (sp){ rowLandKind='shore'; return sp; }
+  rowLandKind='dock'; const [mx,mz]=rowMooring();
+  for (let d=0; d<=12+1e-6; d+=0.5) for (let k=0;k<16;k++){ const a=k/16*TAU, x=mx+Math.cos(a)*d, z=mz+Math.sin(a)*d; if (walkable(x,z) && !blocked(x,z,0.3)) return [x,z]; }
+  return [mx,mz]; }
+const rowLandNote = () => rowLandKind==='shore' ? 'Right beside the boat.' : 'By the dock, where Gill ties up the boat.';
+const rowCastOk = (x,z) => isFishWater(x,z) && !onDock(x,z) && !onBridge(x,z);
+function rowCastPt(){ const e=rowboatEnt, B=ROW.B, x=e.pos.x, z=e.pos.z;
+  let best=null, bd=ROW_CAST_AIM; for (const f of fishes){ if (f.state!=='swim') continue; const d=Math.hypot(f.m.position.x-x, f.m.position.z-z); if (d<bd){ bd=d; best=f; } }
+  if (best){ const a=Math.atan2(best.m.position.z-z, best.m.position.x-x), px=best.m.position.x-Math.cos(a)*1.4, pz=best.m.position.z-Math.sin(a)*1.4; if (rowCastOk(px,pz)) return new THREE.Vector3(px,0,pz); }
+  for (const da of [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.3, -2.3, Math.PI]) for (const d of [ROW_CAST_FAR, 3]){ const a=B.head+da, px=x+Math.cos(a)*d, pz=z-Math.sin(a)*d; if (rowCastOk(px,pz)) return new THREE.Vector3(px,0,pz); }
+  return null; }
+function rowCast(){ if (!ROW.on || Fishing.state!=='idle' || !needTool('rod')) return; const pt=rowCastPt(); if (!pt){ toast('Too shallow here to fish.'); return; }
+  ROW.aim=null; marker.visible=false; castAt(pt); }
 function stopRowing(spot){
-  if (!ROW.on) return; const e=rowboatEnt, B=ROW.B, bx=e.pos.x, bz=e.pos.z;
+  if (!ROW.on) return; if (Fishing.state!=='idle') reel();   // v1.128
+  const e=rowboatEnt, B=ROW.B, bx=e.pos.x, bz=e.pos.z;
   ROW.on=false; ROW.aim=null; if (ROW.outer) ROW.outer.visible=false; $('#hud').classList.remove('inboat');
   if (rowAtMooring(bx,bz)) rowBoatHome();
   else { S.reef.boatAt=[+bx.toFixed(2), +bz.toFixed(2), +B.head.toFixed(3)]; rowBoatTo(bx,bz,B.head); }
@@ -3277,13 +3307,14 @@ function stopRowing(spot){
   player.face=Math.atan2(spot[0]-bx, spot[1]-bz); player.obj.rotation.set(0, player.face, 0); playerJelly.v=(playerJelly.v||0)+1.2;
   camTarget.lerp(player.pos, 0.5); save(); Snd.pop(); }
 // a tap or click while rowing: row toward that spot
-function rowTap(cx,cy){ if ((!isTouchDevice && CT().clickWalk===false) || (CT().move==='joystick' && !CT().tapWalk)) return;   // only if tapping walks you about
+function rowTap(cx,cy){ if (Fishing.state!=='idle') return;   // v1.128 no rowing with the line out
+  if ((!isTouchDevice && CT().clickWalk===false) || (CT().move==='joystick' && !CT().tapWalk)) return;   // only if tapping walks you about
   const p=pickAt(cx,cy), pt=(p && (p.water||p.ground||p.point)) || groundAtScreen(cx,cy); if (!pt) return;
   ROW.aim=[pt.x, pt.z]; ROW.aimT=0; marker.position.set(pt.x, Math.max(0.02, groundY(pt.x,pt.z)+0.02), pt.z); marker.visible=true; }
 function rowMove(dt,t){
   const e=rowboatEnt; if (!e || e.removed || World.inside){ ROW.on=false; $('#hud').classList.remove('inboat'); if (ROW.outer) ROW.outer.visible=false; return; }
   const B=ROW.B, G=ROW.grid, u=player.obj.userData;
-  let ix=0, iz=0; const busy=dlgState || scrim.classList.contains('show') || placing || cine || magicMode || buildMode;
+  let ix=0, iz=0; const busy=dlgState || scrim.classList.contains('show') || placing || cine || magicMode || buildMode || Fishing.state!=='idle';   // v1.128 the line's out: no rowing, as in Cay Bay
   if (!busy){
     const jm=Math.hypot(joy.x,joy.y), kx=(keys['d']||keys['arrowright']?1:0)-(keys['a']||keys['arrowleft']?1:0), kz=(keys['s']||keys['arrowdown']?1:0)-(keys['w']||keys['arrowup']?1:0);
     let jx=0, jz=0, k=0; if (joy.active && jm>0.15){ jx=joy.x/jm; jz=joy.y/jm; k=clamp((jm-0.15)/0.7,0.25,1); } else if (kx||kz){ const L=Math.hypot(kx,kz); jx=kx/L; jz=kz/L; k=1; }
@@ -3313,13 +3344,13 @@ function rowMove(dt,t){
   // oars, arms and legs: the same stroke as out in Cay Bay
   const m=e.obj.children[0], ph=B.row, rowing=im>0;
   for (const o of m.userData.oars){ const s=o.userData.s; o.parent.rotation.y = rowing ? s*Math.sin(ph)*0.55 : o.parent.rotation.y*0.9; o.parent.rotation.x = rowing ? -s*(0.25+0.2*Math.cos(ph)) : -s*0.35; }
-  if (u.arms){ const a=rowing ? -1.0-Math.sin(ph)*0.5 : -0.6; u.arms[0].rotation.x=lerp(u.arms[0].rotation.x, a, Math.min(1,dt*8)); u.arms[1].rotation.x=lerp(u.arms[1].rotation.x, a, Math.min(1,dt*8)); }
+  if (u.arms){ const a=rowing ? -1.0-Math.sin(ph)*0.5 : (Fishing.state!=='idle' ? -1.1 : -0.6); u.arms[0].rotation.x=lerp(u.arms[0].rotation.x, a, Math.min(1,dt*8)); u.arms[1].rotation.x=lerp(u.arms[1].rotation.x, a, Math.min(1,dt*8)); }
   (u.legs||[]).forEach(l=>l.rotation.x=-1.35); if (u.body) u.body.position.y=0;
   if (sp>1.2 && Math.random()<dt*4) puff(new THREE.Vector3(x-Math.cos(B.head)*1.5, 0.04, z+Math.sin(B.head)*1.5), 0xffffff, 1, 0.22, 0.5, 0.5, 0.35);
   rowPlace(t); player.speedFrac=0; player.act=0;
   // the shore spot for the action button, a few times a second
   if ((ROW.spotT-=dt)<=0){ ROW.spotT=0.25; ROW.spot=rowShoreSpot(); } }
-function rowActLabel(){ if (!ROW.on || !ROW.spot) return ''; return rowAtMooring(rowboatEnt.pos.x, rowboatEnt.pos.z) ? 'Tie up' : 'Get out'; }
+function rowActLabel(){ if (!ROW.on) return ''; if (Fishing.state!=='idle') return 'Reel'; if (!ROW.spot) return hasTool('rod') ? 'Fish' : ''; return rowAtMooring(rowboatEnt.pos.x, rowboatEnt.pos.z) ? 'Tie up' : 'Get out'; }
 
 /* =====================================================================
    CAY BAY: its own little scene. Row with the joystick or WASD. Over an empty spot of rubble, drop a starter.
@@ -10669,7 +10700,9 @@ let actLabel='';
 function updateActButton(){
   $('#hud').classList.toggle('uihide', !!(dlgState || placing || buildMode || (scrim.classList.contains('show') && !menuOpen)));
   if (magicMode) return;
-  if (ROW.on){ const lab=(dlgState||scrim.classList.contains('show')) ? '' : rowActLabel(); if (lab!==actLabel){ actLabel=lab; if (lab){ actBtn.textContent=lab; actBtn.classList.add('show'); } else actBtn.classList.remove('show'); } return; }   // v1.84 in the rowboat
+  if (ROW.on){ const lab=(dlgState||scrim.classList.contains('show')) ? '' : rowActLabel(); if (lab!==actLabel){ actLabel=lab; if (lab){ actBtn.textContent=lab; actBtn.classList.add('show'); } else actBtn.classList.remove('show'); }   // v1.84 in the rowboat
+    const rod=hasTool('rod'), hud=$('#hud'); if (hud.classList.contains('boatrod')!==rod) hud.classList.toggle('boatrod', rod);   // v1.128 with a rod in your bag the swing button casts from the boat
+    const sl=Fishing.state!=='idle' ? 'Reel' : 'Cast'; if (swingBtn.textContent!==sl){ swingBtn.textContent=sl; swingBtn.setAttribute('aria-label', sl); } return; }
   const nearHome = homeFloorOf(World.inside)>=0 || (!World.inside && Math.hypot(player.pos.x-LOT.x, player.pos.z-LOT.z)<12);
   if (nearHome!==updateActButton.nh){ updateActButton.nh=nearHome; $('#bBuild').style.display=nearHome?'':'none'; }
   { const now=performance.now(); if (!(now<updateActButton.gt)){ updateActButton.gt=now+500;   // v1.71 the Garden button: near anything you planted, outdoors on your own island
@@ -10938,7 +10971,8 @@ function swingTarget(){
 const TOOL_VERBS = { axe:['Chop','Hit'], shovel:['Dig','Dig up','Hit'], net:['Catch','Swing!'], can:['Water'] };
 function swing(){
   if (RACE.on){ RACE.swing(); return; }
-  if (PERCH || ROW.on) return;   // v1.39 fixes: no tools on the lighthouse stair or gallery (v1.84 or in the rowboat)
+  if (ROW.on){ if (Fishing.state!=='idle') reel(); else if (!(cine||dlgState||scrim.classList.contains('show'))) rowCast(); return; }   // v1.84 no tools in the rowboat, but v1.128 you can fish from it
+  if (PERCH) return;   // v1.39 fixes: no tools on the lighthouse stair or gallery
   if (cine||dlgState||scrim.classList.contains('show')||placing||layoutMode||buildMode||magicMode||meBody.rag||bonkCool>0) return;
   if (player.seat){ standUp(); return; }   // v1.77
   if (bayOn()){ const F=BAYR.fish; if (F.state!=='idle') bayReel(); else bayCast(); return; }
@@ -11212,6 +11246,7 @@ window.__game.v172 = { nurseCap, nurseBase, nurseToday, openNursery, NURSE_STEPS
   dlgRun(){ const d=dlgState; if (!d) return null; const lines=[d.full, ...d.lines.slice(d.i)]; for (let k=0;k<40 && dlgState===d;k++){ d.chars=d.full.length; if (dlgChoices.children.length) break; advanceDialog(); }
     return { name:d.name, lines, choices:[...dlgChoices.children].map(b=>b.textContent) }; } };   // v1.75 tests
 window.__game.v184 = { ROW, RC, rowGrid, rowGround, rowMisfit, rowShoreSpot, rowAct, rowTap, rowMove, startRowing, stopRowing, rowboatAct, rowBoatHome, rowMooring, rowActLabel, rowWetAt, playerState:()=>playerState(), remotePos:(id,st)=>remotePos(id,st), remotes, get rowboatEnt(){ return rowboatEnt; }, movePlayer:(dt,t)=>movePlayer(dt,t), doAction:()=>doAction(), updateActButton:()=>updateActButton(), get actLabel(){ return actLabel; }, keys, joy, get camYaw(){ return camYaw; }, set camYaw(v){ camYaw=v; }, PETS, get pet(){ return S.pet; } };   // v1.84 rowing round the island: tests
+window.__game.v1128 = { Fishing, fishes, castAt, reel, rowCast, rowCastPt, rowLandAt, updateFishing:(dt,t)=>updateFishing(dt,t), swing:()=>swing(), dropNear, spawnFish, hasTool, addItem, walkable, swingBtn, get rowLandKind(){ return rowLandKind; } };   // v1.128 fishing from the rowboat: tests
 window.__game.catchGames = CATCH;
 window.__game.v187 = { get skipper(){ return skipper; }, SKIP_AT, pickAt:(x,y)=>pickAt(x,y), nearestEnt:()=>nearestEnt(), updateCamera:dt=>updateCamera(dt), camera, get bayHomeEl(){ return bayHomeEl; }, exitBay:()=>exitBay(), camTarget };   // v1.87 dock and bay Home tests
 window.__game.v185 = { reefInfo:()=>reefInfo(), reefStage:()=>reefStage(), bayZones:()=>bayZones(), bayPool:()=>bayPool(), enterBay:()=>enterBay(), exitBay:()=>exitBay(), storyLog:()=>storyLog(), get bay(){ return BAYR; }, get reef(){ return S.reef; }, get SY(){ return SY; }, sday:()=>sday(), CORAL_SETTLE, CORAL_GROWN, FIRST_FINS };   // v1.85 coral draws fish after a day: tests

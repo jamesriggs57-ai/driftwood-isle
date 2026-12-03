@@ -309,7 +309,15 @@ ${note('If the islander a story favor was written for doesn\'t live on your isla
 <li>Go anywhere on the open sea, up to <b>100 m from the nearest dry land</b>. Your island and every raised isle count as land, so you can row out round the isles too. Starfall Isle up in the sky doesn't count.</li>
 <li>Past about 88 m a gentle current pushes you back toward land. At 100 m the boat goes no further and tells you so.</li>
 <li>The boat stays out of the pond, the river past a low bridge and any water shut in by land. It can't go under the dock, but it fits under a bridge that stands high enough over the water.</li>
-<li>While you row you can't use tools, the bike, the sled or building. Your pet waits on the shore. Friends visiting see you in the boat.</li>
+<li>While you row you can't use tools (except the fishing rod, below), the bike, the sled or building. Your pet waits on the shore. Friends visiting see you in the boat.</li>
+</ul>
+<h3>Fishing from the boat</h3>
+<ul>
+<li>With a fishing rod in your bag, you can fish from the boat anywhere you can row. The swing button says <b>Cast</b>, and away from the shore the action button says <b>Fish</b>. Near a shore the action button gets you out instead, so use the swing button there.</li>
+<li>The line goes out about 4 m off the bow. If a fish shadow is within 9 m of the boat, it lands just short of that fish instead.</li>
+<li>The fish are the same ones you'd catch from the shore at that spot: sea fish off the coast, an isle's own fish in the sea around that isle, and river fish where the river meets the sea. Shadows turn up round the boat the same way they turn up round you on foot, no more often. Row over to one and cast.</li>
+<li>While the line is out you can't row. Press <b>Reel</b> (either button) to bring it in. Getting out of the boat brings it in too.</li>
+<li>Anything that turns up while you're in the boat, like a rare find or something on the hook that isn't a fish, goes straight into your bag. If your bag is full it waits on land: on the shore beside the boat, or by the dock if no shore is close. If you swap something out of a full bag for a fish, that goes on land the same way.</li>
 </ul>
 <h3>Getting out</h3>
 <ul>
@@ -1088,7 +1096,7 @@ ${steps(['Talk to them and pick <b>Come and meet people</b>. They follow you for
 `},
 
 /* ============================== CATALOG (live) ============================== */
-{ id:'fish', group:'catalog', title:'Fish', data:'fish', html:`<p>Sea fish are caught from the beach, river fish in the river, pond fish in ponds, and bay fish only in Cay Bay. A fish's shadow shows its size. Hours are 24-hour. Sell to Marlo for more. Marlo and Gill can tell you what's biting today (see Shops and investing).</p>
+{ id:'fish', group:'catalog', title:'Fish', data:'fish', html:`<p>Sea fish are caught from the beach or from Gill's rowboat, river fish in the river, pond fish in ponds, and bay fish only in Cay Bay. A fish's shadow shows its size. Hours are 24-hour. Sell to Marlo for more. Marlo and Gill can tell you what's biting today (see Shops and investing).</p>
 <h3>Isle and trip fish</h3>
 <p>Some fish live only in the sea right around one of Wendell's isles: stand on or near that isle and cast into the sea. Clover Meadow has the Red-lipped Batfish, Sandpiper Dunes the Spotted Moray and Stargazer, Old Pinewood the Ghost Ratfish, Lantern Bluff the Lumpsucker and Wolffish, and Hollow Crags the Hollow Blindfish and the Coelacanth. Others turn up only on certain boat trips: Castaway Isle (Four-eyed Fish, any water), Coral Atoll (Unicornfish and Humphead Wrasse, sea), Frost Isle (Icefish, any water), Fossil Bluffs (Dragon Bichir, any water), Moonlit Isle (Viperfish and Gulper Eel, sea) and Shipwreck Cove (Barreleye, sea). Marlo can tip you about the isle fish once that isle is raised, but not about the trip fish.</p>
 <p>Cay Bay also has six bigger reef fish that come back as the reef grows (see The Reef and Cay Bay).</p>` },
@@ -1146,7 +1154,7 @@ export const SUMS = {
   museum: "Donating to Professor Thistle, the three museum rooms and how they grow",
   shops: "Every shop, what it sells, backing shopkeepers and your share of the takings",
   tools: "Tool tiers, how long they last, bags and the bike",
-  rowboat: "Rowing round the island up to 100 m from land, getting out anywhere",
+  rowboat: "Rowing round the island up to 100 m from land, fishing from the boat, getting out anywhere",
   enchanting: "Every enchantment, its cost and what it does",
   garden: "Planting, the garden editor, crops and flowers",
   crafting: "Learning woodworking and every plan",

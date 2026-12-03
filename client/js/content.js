@@ -915,10 +915,10 @@ export const SHOPS = {
     tiers:['Bait Shack','Aquarium Supply','Tidepool Aquarium','Grand Aquarium Hall'],
     perks:['', 'Fish sell for 130%, ship\'s wheels and buoy lamps', 'Fish sell for 140%, coral lamps', 'Fish sell for 150%, the Grand Aquarium'] },
   // v1.126: Sprig buys bugs and anything that grows: flowers, seeds, saplings and starts, crops, herbs, berries, fruit, weeds.
-  // buys holds item kinds or single item ids. Her Sell all button still only takes bugs and flowers (sellAll), so it never
-  // empties your seed packets, saplings or crops by surprise.
+  // buys holds item kinds or single item ids. v1.127: her Sell all button (sellAll) takes bugs, flowers and crops (vegetables,
+  // fruit, berries, herbs) but never seed packets, saplings, shrub starts or weeds, so it can't sell what you mean to plant.
   garden:{ id:'garden', name:'Sprig\'s Bug & Bloom', keeper:'sprig', buys:['bug','flower','seed','sapling','veg','herb','berry','fruit','weed'],
-    buysName:'bugs and plants', sellAll:['bug','flower'], sellAllName:'bugs and flowers', hours:[8,22],
+    buysName:'bugs and plants', sellAll:['bug','flower','veg','fruit','berry','herb'], sellAllName:'bugs, flowers and crops', hours:[8,22],
     sell:[1.2,1.3,1.4,1.5], discount:[0,0.05,0.1,0.15], slots:[2,3,4,5],   // v1.36 (was 4/5/6/8)
     tiers:['Seed Cart','Bug & Bloom','Bug & Bloom Greenhouse','Botanical Conservatory'],
     perks:['', 'Bugs and plants sell for 130%, saplings and moth lanterns', 'Bugs and plants sell for 140%, rose arches', 'Bugs and plants sell for 150%, garden fountains'] },

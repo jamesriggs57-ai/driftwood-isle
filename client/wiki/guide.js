@@ -205,6 +205,7 @@ ${note('Guest mode caps your wallet at 10,000 clams. Make an account to lift it.
 <h3>What they say</h3>
 <p>Each islander has their own hellos and chat lines, and what they say depends on the time of day, the weather, whether you've dropped in at their house and how good friends you are. Friends (5+) and best friends (15+) hear things nobody else does. They also remember what they've said lately, so the same line doesn't come round again soon. Talk of festivals, the holidays and the island's stories is mixed in now and then.</p>
 <p>The shopkeepers, Clementine, Professor Thistle and Wendell have a <b>Chat</b> too, with small talk and questions about themselves, their work, and tips. The first chat with each of them each day is worth a little goodwill.</p>
+<p>The folk around the island have their own hellos as well: Gill, Hollis, Russet, Skipper Wick and Fennick. Gill, Hollis, Russet and Skipper Wick also have a <b>Chat</b> (Wick has different things to say on a trip island). Gill, Hollis and Russet open up more once you've funded them, and more again at their top tier.</p>
 ${tip('Holding an axe or shovel, swing at an islander and they go flying like a ragdoll. Harmless, no effect on friendship.')}
 `},
 
@@ -399,7 +400,10 @@ ${note('Guests can learn from Pippa and enchant, but don\'t find scrolls. On a f
 <h3>Trees and orchards</h3>
 <p>Plant fruit to grow a fruit tree; picked trees regrow fruit in 3 days. With 2+ saplings or fruit in your bag you can plant a whole block (up to 25, Tight, Roomy or Wide spacing).</p>
 <h3>Mossby</h3>
-<p>Cut down too many trees in one day (10, 16, 24) and Mossby, the island's little tree spirit, pops up to scold you, angrier each time. Replant 3 and he cheers up. He only looks after your home island, so felling trees on a trip island won't bring him out.</p>
+<p>Cut down too many trees in one day (10, 16, 24) and Mossby, the island's little tree spirit, pops up to scold you, angrier each time. Replant 3 and he cheers up. Only felling on your home island counts toward this.</p>
+<p>Now and then when you plant a tree (about 1 in 10, at most once a day) he pops up to look it over and say a word or two.</p>
+<p><b>An orchard of your own:</b> the first time 50 trees you planted are standing on your island (any kind, any size), Mossby comes with a gift: the plan for the <b>Heartwood Lantern Tree</b> and 3 Heartwood. If you already know that plan, he gives 3 Heartwood and a Golden Sap instead. This happens once, and not in guest play.</p>
+<p><b>Clear-cutting a trip island:</b> fell at least 80% of a trip island's own trees (and at least 10) and Mossby is waiting when you get home. His cousin lived there. He takes the fruit off your trees for his cousin's new forest: your fruit trees stay bare that day and the next, and bear again the day after.</p>
 `},
 
 { id:'crafting', group:'island', title:'Woodworking', data:'woodwork', html:`

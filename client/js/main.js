@@ -7974,7 +7974,7 @@ const shopKey = which => which==='stall' ? 'general' : which;
 const PLURAL = { fish:'fish', bug:'bugs', flower:'flowers' }; const buysText = sh => sh.buysName || sh.buys.map(k=>PLURAL[k]||k+'s').join(' and ');
 // v1.126: a specialist's buys list can name item kinds or single item ids (Sprig takes weeds, which are a material)
 const shopTakes = (sh, id) => !sh.buys || sh.buys.includes(ITEMS[id].kind) || sh.buys.includes(id);
-// the specialist's Sell all button: sellAll narrows it (Sprig's only takes bugs and flowers, not seeds or crops you mean to plant)
+// the specialist's Sell all button: sellAll narrows it (v1.127 Sprig's takes bugs, flowers and crops, never seeds, saplings or weeds)
 const sellAllTakes = (sh, id) => !sh.sellAll || sh.sellAll.includes(ITEMS[id].kind) || sh.sellAll.includes(id);
 // what a shop pays for one bag entry, or null if it won't buy it
 function sellPrice(s, which){

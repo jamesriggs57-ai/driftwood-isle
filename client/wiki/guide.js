@@ -202,6 +202,9 @@ ${note('Guest mode caps your wallet at 10,000 clams. Make an account to lift it.
 <li><b>10+</b>: they can be a <b>helper</b> on a story project, and Pemberton's forge apprentice.</li>
 <li><b>15+ (best friends)</b>: they agree to anything, and sometimes give you a boat ticket. The biggest backpack needs 3 best friends.</li></ul>
 <p>Islanders are home about a third of their waking hours and always sleep at home from 11pm to 6am.</p>
+<h3>What they say</h3>
+<p>Each islander has their own hellos and chat lines, and what they say depends on the time of day, the weather, whether you've dropped in at their house and how good friends you are. Friends (5+) and best friends (15+) hear things nobody else does. They also remember what they've said lately, so the same line doesn't come round again soon. Talk of festivals, the holidays and the island's stories is mixed in now and then.</p>
+<p>The shopkeepers, Clementine, Professor Thistle and Wendell have a <b>Chat</b> too, with small talk and questions about themselves, their work, and tips. The first chat with each of them each day is worth a little goodwill.</p>
 ${tip('Holding an axe or shovel, swing at an islander and they go flying like a ragdoll. Harmless, no effect on friendship.')}
 `},
 
@@ -335,7 +338,7 @@ ${note('If the islander a story favor was written for doesn\'t live on your isla
 <p>Open the Craft panel and pick the <b>Tools</b> tab (it shows up once Bramble has given you his workbench). "Your tools" lists each tool with its enchantments, a Repair button and an Enchant list. A first-rank enchantment needs a Workbench nearby, a second-rank one a Carpenter's Bench, and the strongest ones a Master Workbench. Taking one off works anywhere, but the charm unravels: you'd need the ingredients again to put it back.</p>
 <h3>Learning them</h3>
 <ul><li><b>Pippa</b> teaches the first rank for free. Once your friendship with her reaches 6, talk to her and pick "Charms?" for Tough, Bonk and Lucky. At friendship 10, after you've put 3 enchantments on tools, she has Steady, Hefty and Splash too.</li>
-<li><b>Wendell</b> teaches the stronger ones for clams ("Enchanting", once you've met him). He offers up to 4 at a time. A second rank needs the first rank of that kind known. A third rank needs the second known and 8 enchantments put on tools in all. Double Output needs 3 put on. Triple Output and One-Swing need Double Output known and 15 put on.</li>
+<li><b>Wendell</b> teaches the stronger ones for clams ("Enchanting", shown whenever he has one to teach). He offers up to 4 at a time. A second rank needs the first rank of that kind known. A third rank needs the second known and 8 enchantments put on tools in all. Double Output needs 3 put on. Triple Output and One-Swing need Double Output known and 15 put on.</li>
 <li><b>Enchanting Scrolls</b> teach one enchantment you don't know yet the moment you pick them up. They're rare finds: now and then when you dig up a fossil, fell a tree or catch a fish, and sometimes in a bottle on the beach. Stronger ones are rarer. Fennick sometimes has one on his cart too (see <a href="#fennick">Fennick's cart</a>). Guests don't find them.</li></ul>
 <h3>Rules</h3>
 <ul><li>A tool holds <b>one</b> enchantment until you learn the Twin Charm.</li>
@@ -566,9 +569,10 @@ ${tip('Your saved designs are kept, so making a matching set of chairs is quick:
 <ul><li><b>Wendell</b>, by his cauldron. Talk to him for everything on this page: potions, enchanting lessons, moving buildings, shaping land and the isles.</li>
 <li><b>The cauldron</b>: tap it to go straight to the potion shop.</li>
 <li><b>The bookshelves</b>: pull out a book at random. Two of them tell you how close you are to his moving and land spells.</li>
-<li><b>The lectern</b>: his enchanting lessons, once you've met him.</li>
-<li><b>The scrying bowl</b>: another way to start moving a building or shaping the land.</li>
+<li><b>The lectern</b>: his enchanting lessons, once you've met him. When he has nothing to teach yet, a note in the margin says what comes next.</li>
+<li><b>The scrying bowl</b>: another way to start moving a building or shaping the land, once he can. Until then it says what the next spell needs.</li>
 <li><b>The star chart</b>, the workbench, his owl Hoot and the armchair are there to look at. Starfall Isle shows on the chart once it has risen.</li></ul>
+<p>Wendell only lists what he can do right now. <b>Move a building</b> and <b>Shape the land</b> appear once the island is ready for them (below), and he tells you the first time you see him after each one opens up. <b>Enchanting</b> appears when he has a charm to teach you. Until then he now and then says plainly what's needed: how big your house and how many shops backed, or for enchanting, that it starts with Pippa, or how many more enchantments to put on your tools.</p>
 <p>Moving a building, shaping land and raising an isle all happen outdoors, so you step out of the tower before the spell starts.</p>
 <p><b>Upstairs, the observatory</b> (take the stair by the star chart):</p>
 <ul><li><b>The telescope</b>: by day you see sky and clouds. At night you see one of five constellations, a different one each day, or Starfall Isle hanging over the Crags once it has risen.</li>

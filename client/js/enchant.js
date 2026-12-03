@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { ITEMS, TOOLS } from './content.js';
 import { M, mk, G, glowMat, addGlow, ITEM_BUILDERS } from './models.js';
 import { ENCH, FAMILIES, TWIN, TWIN_SLOTS, POWER, CRAFT, REPAIR, SCROLL_ODDS, WORDS, migrate, fits, knows, enchOf, slotsOf, rankOn, describe, toolsText, maxUses,
-  canApply, needFor, missing, apply, remove, learn, repairNeed, repairClams, repair, repairForClams, craftNeed, canCraft, craft, teachable, rank3Known, scrollPick,
+  canApply, needFor, missing, apply, remove, learn, repairNeed, repairClams, repair, repairForClams, craftNeed, canCraft, craft, teachable, wendellNext, rank3Known, scrollPick,
   outputOf, oneSwing, luckFor, bonkPower, sureOf, bigRoll, sprayOf, sprayTargets, ONE_SWING_WOOD, carryDrops, upgradeTool, FENNICK_SCROLL_PRICE,
   brokenOf, brokenList, breakTool, fixNeed, canFix, fix, scrapsBroken, FIX_BENCH } from './enchant-core.js';
 import { toolBench, enchBench, TWIN_BENCH, BENCH_NAME } from './benches-core.js';
@@ -94,8 +94,13 @@ export function createEnchant(C){
     // a resident's choices (Pippa's lessons) and Wendell's
     teachChoices(who, menu, spec){ if (!ok()) return [];
       if (who==='pippa'){ const L=teachable(S(),'pippa', C.friend('pippa')); if (!L.length) return []; return [{ label:'Charms?', fn:()=>pippaLesson(L, menu, spec) }]; }
-      if (who==='wendell'){ if (!S().magic || !S().magic.met) return []; return [{ label:'Enchanting', fn:()=>wendellLessons(menu) }]; }
+      if (who==='wendell'){ if (!S().magic || !S().magic.met || !teachable(S(),'wendell').length) return []; return [{ label:'Enchanting', fn:()=>wendellLessons(menu) }]; }   // v1.129 only when he has something to teach
       return []; },
+    // v1.129 what Wendell says about enchanting while he has nothing to teach: the plain next step, in his voice (null if nothing)
+    wendellHint(){ if (!ok() || !S().magic || !S().magic.met) return null; const w=wendellNext(S()); if (!w) return null;
+      if (w.why==='pippa') return 'Enchanting starts with Pippa. Become good friends with her and she\'ll teach you the simple charms. Then come to me for the serious ones.';
+      if (w.why==='applied') return w.more===1 ? 'Put one more enchantment on a tool, apprentice, and I\'ll have something new to teach you. Magic grows with use.' : `Put ${w.more} more enchantments on your tools and I'll have something new to teach you. Magic grows with use.`;
+      return `My next charms build on simpler ones you don't know yet: ${w.names.join(', ')}. Pippa teaches those once she knows you well, and a scroll turns up now and then.`; },
     hasTab:()=>ok() && !!S().craft,
     renderTab, openTools:()=>{ C.openPanel('Tools'); renderTab(); },
   };

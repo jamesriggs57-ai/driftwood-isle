@@ -180,7 +180,7 @@ export const persWord = p => PERS_WORD[p] || 'Friendly';
 export const KEEPER_SUMMARY = {
   pemberton:'Runs the general store. Buys anything, sells tools, furniture and clothes.',
   marlo:'Runs Tidepool Aquarium Supply. Pays well for fish.',
-  sprig:'Runs Bug & Bloom. Pays well for bugs and flowers.',
+  sprig:'Runs Bug & Bloom. Pays well for bugs and anything that grows.',
   clementine:'Looks after town business from the town hall.',
   thistle:'Curator of the museum. Loves a good donation.',
   wendell:'A semi-retired wizard. Potions, moving buildings, reshaping land.',

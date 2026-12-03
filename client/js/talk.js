@@ -575,6 +575,6 @@ export const KEEPER_ASK = {
     tip:['Fish care about the time of day and the month. Something that never bites in the morning might be all over your line at night.','Bigger fish leave bigger shadows. If you see a big one, take your time with it.'] },
   sprig: {
     self:['Sprig! Fox, gardener, bug enthusiast. Not a bug collector. Bug friend.','I used to work at a big nursery on the mainland. Too many rules. Here the rules are mostly "water things".'],
-    shop:['I pay extra for bugs and flowers. Everything else, take it to Pemberton.','I only get a handful of seed packets and saplings a day. The island\'s own seeds I always have, though.'],
+    shop:['I pay extra for bugs and for anything that grows: flowers, seeds, saplings, crops, herbs, berries, fruit. Everything else, take it to Pemberton.','I only get a handful of seed packets and saplings a day. The island\'s own seeds I always have, though.'],
     tip:['Water your plants and they grow faster. Every day you skip, they might just sit there sulking.','Flowers bring bugs. Plant a patch near your house and see who turns up.'] },
 };

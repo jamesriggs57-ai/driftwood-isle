@@ -454,6 +454,7 @@ const TERRAIN_STYLE='tiers';   // gentle terraces are the island's terrain (deci
 const MOUNDS = EXT ? [...(LAY.mounds||[]), ...XT.extMounds(islandR0, EXT, SC, [[0, 0.4], ...(RIVER && RIVER.length ? [[Math.atan2(RIVER[RIVER.length-1][1], RIVER[RIVER.length-1][0]), 0.4]] : []),
   ...[...(S.terra.isleA||[]).slice(0, ISLE_K.length), ...Object.values(LAY.isleDirs || ISL.PREFER)].map(a=>[a, 0.35])])] : LAY.mounds;   // tier style (v1.58: a few low hills out on the new land; v1.62 round the ring, clear of the dock, river mouth and isle bridges)
 const TIER = { step:0.55, off:0.85, riser:0.2 };   // terrace height, lowest terrace, share of each step used by the slope between terraces
+const LOW_H = 0.4;   // v1.135 low ground: the meadow level Wendell can sink a square to, under the lowest terrace (still dry)
 const HGR = Math.ceil(62*SC);   // the height grid covers the whole island (bigger for generated islands)
 // v1.58: a box, grown on the new land's side only (same 0.5 m cells, lined up with the old ones)
 const HGB = [-HGR, -HGR, HGR, HGR]; if (EXT_BOX){ const pad=12*SC; HGB[0]=Math.min(HGB[0], Math.floor(EXT_BOX[0]-pad)); HGB[1]=Math.min(HGB[1], Math.floor(EXT_BOX[1]-pad)); HGB[2]=Math.max(HGB[2], Math.ceil(EXT_BOX[2]+pad)); HGB[3]=Math.max(HGB[3], Math.ceil(EXT_BOX[3]+pad)); }
@@ -484,14 +485,20 @@ const bridgeY = (b,x,z) => { const [u]=bridgeLocal(b,x,z); if (b.yAt) return b.y
 const TC = 2.5;
 const TERRA = S.terra.cells || (S.terra.cells = {});
 const terraKey = (x,z) => Math.floor(x/TC)+','+Math.floor(z/TC);
-const terraAt = (x,z) => TERRA[terraKey(x,z)];
-const TERRA_ANY = Object.keys(TERRA).length>0;
+/* v1.135 TV is the squares the ground is drawn from: the saved ones, or while Wendell's editor is open, the saved ones with
+   the plan laid over them (so the island itself shows what the spell will do). TERRA stays what is saved. */
+let TV = TERRA;
+const terraAt = (x,z) => TV[terraKey(x,z)];
+let TERRA_ANY = Object.keys(TERRA).length>0;
+const TERRA_ANY0 = TERRA_ANY;   // as the island loaded (trees and rocks were judged on this)
 const SOFT=[[-0.35,-0.35],[0,-0.35],[0.35,-0.35],[-0.35,0],[0,0],[0.35,0],[-0.35,0.35],[0,0.35],[0.35,0.35]];
-function terraDelta(x,z){ if(!TERRA_ANY) return 0; let s=0; for(const [ox,oz] of SOFT){ const c=TERRA[terraKey(x+ox,z+oz)]; if(c&&c.d) s+=c.d; } return s/9; }
+function terraDelta(x,z){ if(!TERRA_ANY) return 0; let s=0; for(const [ox,oz] of SOFT){ const c=TV[terraKey(x+ox,z+oz)]; if(c&&c.d) s+=c.d; } return s/9; }
+// v1.135 low ground: how much of the ground round here was sunk below the lowest terrace (0 to 1)
+function terraLow(x,z){ if(!TERRA_ANY) return 0; let s=0; for(const [ox,oz] of SOFT){ const c=TV[terraKey(x+ox,z+oz)]; if(c&&c.b) s++; } return s/9; }
 // New land raised from the sea by Wendell (cells with L). Blended between cell centers so the new shore slopes gently.
-function terraLand(x,z){ if(!TERRA_ANY) return 0; const fx=x/TC-0.5, fz=z/TC-0.5, i=Math.floor(fx), j=Math.floor(fz), u=fx-i, v=fz-j; const L=(a,b)=>{ const c=TERRA[a+','+b]; return c&&c.L?1:0; };
+function terraLand(x,z){ if(!TERRA_ANY) return 0; const fx=x/TC-0.5, fz=z/TC-0.5, i=Math.floor(fx), j=Math.floor(fz), u=fx-i, v=fz-j; const L=(a,b)=>{ const c=TV[a+','+b]; return c&&c.L?1:0; };
   return (L(i,j)*(1-u)+L(i+1,j)*u)*(1-v) + (L(i,j+1)*(1-u)+L(i+1,j+1)*u)*v; }
-function terraWet(x,z){ if(!TERRA_ANY) return 0; let s=0; for(const [ox,oz] of SOFT){ const c=TERRA[terraKey(x+ox,z+oz)]; if(c&&c.w) s++; } return s/9; }
+function terraWet(x,z){ if(!TERRA_ANY) return 0; let s=0; for(const [ox,oz] of SOFT){ const c=TV[terraKey(x+ox,z+oz)]; if(c&&c.w) s++; } return s/9; }
 // Waterfalls: a high pool on a little plateau spills over a sheer face into the river's source
 const FALLS = [];
 if (LAY.falls){ const s=RIVER[0], nx=RIVER[1], L=Math.hypot(s[0]-nx[0],s[1]-nx[1]); let dx=(s[0]-nx[0])/L, dz=(s[1]-nx[1])/L; if (LAY.falls.dir){ dx=LAY.falls.dir[0]; dz=LAY.falls.dir[1]; }
@@ -720,8 +727,8 @@ const newPathDist = (x,z) => { let m=1e9; for(const p of PATHS_NEW) m=Math.min(m
       const nm=natMask(x,z); let pw=0;
       for(const [px,pz,r] of pads){ const d=Math.hypot(x-px,z-pz); if(d<r+5) pw=Math.max(pw,smooth(r+5,r,d)); }
       const ld=lotDist(x,z); if(ld<5) pw=Math.max(pw,smooth(5,1.2,ld));
-      const ed=terraDelta(x,z), wt=terraWet(x,z), lm=terraLand(x,z);
-      if(nm<=0 && pw<=0 && !ed && !wt && !lm && !(TERRA_ANY && (terraLand(x+1.7,z)||terraLand(x-1.7,z)||terraLand(x,z+1.7)||terraLand(x,z-1.7)))) return null;
+      const ed=terraDelta(x,z), wt=terraWet(x,z), lm=terraLand(x,z), lb=terraLow(x,z);
+      if(nm<=0 && pw<=0 && !ed && !wt && !lm && !lb && !(TERRA_ANY && (terraLand(x+1.7,z)||terraLand(x-1.7,z)||terraLand(x,z+1.7)||terraLand(x,z-1.7)))) return null;
       const b=baseHeight(x,z); let v=b+lift(x,z)*nm; if (B && bluffWall && nm>0.5 && k>=0) (HG.wall||(HG.wall=new Uint8Array(n*nz)))[k]=1;
       for(const [px,pz,r,pv] of pads){ const d=Math.hypot(x-px,z-pz); if(d<r+5) v=lerp(v,pv,smooth(r+5,r,d)); }
       if(ld<5) v=lerp(v,lotV,smooth(5,1.2,ld));
@@ -731,9 +738,19 @@ const newPathDist = (x,z) => { let m=1e9; for(const p of PATHS_NEW) m=Math.min(m
       if (lm>0 || terraLand(x+1.7,z)||terraLand(x-1.7,z)||terraLand(x,z+1.7)||terraLand(x,z-1.7)){   // new land from the sea, with a soft sandy shore
         const ls=(lm*2+terraLand(x+1.7,z)+terraLand(x-1.7,z)+terraLand(x,z+1.7)+terraLand(x,z-1.7))/6, top=quant(Math.max(off+0.06, off+0.06+ed*step));
         const tgt = lerp(0.3, top, smooth(0.5,0.85,ls)); fin=lerp(fin, Math.max(fin,tgt), smooth(0.0,0.5,ls)); }
+      if (lb) fin=lerp(fin, Math.min(fin, LOW_H), smooth(0.05,0.6,lb));   // v1.135 low ground, one level under the lowest terrace
       if (wt) fin=lerp(fin,-1.25,smooth(0,0.6,wt));   // dug ponds and rivers
       return fin-b; };
     for(let j=0;j<nz;j++) for(let i=0;i<n;i++){ const v=cell(HG.x0+i*HG.step, HG.z0+j*HG.step, j*n+i); if (v!==null) h[j*n+i]=v; }
+    /* v1.135 Wendell's editor works the ground out again for one patch (from TV: the plan, or the save when it puts things back).
+       The same sums as above, so putting the save back gives exactly the ground the island loaded with. Waterfalls are left as built. */
+    HG.regen=(x0,z0,x1,z1)=>{ const H=HG.h||h, S2=HG.s, I=x=>Math.round((x-HG.x0)/HG.step), J=z=>Math.round((z-HG.z0)/HG.step);
+      const i0=Math.max(1,I(x0)), i1=Math.min(n-2,I(x1)), j0=Math.max(1,J(z0)), j1=Math.min(nz-2,J(z1)); if (i0>i1 || j0>j1) return;
+      const keep=(x,z)=>FALLS.some(F=>Math.hypot(x-F.cx,z-F.cz)<F.Rp+7.5);
+      for(let j=j0;j<=j1;j++) for(let i=i0;i<=i1;i++){ const x=HG.x0+i*HG.step, z=HG.z0+j*HG.step; if (keep(x,z)) continue; const k=j*n+i; if (HG.wall) HG.wall[k]=0; const v=cell(x,z,k); H[k]=v===null?0:v; }
+      if (S2){ const Hh=(i,j)=>baseHeight(HG.x0+i*HG.step, HG.z0+j*HG.step)+H[j*n+i];
+        for(let j=Math.max(1,j0-1);j<=Math.min(nz-2,j1+1);j++) for(let i=Math.max(1,i0-1);i<=Math.min(n-2,i1+1);i++){ const k=j*n+i; if (keep(HG.x0+i*HG.step, HG.z0+j*HG.step)) continue;
+          S2[k] = (!H[k]&&!H[k+1]&&!H[k-1]&&!H[k+n]&&!H[k-n]) ? 0 : Math.hypot(Hh(i+1,j)-Hh(i-1,j), Hh(i,j+1)-Hh(i,j-1))/(2*HG.step); } } };
     // waterfalls: a plateau with a sheer front, a pool on top, terraced steps up the back and sides
     for (const F of FALLS){
       const I=(x)=>Math.round((x-HG.x0)/HG.step), r0=F.Rp+7, i0=Math.max(0,I(F.cx-r0)), i1=Math.min(n-1,I(F.cx+r0)), J=(z)=>Math.round((z-HG.z0)/HG.step), j0=Math.max(0,J(F.cz-r0)), j1=Math.min(nz-1,J(F.cz+r0));
@@ -917,43 +934,71 @@ function buildTerrain(o={}){
   const grass = PAL.grass.map(h=>new THREE.Color(h));
   const H = I ? (x,z)=>ISL.isleRaw(I,x,z) : rawHeight, PD = I ? (x,z)=>islePathDist(I,x,z) : visPathDist;
   if (!I) mainOnly=true;   // the isles have their own meshes; under them this one is just sea floor
-  for(let i=0;i<pos.count;i++){
-    const x=pos.getX(i)+ox, z=pos.getZ(i)+oz; let y=H(x,z); if (I && y<-2.5) y=-2.5+(y+2.5)*4;   // an isle's open sea floor slopes away under the island's own (smoothly, so no jagged edges)
-    pos.setY(i,y);
+  // v1.135 one point of the ground: its color into c, how grassy it is returned (Wendell's editor repaints a patch with it)
+  const paint=(x,z,y)=>{ let gwi=0;
     const xt = !I && (XW.length||POOLS.length) ? xWaterNear(x,z,2.4) : null;
     const inland = !I && ((polyDist(x,z,RIVER)<(LAY.riverW||1.7)+2.8 && LAY.riverType!=='sea') || Math.hypot(x-POND.x,z-POND.z)<7.5 || (TERRA_ANY && terraWet(x,z)>0) || (FALLS.length && nearFall(x,z,-6)) || (xt && xt!=='sea'));
+    const low = !I && !inland && TERRA_ANY && terraLow(x,z)>0;   // v1.135 low ground is meadow, not beach
     if (y < 0) { if (inland) c.copy(RIVERBED).lerp(DEEP, smooth(-0.2,-1.3,y)*0.5); else { c.copy(SEABED).lerp(DEEP, smooth(-0.1,-2.2,y)); c.lerp(SAND, smooth(-0.6,0,y)*0.6); } }
     else if (y < 0.18) c.copy(inland?new THREE.Color(0x9a8a6a):WETSAND);
-    else if (y < SAND_H && !inland) c.copy(SAND).offsetHSL(0,0,(vnoise(x*1.3,z*1.3)-0.5)*0.04);
+    else if (y < SAND_H && !inland && !low) c.copy(SAND).offsetHSL(0,0,(vnoise(x*1.3,z*1.3)-0.5)*0.04);
     else {
       const n=fbm(x*0.08,z*0.08); c.copy(grass[0]).lerp(grass[1], n).lerp(grass[2], smooth(0.55,0.85,vnoise(x*0.2,z*0.2))*0.7);
       c.offsetHSL(0,0,(vnoise(x*2.2,z*2.2)-0.5)*0.05);
       const pd=PD(x,z); if (pd<1.4) c.lerp(DIRT, smooth(1.4,0.6,pd)*(World.season==='winter'?0.35:0.7));
       if (!I){ const qd=plazaD(x,z); if (qd<PLAZA_R+0.9) c.lerp(DIRT, smooth(PLAZA_R+0.9,PLAZA_R,qd)*0.55); }   // v1.113 a worn edge round the plaza
-      gw[i]=(1-smooth(1.4,0.6,pd)*0.8)*(inland?1:smooth(SAND_H, SAND_H+0.3, y));
+      gwi=(1-smooth(1.4,0.6,pd)*0.8)*(inland||low?1:smooth(SAND_H, SAND_H+0.3, y));
       { const w=vnoise(x*0.045+7,z*0.045-3); c.offsetHSL((w-0.5)*0.035, (w-0.5)*0.12, (vnoise(x*0.6,z*0.6)-0.5)*0.05); }   // broad warm/cool meadow patches
-      if (!inland) c.lerp(SAND, smooth(SAND_H+0.2, SAND_H, y)); else if (y<SAND_H) c.lerp(new THREE.Color(0x9a8a6a), smooth(SAND_H,0.2,y));
+      if (low){} else if (!inland) c.lerp(SAND, smooth(SAND_H+0.2, SAND_H, y)); else if (y<SAND_H) c.lerp(new THREE.Color(0x9a8a6a), smooth(SAND_H,0.2,y));
       if (I){ const sl=ISL.isleSlope(I,x,z); if (sl>0.18 && pd>1.4) c.lerp(TIER_EDGE, smooth(0.18,0.6,sl)*0.75);
         if (sl>1.5) c.lerp(CLIFF_ROCK, smooth(1.5,2.6,sl)*0.9).offsetHSL(0,0,(vnoise(x*1.7,z*1.7)-0.5)*0.06);
         if (I.kind==='crags'){ const mo=cragMoss(x,z), g0=fbm(x*0.21+5,z*0.21-8);   // v1.59 bare stone and gravel, with moss only in a few hollows
           CRAG_TMP.copy(CRAG_STONE[0]).lerp(CRAG_STONE[1], g0).lerp(CRAG_STONE[2], smooth(0.6,0.85,vnoise(x*0.7,z*0.7))*0.5).offsetHSL(0,0,(vnoise(x*3.1,z*3.1)-0.5)*0.07);
           c.lerp(CRAG_TMP, (1-mo*0.75)*(sl>1.5?0.35:0.92)).lerp(CRAG_MOSS, mo*0.55);
-          if (pd<1.4) c.lerp(CRAG_PATH, smooth(1.4,0.6,pd)*0.6); gw[i]*=mo*0.7; }
-        if (I.kind==='pines'){ c.lerp(new THREE.Color(0x4f7a3a), 0.38+0.2*vnoise(x*0.2,z*0.2)); c.lerp(new THREE.Color(0x7a6a4a), 0.18*smooth(0.55,0.8,vnoise(x*0.5+3,z*0.5))); gw[i]*=0.85; }   // dark, mossy, needle-strewn
-        if (I.sand){ c.lerp(SAND, 0.94).offsetHSL(0,0,(vnoise(x*0.9,z*0.9)-0.5)*0.05+(vnoise(x*0.07,z*0.07)-0.5)*0.05); gw[i]=0; } }   // v1.57 the dunes are all sand
+          if (pd<1.4) c.lerp(CRAG_PATH, smooth(1.4,0.6,pd)*0.6); gwi*=mo*0.7; }
+        if (I.kind==='pines'){ c.lerp(new THREE.Color(0x4f7a3a), 0.38+0.2*vnoise(x*0.2,z*0.2)); c.lerp(new THREE.Color(0x7a6a4a), 0.18*smooth(0.55,0.8,vnoise(x*0.5+3,z*0.5))); gwi*=0.85; }   // dark, mossy, needle-strewn
+        if (I.sand){ c.lerp(SAND, 0.94).offsetHSL(0,0,(vnoise(x*0.9,z*0.9)-0.5)*0.05+(vnoise(x*0.07,z*0.07)-0.5)*0.05); gwi=0; } }   // v1.57 the dunes are all sand
       else if (HG.h && TERRAIN_STYLE==='tiers'){ const sl=hillSample(HG.s,x,z); if (sl>0.18 && pd>1.4) c.lerp(TIER_EDGE, smooth(0.18,0.6,sl)*0.75);
         if (sl>1.5 || onWall(x,z)) c.lerp(CLIFF_ROCK, Math.max(smooth(1.5,2.6,sl), onWall(x,z)?0.85:0)*0.9).offsetHSL(0,0,(vnoise(x*1.7,z*1.7)-0.5)*0.06); }   // sheer faces show bare rock
-      if (!I && LAY.sand && !inland){ c.lerp(SAND, 0.9).offsetHSL(0,0,(vnoise(x*0.9,z*0.9)-0.5)*0.06); gw[i]*=0.15; }   // v1.27 Dune Isle: sand all the way up
+      if (!I && LAY.sand && !inland){ c.lerp(SAND, 0.9).offsetHSL(0,0,(vnoise(x*0.9,z*0.9)-0.5)*0.06); gwi*=0.15; }   // v1.27 Dune Isle: sand all the way up
     }
+    return gwi; };
+  for(let i=0;i<pos.count;i++){
+    const x=pos.getX(i)+ox, z=pos.getZ(i)+oz; let y=H(x,z); if (I && y<-2.5) y=-2.5+(y+2.5)*4;   // an isle's open sea floor slopes away under the island's own (smoothly, so no jagged edges)
+    pos.setY(i,y); gw[i]=paint(x,z,y);
     cols[i*3]=c.r; cols[i*3+1]=c.g; cols[i*3+2]=c.b;
   }
   if (!I) mainOnly=false;
   g.setAttribute('color', new THREE.BufferAttribute(cols,3)); g.setAttribute('grassy', new THREE.BufferAttribute(gw,1));
   if (I && I.sky){ const ix=g.index.array, keep=[]; for (let i=0;i<ix.length;i+=3){ if (pos.getY(ix[i])>=ISL.SKY_CUT-0.05 && pos.getY(ix[i+1])>=ISL.SKY_CUT-0.05 && pos.getY(ix[i+2])>=ISL.SKY_CUT-0.05) keep.push(ix[i],ix[i+1],ix[i+2]); } g.setIndex(keep); }   // v1.41 a floating isle: only its top
   g.computeVertexNormals();
-  const m = new THREE.Mesh(g, terrainMat()); m.receiveShadow = true; m.position.set(ox,0,oz); return m;
+  const m = new THREE.Mesh(g, terrainMat()); m.receiveShadow = true; m.position.set(ox,0,oz);
+  if (!I) m.userData.T={ paint, c, ox, oz, SX, SZZ, NX, NZ };
+  return m;
 }
 const terrain = buildTerrain(); OUT.add(terrain);
+/* v1.135 Wendell's editor redraws a patch of the island's ground in place (heights, colors, shading), from the height grid
+   as it stands. blend (0 to 1) with from (the heights before) is the spell settling in. */
+function terrainPatch(box, from=null, blend=1){
+  const T=terrain.userData.T, g=terrain.geometry, pos=g.attributes.position, col=g.attributes.color, gw=g.attributes.grassy, nrm=g.attributes.normal, sp=T.SX/T.NX, W=T.NX+1;
+  const c0=Math.max(0, Math.floor((box.x0-T.ox+T.SX/2)/sp)-1), c1=Math.min(T.NX, Math.ceil((box.x1-T.ox+T.SX/2)/sp)+1);
+  const r0=Math.max(0, Math.floor((box.z0-T.oz+T.SZZ/2)/sp)-1), r1=Math.min(T.NZ, Math.ceil((box.z1-T.oz+T.SZZ/2)/sp)+1); if (c0>c1 || r0>r1) return;
+  mainOnly=true;
+  for (let r=r0;r<=r1;r++) for (let q=c0;q<=c1;q++){ const i=r*W+q, x=pos.getX(i)+T.ox, z=pos.getZ(i)+T.oz; let y=rawHeight(x,z);
+    if (from){ const y0=from.get(i); if (y0!==undefined) y=lerp(y0, y, blend); }
+    pos.setY(i,y); if (!from || blend>=1){ gw.setX(i, T.paint(x,z,y)); col.setXYZ(i, T.c.r, T.c.g, T.c.b); } }
+  mainOnly=false;
+  // shading: the same normals the whole-mesh pass gives a flat grid of squares, worked out from the neighbours
+  for (let r=Math.max(0,r0-1);r<=Math.min(T.NZ,r1+1);r++) for (let q=Math.max(0,c0-1);q<=Math.min(T.NX,c1+1);q++){ const i=r*W+q;
+    const yl=pos.getY(r*W+Math.max(0,q-1)), yr=pos.getY(r*W+Math.min(T.NX,q+1)), yu=pos.getY(Math.max(0,r-1)*W+q), yd=pos.getY(Math.min(T.NZ,r+1)*W+q);
+    const dx=(yr-yl)/((Math.min(T.NX,q+1)-Math.max(0,q-1))*sp), dz=(yd-yu)/((Math.min(T.NZ,r+1)-Math.max(0,r-1))*sp), L=Math.hypot(dx,1,dz); nrm.setXYZ(i, -dx/L, 1/L, -dz/L); }
+  pos.needsUpdate=true; nrm.needsUpdate=true; if (!from || blend>=1){ col.needsUpdate=true; gw.needsUpdate=true; }
+  g.computeBoundingSphere(); }
+// the heights of a patch of ground as drawn now (so the spell can settle from them)
+function terrainHeights(box){ const T=terrain.userData.T, pos=terrain.geometry.attributes.position, sp=T.SX/T.NX, W=T.NX+1, out=new Map();
+  const c0=Math.max(0, Math.floor((box.x0-T.ox+T.SX/2)/sp)-1), c1=Math.min(T.NX, Math.ceil((box.x1-T.ox+T.SX/2)/sp)+1);
+  const r0=Math.max(0, Math.floor((box.z0-T.oz+T.SZZ/2)/sp)-1), r1=Math.min(T.NZ, Math.ceil((box.z1-T.oz+T.SZZ/2)/sp)+1);
+  for (let r=r0;r<=r1;r++) for (let q=c0;q<=c1;q++){ const i=r*W+q; out.set(i, pos.getY(i)); } return out; }
 
 /* Ground picking by marching along the camera ray (cheap and exact enough) */
 function rayGround(ray){

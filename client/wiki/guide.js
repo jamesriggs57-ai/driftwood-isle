@@ -918,7 +918,7 @@ ${steps([
 <tr><td>Restored</td><td>100, every kind 15+</td><td>Dolphins. Driftwood Queen (300,000 + 60 planks + 10 fittings)</td></tr></table>
 <p>The bay has 72 plots in 6 patches, so Restored needs the outer reef.</p>
 <h3>Bay fish</h3>
-<p>Each coral kind brings two species once 5 of that kind have grown: brain (Sunset Wrasse, Coral Grouper), staghorn (Lantern Goby, Bannerfin), sea fan (Fan Blenny, Velvet Ray), table (Reef Parrotfish, Gilded Seahorse). The first of each you catch, Gill buys at 3x. Two night fish (Moonlight Cardinalfish, Flashlight Fish) come once the lighthouse is lit and the reef is Schooling.</p>
+<p>Each coral kind brings two species once 5 of that kind have grown: brain (Sunset Wrasse, Coral Grouper), staghorn (Lantern Goby, Bannerfin), sea fan (Fan Blenny, Velvet Ray), table (Reef Parrotfish, Gilded Seahorse). The first of each you catch, Gill buys at 3x. A kind that has already come in his own crate doesn't count: he's seen it, so he won't buy it, even one you catch yourself later. Two night fish (Moonlight Cardinalfish, Flashlight Fish) come once the lighthouse is lit and the reef is Schooling.</p>
 <p>Six bigger reef fish come back as the whole reef grows, whatever coral you planted: Picasso Triggerfish and Mandarin Dragonet at Stirring, Spiny Lobster and Pinecone Fish at Schooling, the Leafy Seadragon at Teeming, and the Whale Shark (May to August) once the reef is Restored. Gill counts them as bay fish, so the first of each is worth 3x to him too, and he can tip you about them.</p>
 ${tip('Plant a mix. Table coral is the bottleneck and its fish include the 30,000-clam Gilded Seahorse.')}
 `},

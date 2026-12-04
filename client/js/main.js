@@ -2888,6 +2888,7 @@ function incCollect(k){
     else if (k==='bees') id='honey';
     else id = Math.random()<0.75 && fruits.includes(S.nativeFruit) ? S.nativeFruit : fruits[Math.floor(Math.random()*fruits.length)];
     const r=addItem(id, meta); if (!r) break;
+    if (k==='boat' && ITEMS[id].where==='bay' && SY.reef) (SY.reef.shown=SY.reef.shown||{})[id]=true;   // v1.131 Gill caught it himself, so it is no first sighting for him
     if (meta){ recordCatch(id, meta); if (r==='new') itemToast(id, true, 'Received'); }
     else if (r==='new') itemToast(id, true, 'Received'); }
   I.acc=Math.max(0,(I.acc||0)-got); Snd.coin(); save(); updateHUD(); return got; }

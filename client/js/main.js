@@ -1252,10 +1252,16 @@ class Tree extends Ent {
 class Stump extends Ent {
   constructor(rec){ super('stump',rec.x,rec.z,0.45); this.rec=rec; this.solid=true; this.reach=1.4; this.attach(buildStump()); }
   label(){ return S.equip==='shovel' ? 'Dig up' : (typeof gladeStump==='function' && !VISIT && !GUEST && !TRIP && gladeStump(this.rec)) ? 'Knock' : 'Look'; }   // v1.39 Mossby looks over stumps by Lumi's glade
-  act(){ const lab=this.label(); if (lab==='Knock') return gladeKnock(this); if (lab==='Look') return; if(!useTool('shovel')) return; Snd.dig(); gladeStumpDug(this.rec); S.stumps.splice(S.stumps.indexOf(this.rec),1);
+  act(){ const lab=this.label(); if (lab==='Knock') return gladeKnock(this); if (lab==='Look') return; if(!useTool('shovel')) return; Snd.dig(); gladeStumpDug(this.rec); S.stumps.splice(S.stumps.indexOf(this.rec),1); stumpDugOut(this.rec);
     const pos=this.pos.clone(); FX.stumpOut(this.obj, pos); this.remove(true); { const o=EN.output('shovel'); setTimeout(()=>{ for (let k=0;k<o;k++) dropNear('stump', pos, 1.1); }, 900); } rareRoll('stump', 'glimmermoss', pos); S.stats.dug++; track('dig'); save(); }
 }
 if (!S.stumps) S.stumps=[];
+/* v1.135 a wild tree never stands on a stump. The far shore's and the isles' wild trees are keyed by the order they're found in,
+   and that order moves when the ground, paths or things placed there change, so a tree that was never felled could come up right
+   on top of another tree's stump. Now the stump wins: the tree isn't put up, and digging that stump out counts the tree as felled. */
+const STUMP_CLEAR=1.0, stumpHides=new WeakMap();
+function onStump(key, x, z){ const st=(S.stumps||[]).find(s=>Math.hypot(s.x-x, s.z-z)<STUMP_CLEAR); if (!st) return false; if (st.key!==key) stumpHides.set(st, key); return true; }
+function stumpDugOut(rec){ const k=stumpHides.get(rec); if (k){ S.cut[k]='gone'; stumpHides.delete(rec); } }
 
 /* ---------- Rocks, dig spots, items, weeds ---------- */
 function buildRockModel(r){ const g=new THREE.Group(); const c=[0x9aa1a8,0x8a9198,0xa8afb5]; mk(G.dod(0.75), M(c[0],{flatShading:true}), 0,0.45,0,g).scale.set(1.1,0.8,1); mk(G.dod(0.45), M(c[1],{flatShading:true}), 0.6,0.25,0.3,g); mk(G.dod(0.35), M(c[2],{flatShading:true}), -0.5,0.2,0.35,g); const moss=mk(G.sph(0.35,10,6), M(0x6a9a4a), -0.1,0.78,0.05,g); moss.scale.set(1.2,0.25,1); g.rotation.y=r()*TAU; return g; }
@@ -6886,7 +6892,7 @@ const changedSpot = p => { const [x,z]=p;
 const clearForNew = p => !!inRects(p[0],p[1],2.4) || plazaD(p[0],p[1])<PLAZA_R+1.0 ||   /* v1.113 nothing grows on the paved plaza */ newPathDist(p[0],p[1])<2.3 || inLotZone(p[0],p[1],1.4) || ['museum','aquarium','garden'].some(k=>Math.hypot(p[0]-PLACES[k][0], p[1]-PLACES[k][1]-(k==='museum'?6:4))<3.2)
   || ((ALTERED || REROUTED || !!PLACES.hall || !!PLACES.portal) && changedSpot(p)) || keptOut(p[0],p[1]);
 { const r=mulberry32(S.seed); let idx=0, TS=(LAY.treeMul||1)>2?0.55:1; const add=(type,fruit,minH,maxH)=>{ const p=randLand(r,minH,maxH,2.8*TS); if(!p) return; reserve(p[0],p[1],2.3*TS); const key='n'+(idx++);
-    if (typeof type==='function') type=type(p); if(S.cut[key]==='gone' || (EXT ? onOldGround(()=>clearForNew(p)) : clearForNew(p))){ return; } trees.push(new Tree(key,p[0],p[1],type,fruit)); };   // v1.58 judged on the ground as it was, so old trees stay exactly as they were
+    if (typeof type==='function') type=type(p); if(S.cut[key]==='gone' || (EXT ? onOldGround(()=>clearForNew(p)) : clearForNew(p)) || onStump(key,p[0],p[1])){ return; } trees.push(new Tree(key,p[0],p[1],type,fruit)); };   // v1.58 judged on the ground as it was, so old trees stay exactly as they were
   if (!LAY.gen){
     for(let i=0;i<14;i++) add('fruittree',S.nativeFruit,SAND_H+0.2,9);
     const kinds=['oak','oak','birch','maple','blossom','cedar','pine','pine'];
@@ -6916,7 +6922,7 @@ if (EXT){ const r=mulberry32((S.seed|0)+4545), gen=!!LAY.gen, F=LAY.flora||{ fru
   const kindAt=p=>{ if (rawHeight(p[0],p[1])>3.3 && r()<0.6) return r()<0.6?'pine':'cedar'; let x=r()*tot; for (const [k,w] of kindsT){ x-=w; if (x<=0) return k; } return kindsT[0][0]; };
   const KP=EXT.even ? 'r' : 'e';   // v1.62 the ring of new land has its own keys, so nothing cut on the old one-sided far shore carries over
   const add=(type,fruit,minH,maxH)=>{ const p=spot(minH,maxH,2.8); const key=KP+(idx++); if (!p) return; reserve(p[0],p[1],2.3); if (typeof type==='function') type=type(p);
-    if (S.cut[key]==='gone' || clearForNew(p)) return; trees.push(new Tree(key,p[0],p[1],type,fruit)); };
+    if (S.cut[key]==='gone' || clearForNew(p) || onStump(key,p[0],p[1])) return; trees.push(new Tree(key,p[0],p[1],type,fruit)); };
   for (let i=0;i<Math.round((gen?12*F.fruit:7));i++) add('fruittree', S.nativeFruit, SAND_H+0.2, 12);
   for (let i=0;i<(gen?58:35);i++) add(kindAt, null, SAND_H+0.2, 12);
   for (let i=0;i<Math.round(gen?10*F.palms:9);i++) add('palm', 'coconut', 0.25, SAND_H);
@@ -7137,9 +7143,9 @@ function loadIsle(I, now){
     ()=>{ if (!I.fxOn || !I.fxOn.length) return; const fx=ISL.buildIsleFx(I, (x,z)=>rawHeight(x,z), (S.seed|0)+I.k*53); grp.add(fx); I.fxTick=fx.userData.tick;
       const R=fx.userData.rects.slice(); for (const [x,z,rr] of fx.userData.solid) R.push([x-rr,z-rr,x+rr,z+rr]); setRects('islefx'+I.k, R);
       for (const b of (I.footBr||[])) grp.add(ISL.buildIsleBridge(b, rawHeight)); mergeStatic(fx, fx.userData.keep||[]); },
-    ...ISLE_TREES[I.kind].map(([kind,n])=>()=>{ const type=kind.replace(/2$/,''); for (let i=0;i<n;i++){ const key='x'+I.k+'_'+kind+i, palm=type==='palm', p=isleSpot(I, r, palm?0.25:SAND_H+0.2, palm?(I.sand?4.6:2.4):I.sky?20:14, 2.6); if (!p || S.cut[key]==='gone') continue;   // one kind of tree per frame
+    ...ISLE_TREES[I.kind].map(([kind,n])=>()=>{ const type=kind.replace(/2$/,''); for (let i=0;i<n;i++){ const key='x'+I.k+'_'+kind+i, palm=type==='palm', p=isleSpot(I, r, palm?0.25:SAND_H+0.2, palm?(I.sand?4.6:2.4):I.sky?20:14, 2.6); if (!p || S.cut[key]==='gone' || onStump(key,p[0],p[1])) continue;   // one kind of tree per frame
         trees.push(new Tree(key, p[0], p[1], type, type==='fruittree'?isleFruit():palm?'coconut':null)); } }),
-    ()=>{ for (const F of ISL.fxSpots(I,'orchard')) F.trees.forEach(([x,z],i)=>{ const key='x'+I.k+'_orch'+i; I.taken.push([x,z,2.2]); if (S.cut[key]==='gone') return; trees.push(new Tree(key, x, z, 'fruittree', isleFruit())); }); },   // v1.57 the meadow's orchard, in rows
+    ()=>{ for (const F of ISL.fxSpots(I,'orchard')) F.trees.forEach(([x,z],i)=>{ const key='x'+I.k+'_orch'+i; I.taken.push([x,z,2.2]); if (S.cut[key]==='gone' || onStump(key,x,z)) return; trees.push(new Tree(key, x, z, 'fruittree', isleFruit())); }); },   // v1.57 the meadow's orchard, in rows
     ()=>{ for (let i=0;i<ISLE_ROCKS[I.kind];i++){ const p=isleSpot(I, r, SAND_H+0.1, I.sky?20:14, 2.2) || isleSpot(I, r, SAND_H+0.1, I.sky?20:14, 1.3); if (!p) continue; const rk=new Rock(isleRockId(I,i), p[0], p[1], r, I.kind==='crags'); rocks.push(rk); } },
     ()=>{ if (I.kind==='crags') cragOutcrops(I, grp, r); },
     ()=>{ isleCover(I, grp); },
@@ -11632,4 +11638,5 @@ window.__game.v185 = { reefInfo:()=>reefInfo(), reefStage:()=>reefStage(), bayZo
 window.__game.tether = { TQ, matCount, matTake, sortList, cookMax:r=>cookMax(r), craftMax:r=>craftMax(r) };   // v1.76 chests feeding crafting, sorting: tests
 window.__game.v181 = { moveYaw, followCam, snapNorth, camIn, camOut, get outYaw(){ return outYaw; }, get moveFrame(){ return moveFrame; }, OUT_KEEP };   // v1.81 test hooks
 window.__game.gfx = { low:()=>lowGfx(), set:setGfx, renderer, OUT, World, player, sun, clouds, rainGeo, snowGeo, puff, parts, COVER_CHUNKS, applyCover, streaming:()=>updateStreaming(0,0), precip:dt=>updatePrecip(dt,0) };   // v1.123 graphics Low or High (tests)
+window.__game.v1135 = { onStump, stumpDugOut, STUMP_CLEAR, trees, get ents(){ return ents; } };   // v1.135 no wild tree on a stump (tests)
 window.__game.v1130 = { ORC, orchTick, orchAll, orchLeft, orchWhere, orchFrame, orchCollect, orchStart, orchMore, orchSimDay, orchExtend, orchApply, orchCap, orchTier, orchRoom, orchGain, orchMigrate, orchLine, orchFruitEnts, orchAnyTree, incEnts, incOf, talkIncome, refreshIncome, trees, plantEnts, ISLES, Picker, sday, get guest(){ return GUEST; }, get dlg(){ return dlgState; } };   // v1.130 Russet's rounds: tests

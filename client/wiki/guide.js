@@ -843,14 +843,23 @@ ${note('Relics can\'t be sold, gifted, mailed or traded. A storage chest holds t
 
 /* ============================== MONEY ============================== */
 { id:'income', group:'money', title:'Passive income', html:`
-<p>Three characters turn up once you've progressed. Fund them and they work while you're away. Each fills over <b>3 days</b> and then waits for you to collect. Upgrades are offered after a tier has run a week.</p>
+<p>Three characters turn up once you've progressed. Fund them and they work while you're away. Gill and Hollis fill up over <b>3 days</b> and then wait for you to collect. Russet picks your own fruit trees (see below). Upgrades are offered after a tier has run a week.</p>
 <table class="t"><tr><th>Who</th><th>Appears when</th><th>Tiers (cost, per day)</th></tr>
 <tr><td>Gill the fisherman, on a beach</td><td>Town Hall built and 40 fish caught (part of the reef story).</td><td>Dinghy 25,000; Trawler 125,000 + 40 planks; Driftwood Queen 300,000 + 60 planks + 10 iron fittings. Catch scales with the reef.</td></tr>
 <tr><td>Hollis the beekeeper, in a meadow</td><td>Town Hall and 5 planted flowers (or 45 things discovered)</td><td>Beehive 13,000 (2 honey); Three Hives 35,000 (5); Apiary 60,000 (9); Grand Apiary 185,000 (14) after his story</td></tr>
-<tr><td>Russet the orchard keeper</td><td>Town Hall, 10 days on the island, a fruit tree</td><td>Fruit Ladder 14,000 (4 fruit); Pony Cart 30,000 (8); Cider Shed 50,000 (14)</td></tr></table>
+<tr><td>Russet the orchard keeper</td><td>Town Hall, 10 days on the island, a fruit tree (wild or planted)</td><td>Fruit Ladder 14,000 (he keeps 60%, about 20 trees a day); Pony Cart 30,000 (keeps 55%, 26 trees); Cider Shed 50,000 (keeps 50%, 32 trees)</td></tr></table>
 <p>Keepers turn up one at a time: at least 3 days after anyone new arrived (an islander or another keeper), and never while someone is about to move in. If two are ready, the second waits.</p>
 <p>Shop investments also pay you a share of each shop's takings (see Shops and investing).</p>
-<p>Every tier here and in the thank-you stakes costs about a month of what it brings in, so each one pays for itself in roughly 30 days. More flowers near Hollis's hives give a little more honey. Hollis and Russet offer to move their spot for free after you fund or upgrade them.</p>
+<p>Every tier of Gill's and Hollis's, and of the thank-you stakes, costs about a month of what it brings in, so each one pays for itself in roughly 30 days. More flowers near Hollis's hives give a little more honey. Hollis and Russet offer to move their spot for free after you fund or upgrade them.</p>
+<h3>Russet's rounds</h3>
+<p>Russet picks your real fruit trees, on the main island and on Wendell's isles, wild or planted. Coconut palms aren't his. He works from <b>7:00 to 19:00</b> your time, starting right away if you hire him during his working day. Go and find him and you'll see him walking from tree to tree with his ladder and basket.</p>
+<p>Each morning he plans a round: the nearest tree with fruit, then the nearest to that, until his day is full. Picking a tree takes one unit of his day, and every 60 m of walking takes another, so trees close together get picked more and far ones (or ones out on the isles) less. A tree he picks is bare for 3 days, the same as one you shake. If you shake a tree before he gets to it, he gets nothing from it.</p>
+<p>He keeps his cut of every piece he picks, and the rest goes in his baskets for you. The baskets hold 3 days of his best. When they're full he stops picking and leaves the fruit on the trees until you collect. While you're away, or busy on another isle, he keeps to his round, and up to 3 days the game was closed are worked out when you come back. He only knows the wild trees on an isle once you've been there.</p>
+<table class="t"><tr><th>Tier</th><th>His cut</th><th>A full day</th><th>Most fruit a day for you</th><th>Baskets hold</th></tr>
+<tr><td>Fruit Ladder</td><td>60%</td><td>20 trees</td><td>24 (9,000 clams at 375 each)</td><td>72</td></tr>
+<tr><td>Pony Cart</td><td>55%</td><td>26 trees</td><td>35 (about 13,160 clams)</td><td>105</td></tr>
+<tr><td>Cider Shed</td><td>50%</td><td>32 trees</td><td>48 (18,000 clams)</td><td>144</td></tr></table>
+<p>Those are the most he can manage, with trees a few steps apart. Each tree he picks gives 3 pieces, so you need at least three times as many fruit trees as he picks in a day to keep him busy every day. The clams above are at the best price for fruit, 375, which is fruit from another island sold at the tea room. Your island's own fruit fetches 150 there (see Clams and selling).</p>
 `},
 
 { id:'stakes', group:'money', title:'Thank-you stakes', html:`
@@ -1185,7 +1194,7 @@ export const SUMS = {
   races: "Rowboat, bike and leaky boat races on a little race island",
   teamgames: "Harvest, critter, fossil, firefly and workshop games: beat the clock together",
   catchcontests: "Fishing and bug tournaments, and co-op catch goals",
-  income: "Gill, Hollis and Russet: costs and daily returns",
+  income: "Gill, Hollis and Russet: costs, returns and Russet's rounds",
   stakes: "A share in each island-story business",
   stories: "How dreams open and how stories move along",
   reef: "Growing the reef and Cay Bay, step by step",

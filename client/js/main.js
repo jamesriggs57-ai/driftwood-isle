@@ -33,6 +33,7 @@ import * as ISL from './expand.js';
 import * as XT from './extend.js';   // v1.58 the far shore: one side of the island reaches further out
 import * as RF from './reef.js';
 import * as RC from './row-core.js';
+import * as ORC from './orchard-core.js';   // v1.130 Russet picks your real fruit trees
 import * as NETC from './net-core.js';   // v1.122 friends' movement between messages   // v1.84 rowing round the home island
 import * as TH from './townhall.js';   // v1.49 town hall inside
 import { createEnchant } from './enchant.js';   // v1.40 tools and enchanting
@@ -2746,10 +2747,11 @@ const INCOME = {
       'Buy me a new hive and I\'ll share the honey. More flowers nearby means more honey, so plant some if you like.'],
     up:['The bees are thriving. They want more room, I think.','A {name} would mean a lot more honey for both of us.'] },
   orchard:{ who:'Russet', voice:520, acc:['headband'], accC:0x7ab04a, unit:['piece of fruit','pieces of fruit'], hint:'an orchard keeper among the fruit trees',
-    tiers:[{ name:'Fruit Ladder', cost:14000, per:4 }, { name:'Pony Cart', cost:30000, per:8 }, { name:'Cider Shed', cost:50000, per:14 }],
+    // v1.130 he picks your real fruit trees (main island and Wendell's isles), keeps a cut, and has a day's worth of trees in him (orchard-core.js)
+    tiers:[{ name:'Fruit Ladder', cost:14000 }, { name:'Pony Cart', cost:30000 }, { name:'Cider Shed', cost:50000 }].map((t,i)=>({ ...t, ...ORC.ORCH.tiers[i], per:Math.round(ORC.tierMaxPerDay(ORC.ORCH.tiers[i])) })),
     meet:['Hello! Just admiring these trees. Somebody ought to be picking them properly.','I used to run an orchard back home. All I need is a good ladder.',
-      'Get me one and I\'ll pick fruit while you\'re busy, and keep it in baskets for you.'],
-    up:['These trees could give a lot more, you know.','With a {name}, I could get through twice the orchard.'] },
+      'Get me one and I\'ll go round your fruit trees every day, here and out on the new isles too, and pick them while you\'re busy.','I keep {keep}% of what I pick for my trouble. The rest goes in baskets for you.'],
+    up:['These trees could give a lot more, you know.','With a {name}, I could get round more trees in a day, and I\'d keep less of it for myself.'] },
 };
 const INC_IDS=Object.keys(INCOME);
 if (!S.income) S.income={};
@@ -2771,16 +2773,16 @@ const incOf = k => S.income[k] || (S.income[k]={ tier:-1 });
 function incUnlocked(k){ if (GUEST || VISIT) return false; const T=S.town, hall=(T.hall||0)>=1;
   if (k==='boat') return hall && (S.caught||0)>=40;
   if (k==='bees') return hall && (S.plants.filter(p=>!p.wild && PLANTS[p.sp] && PLANTS[p.sp].ptype==='flower').length>=5 || discovered()>=45);
-  if (k==='orchard') return hall && daysHere()>=10 && trees.some(t=>!t.removed && t.fruit && t.fruit!=='coconut');
+  if (k==='orchard') return hall && daysHere()>=10 && orchAnyTree();   // v1.130 a fruit tree you planted counts too
   if (k==='books') return shopsBacked()>=1;
   return false; }
 function incPerDay(k){ const I=incOf(k), D=INCOME[k]; if (I.tier<0) return 0; let n=D.tiers[I.tier].per;
   if (k==='bees' && I.at){ const fl=S.plants.filter(p=>PLANTS[p.sp] && PLANTS[p.sp].ptype==='flower' && Math.hypot(p.x-I.at[0],p.z-I.at[1])<16).length; n+=Math.min(3, Math.floor(fl/4)); if (SY.apiary && SY.apiary.st==='done') n*=2; }   // v1.38 a happy hive
   if (k==='books') n*=shopsBacked();
   if (k==='boat') n=Math.max(1, Math.round(n*REEF_MULT[reefStage()]));   // v1.37 the crate fills with the reef
-  return n; }
+  return n; }   // v1.130 Russet: the most fruit a day you can get from him at this tier (orchard-core.js)
 function incomeNewDay(now){
-  for (const k of INC_IDS){ const I=incOf(k); if (I.tier<0) continue; if (I.last===undefined){ I.last=now; continue; }
+  for (const k of INC_IDS){ const I=incOf(k); if (I.tier<0 || k==='orchard') continue; if (I.last===undefined){ I.last=now; continue; }   // v1.130 Russet fills his baskets as he picks (orchTick)
     const days=now-I.last; if (days<=0) continue; const per=incPerDay(k); I.acc=Math.min(per*INC_DAYS, (I.acc||0)+per*days); I.last=now; } }
 /* v1.98 SHOP SHARES. Every tier you invest in a shop is a 10% share of its daily takings, so 3 tiers is 30%.
    10% of a day is 2,000 to 5,000 clams, most days around 3,300 (a tier pays for itself in about a month). As the town
@@ -2819,7 +2821,7 @@ function incSpot(k){
   for (let n=0;n<2500;n++){ let x, z;   // v1.62 the boat goes on the beach wherever the coast is now
     if (k==='boat'){ const a=r()*TAU, d=islandR(a)-islandR0(a)*(0.1-r()*0.08); x=Math.cos(a)*d; z=Math.sin(a)*d; if (!isBeach(x,z) || Math.hypot(x-DOCK.x0,z-DOCK.z)<16) continue;
       const ox=Math.cos(a), oz=Math.sin(a); if (!isFishWater(x+ox*4.5, z+oz*4.5)) continue; if (!far(x,z,9) || !clear(x,z,1.6)) continue; return [+x.toFixed(1), +z.toFixed(1), +a.toFixed(3)]; }
-    if (k==='orchard'){ const fr=trees.filter(t=>!t.removed && t.fruit && t.fruit!=='coconut'); if (!fr.length) return null; const t=fr[Math.floor(r()*fr.length)], a=r()*TAU; x=t.pos.x+Math.cos(a)*3; z=t.pos.z+Math.sin(a)*3; }
+    if (k==='orchard'){ const fr=orchFruitEnts(); if (!fr.length) return null; const t=fr[Math.floor(r()*fr.length)], a=r()*TAU; x=t.pos.x+Math.cos(a)*3; z=t.pos.z+Math.sin(a)*3; }
     else if (k==='books'){ const p=PLACES.shop; if (!p) return null; const a=r()*TAU, d=6.5+r()*4; x=p[0]+Math.cos(a)*d; z=p[1]+Math.sin(a)*d; if (visPathDist(x,z)<1) continue;
       if (Object.entries(PLACES).some(([kk,q])=>q && kk!=='shop' && kk!=='plaza' && kk!=='board' && Math.hypot(x-q[0],z-q[1])<7)) continue; if (!clear(x,z,1.6)) continue; return [+x.toFixed(1), +z.toFixed(1), 0]; }
     else { const a=r()*TAU, d=islandR0(a)*(0.35+r()*0.4); x=Math.cos(a)*d; z=Math.sin(a)*d; if (rawHeight(x,z)<SAND_H+0.3 || visPathDist(x,z)<3) continue; }
@@ -2872,11 +2874,12 @@ function refreshIncome(){
     const [x,z,a]=I.at, props=buildIncomeProps(k, I.tier, I.at); props.position.set(x, groundY(x,z), z); OUT.add(props);
     if (props.userData.crate) props.userData.crate.visible=(I.acc||0)>0;
     const D=INCOME[k], spec={ name:D.who, voice:D.voice, build:()=>buildAnimal({ look:CH.lookCode(CH.residentLook(S.seed, 'inc:'+k)), acc:D.acc, accC:D.accC }) };
-    const kp=new Keeper(spec, x, z, ()=>talkIncome(k)); kp.rest = k==='boat' ? Math.atan2(Math.cos(a), Math.sin(a)) : 0;
+    const kp=new (k==='orchard' ? Picker : Keeper)(spec, x, z, ()=>talkIncome(k)); kp.rest = k==='boat' ? Math.atan2(Math.cos(a), Math.sin(a)) : 0;   // v1.130 Russet walks his rounds (Picker)
     incEnts[k]={ tier:I.tier, props, keeper:kp }; } }
 function incCollect(k){
   const I=incOf(k), D=INCOME[k]; let n=Math.floor(I.acc||0); if (n<=0) return 0; let got=0;
   if (k==='books'){ addClams(n); track('earned',n); I.acc=0; Snd.coin(); updateHUD(); save(); return n; }
+  if (k==='orchard') return orchCollect();   // v1.130 the fruit he actually picked
   const m=Time.month(), seaPool=Object.values(ITEMS).filter(i=>i.kind==='fish' && i.where==='sea' && inMonths(m,i.months)).filter(allowedFind);
   if (k==='boat' && reefStage()>=3) seaPool.push(...baySpecies().map(id=>ITEMS[id]), ...baySpecies().map(id=>ITEMS[id]));   // v1.37 reef fish in the crate from Schooling on
   const fruits=[...new Set(trees.filter(t=>!t.removed && t.fruit).map(t=>t.fruit))]; if (!fruits.length) fruits.push(S.nativeFruit||'apple');
@@ -2897,28 +2900,176 @@ function talkIncome(k){
   const D=INCOME[k], I=incOf(k), v=D.voice, nm=D.who, nowD=dayNum(today()), back=()=>talkIncome(k), sid=INC_SIDE[k], hi=sid && I.met ? sideSay(sid, 'greet', incBond(k)) : null;
   if (VISIT){ dialog(nm, v, ['Nice to meet you! I work for the owner of this island.']); return; }
   if (I.tier<0){ const t=D.tiers[0];
-    dialog(nm, v, I.met ? [`${hi ? hi+' ' : ''}Still thinking about that ${t.name.toLowerCase()}? It's ${fmt(t.cost)} clams.`] : [...D.meet, `It'd cost ${fmt(t.cost)} clams.`], null, [
+    const meet=D.meet.map(l=>l.replace('{keep}', Math.round((t.keep||0)*100)));
+    dialog(nm, v, I.met ? [`${hi ? hi+' ' : ''}Still thinking about that ${t.name.toLowerCase()}? It's ${fmt(t.cost)} clams.`] : [...meet, `It'd cost ${fmt(t.cost)} clams.`], null, [
       { label:`Fund it (${fmt(t.cost)})`, fn:()=>{ if (noEdit()) return; if (S.clams<t.cost){ dialog(nm, v, ['Ah, looks like you\'re a little short. No rush, I\'ll be right here.']); return; }
-          S.clams-=t.cost; I.tier=0; I.since=nowD; I.last=nowD; I.acc=0; I.met=true; updateHUD(); save(); Snd.fanfare(); refreshIncome();
-          dialog(nm, v, [`You won't regret it! I'll get started tomorrow.`, `Come by any time. It fills up over about ${INC_DAYS} days, then I'll just hold on to it for you.`], ()=>incMoveOffer(k)); } },
+          S.clams-=t.cost; I.tier=0; I.since=nowD; I.last=nowD; I.acc=0; I.met=true; if (k==='orchard') orchStart(); updateHUD(); save(); Snd.fanfare(); refreshIncome();
+          dialog(nm, v, k==='orchard' ? orchHiredLines() : [`You won't regret it! I'll get started tomorrow.`, `Come by any time. It fills up over about ${INC_DAYS} days, then I'll just hold on to it for you.`], ()=>incMoveOffer(k)); } },
       { label:'Not right now', alt:true, fn:()=>{ I.met=true; save(); dialog(nm, v, ['No worries. You know where to find me.']); } } ]);
     return; }
   const n=Math.floor(I.acc||0), cap=incPerDay(k)*INC_DAYS, nx=D.tiers[I.tier+1], canUp=nx && (!nx.gate || nx.gate()) && nowD-(I.since||0)>=INC_UPGRADE_WAIT, u=D.unit;
-  const line = k==='books' ? `Your share is ${fmt(n)} clams so far. It holds up to ${fmt(cap)}.` : `I've got ${n} ${n===1?u[0]:u[1]} set aside for you. Room for ${cap}.`;
+  const line = k==='books' ? `Your share is ${fmt(n)} clams so far. It holds up to ${fmt(cap)}.` : k==='orchard' ? orchLine(n) : `I've got ${n} ${n===1?u[0]:u[1]} set aside for you. Room for ${cap}.`;
   const choices=[];
   if (k==='bees') choices.push(...apiaryChoices(back));   // v1.38
-  if (n>0) choices.push({ label: k==='books' ? `Collect ${fmt(n)} clams` : 'Collect', fn:()=>{ const got=incCollect(k); refreshIncome();
+  if (n>0) choices.push({ label: k==='books' ? `Collect ${fmt(n)} clams` : 'Collect', fn:()=>{ const got=incCollect(k); if (k==='orchard' && got) orchMore(); refreshIncome();
       if (k==='books') dialog(nm, v, [`There you go: ${fmt(got)} clams.`], back);
       else if (got<n) dialog(nm, v, [got ? `Your bag's full after ${got}. I'll hold the rest.` : `Your bag's full! I'll keep them for you.`], back);
       else dialog(nm, v, ['All yours!'], back); } });
   if (canUp) choices.push({ label:`Upgrade: ${nx.name} (${fmt(nx.cost)})`, fn:()=>{
-      dialog(nm, v, D.up.map(l=>l.replace('{name}',nx.name)), null, [
+      dialog(nm, v, [...D.up.map(l=>l.replace('{name}',nx.name)), ...(k==='orchard' ? [orchTierLine(nx)] : [])], null, [
         { label:`Buy it (${fmt(nx.cost)})`, fn:()=>{ if (S.clams<nx.cost){ dialog(nm, v, ['Not quite enough clams yet. Next time!'], back); return; }
-            S.clams-=nx.cost; I.tier++; I.since=nowD; updateHUD(); save(); Snd.fanfare(); refreshIncome(); dialog(nm, v, [`A ${nx.name}! This is going to be great.`], ()=>incMoveOffer(k, back)); } },
+            S.clams-=nx.cost; I.tier++; I.since=nowD; if (k==='orchard') orchMore(); updateHUD(); save(); Snd.fanfare(); refreshIncome(); dialog(nm, v, [`A ${nx.name}! This is going to be great.`], ()=>incMoveOffer(k, back)); } },
         { label:'Maybe later', alt:true, fn:back } ]); } });
   if (sid) choices.push(sideChat(sid, nm, v, back, incBond(k)));   // v1.129
   choices.push({ label:'Bye!', alt:true, fn:()=>{} });
-  dialog(nm, v, [`${(Math.random()<0.75 && hi) || `The ${D.tiers[I.tier].name.toLowerCase()} is working out great.`} ${line}`], null, choices);
+  const opener = k==='orchard' && orchOut() && Math.random()<0.6 ? orchBusy() : ((Math.random()<0.75 && hi) || `The ${D.tiers[I.tier].name.toLowerCase()} is working out great.`);
+  dialog(nm, v, [`${opener} ${line}`], null, choices);
+}
+/* =====================================================================
+   v1.130 RUSSET'S ROUNDS. Russet picks your real fruit trees, here and on Wendell's isles, from 7:00 to 19:00 each day.
+   Each morning he plans a round (orchard-core.js): the nearest tree with fruit next, until his day is full. Walking eats
+   into the day, so far-off trees and the isles get picked less often. A tree he picks is bare for 3 days, the same as
+   when you shake it. He keeps his cut of each piece; your share goes in his baskets, which hold 3 days of his best.
+   While you're away (or on another isle) the round goes on all the same: the fruit comes off the trees on time, and the
+   days the game was shut (up to 3) are worked out when you come back. Coconut palms aren't his.
+   Save: incOf('orchard') gets bask { fruit:n } (whole pieces for you), frac { fruit:part }, plan { d, list, n, used },
+   pday (the last day planned) and isl (wild fruit trees seen on each isle, so he can pick them before it's loaded).
+   ===================================================================== */
+const orchTier = () => ORC.ORCH.tiers[Math.max(0, incOf('orchard').tier)];
+const orchCap = () => Math.round(INC_DAYS*ORC.tierMaxPerDay(orchTier()));
+const orchRegion = (x,z) => { const I=isleAt(x,z); return I ? ISLES.indexOf(I) : -1; };
+const orchUp = r => { const I=ISLES[r]; return I && I.bridge ? [I.from==='main' ? -1 : I.from, I.bridge.b, I.bridge.a] : null; };
+const orchHome = () => { const a=incOf('orchard').at||[0,0]; return { x:a[0], z:a[1], r:orchRegion(a[0],a[1]) }; };
+const orchFruitOk = t => !t.removed && t.fruit && t.fruit!=='coconut' && t.type!=='palm' && t.pos.x<500;
+function orchFruitEnts(){ const out=[]; for (const t of trees) if (orchFruitOk(t) && t.stage>=3) out.push(t);
+  try { for (const t of plantEnts) if (t instanceof Tree && orchFruitOk(t) && t.stage>=3) out.push(t); } catch(e){} return out; }
+const orchAnyTree = () => { try { return trees.some(t=>orchFruitOk(t)) || plantEnts.some(t=>t instanceof Tree && orchFruitOk(t)); } catch(e){ return trees.some(t=>orchFruitOk(t)); } };   // plantEnts comes later at load
+// every fruit tree he could pick, with fruit on it or not: { k, x, z, r, f, ent }
+function orchAll(){ const I=incOf('orchard'), out=[], seen=new Set();
+  for (const t of orchFruitEnts()){ seen.add(t.key); out.push({ k:t.key, x:t.pos.x, z:t.pos.z, r:orchRegion(t.pos.x,t.pos.z), f:t.fruit, ent:t }); }
+  for (const [k,v] of Object.entries(I.isl||{})){ const m=/^x(\d+)_/.exec(k), r=m ? +m[1] : -1, J=ISLES[r];
+    if (!J || J.ready || seen.has(k) || S.cut[k]==='gone' || (S.pinesCut && S.pinesCut[k])) continue;
+    out.push({ k, x:v[0], z:v[1], r, f:v[2] }); }
+  return out; }
+// remember the wild fruit trees on the isles you've been to
+function orchNoteIsles(){ const I=incOf('orchard'); let ch=false; I.isl=I.isl||{};
+  for (const t of trees){ if (t.rec || !orchFruitOk(t) || !/^x\d+_/.test(t.key)) continue; const c=I.isl[t.key];
+    if (!c || c[0]!==+t.pos.x.toFixed(1) || c[1]!==+t.pos.z.toFixed(1) || c[2]!==t.fruit){ I.isl[t.key]=[+t.pos.x.toFixed(1), +t.pos.z.toFixed(1), t.fruit]; ch=true; } }
+  return ch; }
+// fruit left on a tree on day d, by the same rules as shaking it (3 days to grow back, Mossby's toll)
+function orchLeft(k, d){ const now=sday();
+  if (!VISIT && !TRIP && S.mossbyToll!==undefined && d<=S.mossbyToll && d>=S.mossbyToll-1) return 0;
+  const p=S.fruitPicked && S.fruitPicked[k]; if (p!==undefined && p<=d && d-p<FRUIT_REGROW_DAYS) return 0;
+  if (d===now){ const v=S.day && S.day.fruit[k]; return v===undefined ? 3 : v; }
+  return 3; }
+const orchShare = () => 1-orchTier().keep;
+function orchGain(f, n){ const I=incOf('orchard'); I.bask=I.bask||{}; I.frac=I.frac||{};
+  let v=(I.frac[f]||0)+n*orchShare(); const w=Math.floor(v+1e-9); v-=w; if (v<1e-6) v=0;
+  if (v) I.frac[f]=+v.toFixed(4); else delete I.frac[f];
+  if (w) I.bask[f]=(I.bask[f]||0)+w;
+  I.acc=Object.values(I.bask).reduce((a,b)=>a+b,0); return w; }
+// what's still to come off the trees in today's plan, as your share
+const orchPending = P => { let n=0; if (!P) return 0; for (let i=Math.floor(P.n/3); i<P.list.length; i++) n+=i===Math.floor(P.n/3) ? 3-P.n%3 : 3; return n*orchShare(); };
+const orchRoom = P => Math.max(0, Math.floor((orchCap()-(incOf('orchard').acc||0)-orchPending(P)+1e-6)/(ORC.ORCH.perTree*orchShare())));
+const orchSlot = () => (ORC.ORCH.end-ORC.ORCH.start)/orchTier().trees;
+const orchNowM = () => Time.hour()*60;
+// an old save: what was waiting with him becomes fruit from your island
+function orchMigrate(I){ if (I.bask) return; I.bask={}; I.frac={}; const n=Math.floor(I.acc||0); if (n>0) I.bask[S.nativeFruit||'apple']=n; I.acc=n;
+  if (I.pday===undefined) I.pday=I.last!==undefined ? I.last : sday()-1; }
+// a day the game wasn't open: his whole round, from home at 7:00
+function orchSimDay(d){ const I=incOf('orchard'), home=orchHome();
+  const T=orchAll().filter(t=>orchLeft(t.k, d)>0), P=ORC.planPicks(T, home, ORC.ORCH.start, orchTier().trees, orchRoom(null), orchSlot(), orchUp);
+  for (const L of P.list){ (S.fruitPicked=S.fruitPicked||{})[L.k]=d; orchGain(L.f, ORC.ORCH.perTree); } }
+// add more trees to today's plan, from where he is (or will be), with the day he has left
+function orchExtend(P, fromM){ const I=incOf('orchard'), last=P.list[P.list.length-1], d=P.d;
+  let from, t0;
+  if (last && fromM<=last.e){ from=last; t0=last.e; }
+  else { const w=orchWhere(fromM, P); from={ x:w.x, z:w.z, r:orchRegion(w.x,w.z) }; t0=Math.max(fromM, ORC.ORCH.start); }
+  const have=new Set(P.list.map(L=>L.k)), T=orchAll().filter(t=>!have.has(t.k) && orchLeft(t.k, d)>0);
+  const R=ORC.planPicks(T, from, t0, orchTier().trees-P.used, orchRoom(P), orchSlot(), orchUp);
+  if (!R.list.length) return false; P.list.push(...R.list); P.used=+(P.used+R.used).toFixed(3); return true; }
+const orchEventM = (P, n) => { const L=P.list[Math.floor(n/3)], m=n%3; return L.a+(L.e-L.a)*(m+1)/3; };
+// pick the fruit that's due, up to minute upTo (or all of it, for a day that's gone)
+function orchApply(P, upTo, past){ const I=incOf('orchard'), now=sday();
+  if (P.n>=P.list.length*3 || (!past && orchEventM(P, P.n)>upTo)) return false;
+  const all=new Map(orchAll().map(t=>[t.k,t])); let ch=false;
+  while (P.n < P.list.length*3){ if (!past && orchEventM(P, P.n)>upTo) break;
+    const j=Math.floor(P.n/3), m=P.n%3, L=P.list[j], T=all.get(L.k); ch=true;
+    if (past){ P.n=(j+1)*3;   // a day that's gone: the rest of each tree, unless you shook it bare first
+      if (!T || (I.acc||0)>=orchCap() || orchLeft(L.k, P.d)<=0) continue;
+      orchGain(L.f, ORC.ORCH.perTree-m); (S.fruitPicked=S.fruitPicked||{})[L.k]=P.d; continue; }
+    P.n++;
+    if ((I.acc||0)>=orchCap()) continue;   // baskets full: he leaves it on the tree
+    const left=T ? orchLeft(L.k, now) : 0; if (left<=0) continue;
+    S.day.fruit[L.k]=left-1; if (left-1<=0) (S.fruitPicked=S.fruitPicked||{})[L.k]=now;
+    orchGain(L.f, 1);
+    if (T.ent){ T.ent.refresh(); const d=Math.hypot(T.x-player.pos.x, T.z-player.pos.z); if (d<30 && T.ent.obj.visible){ T.ent.shake=0.5; if (d<9) Snd.rustle(); } } }
+  return ch; }
+let orchT=0;
+function orchTick(force){
+  if (VISIT || GUEST || TRIP || !S.day) return; const I=S.income && S.income.orchard; if (!I || I.tier<0 || !I.at) return;
+  if (!force && (orchT-=1)>0) return; orchT=2;
+  orchMigrate(I); let ch=orchNoteIsles(); const now=sday();
+  if (I.plan && I.plan.d<now){ ch=orchApply(I.plan, 1e9, true) || ch; I.plan=null; }
+  if (I.pday===undefined) I.pday=now-1;
+  for (let d=Math.max(I.pday+1, now-INC_DAYS); d<now; d++){ orchSimDay(d); ch=true; }
+  if (!I.plan || I.plan.d!==now){ I.plan={ d:now, list:[], n:0, used:0 }; I.pday=now; orchExtend(I.plan, ORC.ORCH.start); ch=true; }
+  ch=orchApply(I.plan, orchNowM(), false) || ch;
+  if (ch){ const E=incEnts.orchard; if (E && E.props.userData.crate) E.props.userData.crate.visible=(I.acc||0)>0; save(); } }
+// hired, upgraded, or his baskets emptied: he can fit in more today
+function orchStart(){ const I=incOf('orchard'); I.bask={}; I.frac={}; I.acc=0; I.pday=sday(); I.plan={ d:sday(), list:[], n:0, used:0 }; if (I.at) orchExtend(I.plan, orchNowM()); }
+function orchMore(){ const I=incOf('orchard'); orchTick(true); if (I.plan && I.plan.d===sday()) orchExtend(I.plan, orchNowM()); save(); }
+function orchCollect(){ const I=incOf('orchard'); orchMigrate(I); let got=0;
+  for (const f of Object.keys(I.bask)){ while (I.bask[f]>0){ const r=addItem(f); if (!r) break; I.bask[f]--; got++; if (r==='new') itemToast(f, true, 'Received'); } if (!I.bask[f]) delete I.bask[f]; if (I.bask[f]) break; }
+  I.acc=Object.values(I.bask).reduce((a,b)=>a+b,0); if (got) Snd.coin(); save(); updateHUD(); return got; }
+const orchWorking = () => { const m=orchNowM(); return m>=ORC.ORCH.start && m<ORC.ORCH.end-orchSlot(); };
+const orchHiredLines = () => [`You won't regret it! ${orchWorking() ? 'I\'ll start my round right now.' : 'I\'ll start my round at seven tomorrow morning.'}`,
+  `I pick from seven in the morning to seven at night. My baskets hold about ${INC_DAYS} days of fruit for you, so come by before they're full.`];
+function orchLine(n){ const I=incOf('orchard'), P=I.plan, done=P && P.d===sday() ? Math.floor(P.n/3) : 0;
+  return `${n ? `There ${n===1?'is':'are'} ${n} ${n===1?'piece':'pieces'} of fruit in your baskets.` : 'Your baskets are empty right now.'} They hold ${orchCap()}.${done ? ` I've been round ${done} ${done===1?'tree':'trees'} today.` : ''}`; }
+const orchTierLine = nx => `I'd keep ${Math.round(nx.keep*100)}% instead of ${Math.round(orchTier().keep*100)}%, and get round about ${nx.trees} trees a day if they're close together.`;
+const orchOut = () => { const w=orchWhere(orchNowM()); return w.mode!=='home'; };
+const orchBusy = () => ['You caught me mid-round!', 'Busy day up the ladder.', 'Just between trees.', 'Mind the ladder!'][Math.floor(Math.random()*4)];
+// where he is at minute m: home, walking, or picking at a tree
+function orchWhere(m, P0){ const I=incOf('orchard'), P=P0 || I.plan, home=orchHome(), H={ mode:'home', x:home.x, z:home.z, h:0 };
+  if (!P || P.d!==sday() || !P.list.length || m<P.list[0].s) return H;
+  const stand=(L, prev)=>{ const pts=ORC.legPoints(prev, L, orchUp), q=pts[pts.length-2]||[prev.x,prev.z]; let dx=q[0]-L.x, dz=q[1]-L.z, d=Math.hypot(dx,dz); if (d<0.01){ dx=1; dz=0; d=1; } return { x:L.x+dx/d*1.25, z:L.z+dz/d*1.25, r:L.r }; };
+  let prev=home, prevS=home;
+  for (let j=0;j<P.list.length;j++){ const L=P.list[j], st=stand(L, prev);
+    if (m<L.a){ const pts=ORC.legPoints(prevS, st, orchUp), len=ORC.polyLen(pts), f=L.a>L.s ? Math.max(0, Math.min(1, (m-L.s)/(L.a-L.s))) : 1, p=ORC.pointAt(pts, f*len); return { mode:'walk', x:p[0], z:p[1], h:p[2] }; }
+    if (m<L.e) return { mode:'pick', x:st.x, z:st.z, h:Math.atan2(L.x-st.x, L.z-st.z), tree:L, j };
+    prev=L; prevS=st; }
+  const pts=ORC.legPoints(prevS, home, orchUp), len=ORC.polyLen(pts), last=P.list[P.list.length-1], walked=(m-last.e)*ORC.ORCH.speed*60;
+  if (walked<len){ const p=ORC.pointAt(pts, walked); return { mode:'walk', x:p[0], z:p[1], h:p[2] }; }
+  return H; }
+// draw him: only on the main island, or on an isle that's showing
+let orchW=null, orchWT=0;
+function orchFrame(dt, t){ const E=incEnts.orchard, kp=E && E.keeper; if (!kp || kp.removed || !(kp instanceof Picker)) return;
+  const I=incOf('orchard'), u=kp.obj.userData;
+  if (I.tier<0 || !I.at){ Keeper.prototype.update.call(kp, dt, t); return; }
+  const talking = dlgState && dlgState.name==='Russet';
+  if (!talking && ((orchWT-=dt)<=0 || !orchW)){ orchWT = orchW && orchW.mode==='walk' ? 0 : 0.5; orchW=orchWhere(orchNowM()); }
+  const w=orchW || { mode:'home' };
+  if (!talking){ kp.pos.set(w.x, groundY(w.x,w.z), w.z); kp.obj.position.copy(kp.pos); }
+  const r=orchRegion(kp.pos.x, kp.pos.z); kp.obj.visible = r<0 || !!(ISLES[r] && ISLES[r].shown);
+  kp.solid = w.mode==='home';
+  const lad=kp.ladder; if (lad){ const on=w.mode==='pick' && kp.obj.visible; lad.visible=on;
+    if (on && w.tree){ const L=w.tree, dx=kp.pos.x-L.x, dz=kp.pos.z-L.z, d=Math.hypot(dx,dz)||1; lad.position.set(L.x+dx/d*0.55+dz/d*0.6, groundY(L.x,L.z), L.z+dz/d*0.55-dx/d*0.6); lad.rotation.set(0, Math.atan2(dx,dz), 0); } }
+  if (talking || w.mode==='home'){ (u.legs||[]).forEach(l=>l.rotation.x*=0.8); if (u.arms) u.arms.forEach(a=>a.rotation.x*=0.85); kp.rest=0; Keeper.prototype.update.call(kp, dt, t); return; }
+  jelly(kp.obj, kp.jel=kp.jel||{}, dt, w.mode==='walk', t);
+  let df=w.h-kp.obj.rotation.y; df=Math.atan2(Math.sin(df),Math.cos(df)); kp.obj.rotation.y+=df*Math.min(1,dt*6);
+  if (w.mode==='walk'){ const ph=t*8; if (u.legs){ u.legs[0].rotation.x=Math.sin(ph)*0.55; u.legs[1].rotation.x=-Math.sin(ph)*0.55; } if (u.arms){ u.arms[0].rotation.x=-Math.sin(ph)*0.45; u.arms[1].rotation.x=Math.sin(ph)*0.45; } if (u.body) u.body.position.y=Math.abs(Math.sin(ph))*0.05; }
+  else { (u.legs||[]).forEach(l=>l.rotation.x*=0.8); if (u.body) u.body.position.y=0;
+    if (u.arms){ u.arms[0].rotation.x=-2.5+Math.sin(t*3.1)*0.35; u.arms[1].rotation.x=-2.2+Math.sin(t*2.6+1)*0.35; }
+    if (u.head) u.head.rotation.x=-0.25;
+    if ((kp.tugT=(kp.tugT||2)-dt)<=0){ kp.tugT=3+Math.random()*4; const L=w.tree, T=L && trees.concat(plantEnts).find(e=>e.key===L.k && !e.removed); if (T && T.obj.visible) T.shake=Math.max(T.shake||0, 0.25); } } }
+class Picker extends Keeper {
+  constructor(spec, x, z, onTalk){ super(spec, x, z, onTalk);
+    const wood=M(0x8a5e3a), wick=M(0xc8a060), bk=new THREE.Group(); bk.position.set(0.34, 0.5, 0.05); mk(G.cyl(0.17,0.13,0.2,10), wick, 0,0,0,bk); mk(G.tor(0.15,0.015,6,14), wood, 0,0.16,0,bk).rotation.x=Math.PI/2; (this.obj.userData.body||this.obj).add(bk);
+    const ld=new THREE.Group(), lean=new THREE.Group(); lean.rotation.x=-0.3; ld.add(lean); for (const s of [-1,1]) mk(G.box(0.06,2.6,0.06), wood, s*0.25,1.25,0,lean); for (let i=0;i<6;i++) mk(G.box(0.5,0.05,0.05), wood, 0,0.3+i*0.4,0,lean);
+    ld.visible=false; OUT.add(ld); this.ladder=ld; }
+  update(){}   // orchFrame moves him, every frame, wherever you are
+  remove(keep){ if (this.ladder && this.ladder.parent) this.ladder.parent.remove(this.ladder); super.remove(keep); }
 }
 /* =====================================================================
    v1.37 ISLAND STORIES (design: claude/driftwood-isle-quests.md in the project).
@@ -10846,7 +10997,7 @@ function frame(now){
   if (now - lastDraw < (menuCovering() ? MENU_MS : FRAME_MS)*0.9) return;
   lastDraw=now;
   const dt=Math.min(0.05, clock.getDelta()); t+=dt;
-  secT+=dt; if(secT>1){ secT=0; if(rollDay()){ spawnDaily(); ensureFavors(); refreshStoreItems(); applyTown(); toast('A new day on '+(S.island||'the island')+'!'); } refreshStands(); setSledBtn(); updateSky(); updateHUD(); updatePotionHUD(); achTick(); }
+  secT+=dt; if(secT>1){ secT=0; if(rollDay()){ spawnDaily(); ensureFavors(); refreshStoreItems(); applyTown(); toast('A new day on '+(S.island||'the island')+'!'); } refreshStands(); setSledBtn(); updateSky(); updateHUD(); updatePotionHUD(); achTick(); orchTick(); }
   saveT+=dt; if(saveT>15){ saveT=0; save(); }
   updateRemotes(dt,t); updateSnow(dt); PARTY.update(dt,t); CATCH.update(dt); PETS.update(); PETS.tickFar(dt,t);   // v1.67 pets
   if (TRIP){ starfallTick(dt); for (let i=FALLING.length-1;i>=0;i--) if (FALLING[i](dt)) FALLING.splice(i,1); }
@@ -10857,6 +11008,7 @@ function frame(now){
   story3Tick(dt, t);   // v1.39
   story4Tick(dt, t);   // v1.41
   for(const e of ents.slice()){ if (e.removed) continue; if (e.rag){ updateRag(e,dt,t); continue; } if (e instanceof Resident || e instanceof Peddler || Math.abs(e.pos.x-player.pos.x)<40) e.update(dt,t); }
+  if (!TRIP && !VISIT) orchFrame(dt,t);   // v1.130 Russet on his round
   WU.uTime.value=t; if (!World.inside){ if (!lowGfx() || (waveTick^=1)) updateWater(t);   // Low graphics: the sea's waves move 15 times a second, not 30
     updateAmbient(dt,t); updateFalls(dt,t); updateStreaming(dt,t);
     for(const c of clouds){ c.position.x+=c.userData.v*dt; if(c.position.x>150) c.position.x=-150; }
@@ -11372,3 +11524,4 @@ window.__game.v185 = { reefInfo:()=>reefInfo(), reefStage:()=>reefStage(), bayZo
 window.__game.tether = { TQ, matCount, matTake, sortList, cookMax:r=>cookMax(r), craftMax:r=>craftMax(r) };   // v1.76 chests feeding crafting, sorting: tests
 window.__game.v181 = { moveYaw, followCam, snapNorth, camIn, camOut, get outYaw(){ return outYaw; }, get moveFrame(){ return moveFrame; }, OUT_KEEP };   // v1.81 test hooks
 window.__game.gfx = { low:()=>lowGfx(), set:setGfx, renderer, OUT, World, player, sun, clouds, rainGeo, snowGeo, puff, parts, COVER_CHUNKS, applyCover, streaming:()=>updateStreaming(0,0), precip:dt=>updatePrecip(dt,0) };   // v1.123 graphics Low or High (tests)
+window.__game.v1130 = { ORC, orchTick, orchAll, orchLeft, orchWhere, orchFrame, orchCollect, orchStart, orchMore, orchSimDay, orchExtend, orchApply, orchCap, orchTier, orchRoom, orchGain, orchMigrate, orchLine, orchFruitEnts, orchAnyTree, incEnts, incOf, talkIncome, refreshIncome, trees, plantEnts, ISLES, Picker, sday, get guest(){ return GUEST; }, get dlg(){ return dlgState; } };   // v1.130 Russet's rounds: tests

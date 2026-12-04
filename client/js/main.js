@@ -33,7 +33,7 @@ import * as ISL from './expand.js';
 import * as XT from './extend.js';   // v1.58 the far shore: one side of the island reaches further out
 import * as RF from './reef.js';
 import * as RC from './row-core.js';
-import * as TFC from './terraform-core.js';   // v1.135 Wendell's land editor: the plan, undo and the river check
+import * as TFC from './terraform-core.js';   // v1.136 Wendell's land editor: the plan, undo and the river check
 import * as ORC from './orchard-core.js';   // v1.130 Russet picks your real fruit trees
 import * as NETC from './net-core.js';   // v1.122 friends' movement between messages   // v1.84 rowing round the home island
 import * as TH from './townhall.js';   // v1.49 town hall inside
@@ -455,7 +455,7 @@ const TERRAIN_STYLE='tiers';   // gentle terraces are the island's terrain (deci
 const MOUNDS = EXT ? [...(LAY.mounds||[]), ...XT.extMounds(islandR0, EXT, SC, [[0, 0.4], ...(RIVER && RIVER.length ? [[Math.atan2(RIVER[RIVER.length-1][1], RIVER[RIVER.length-1][0]), 0.4]] : []),
   ...[...(S.terra.isleA||[]).slice(0, ISLE_K.length), ...Object.values(LAY.isleDirs || ISL.PREFER)].map(a=>[a, 0.35])])] : LAY.mounds;   // tier style (v1.58: a few low hills out on the new land; v1.62 round the ring, clear of the dock, river mouth and isle bridges)
 const TIER = { step:0.55, off:0.85, riser:0.2 };   // terrace height, lowest terrace, share of each step used by the slope between terraces
-const LOW_H = 0.4;   // v1.135 low ground: the meadow level Wendell can sink a square to, under the lowest terrace (still dry)
+const LOW_H = 0.4;   // v1.136 low ground: the meadow level Wendell can sink a square to, under the lowest terrace (still dry)
 const HGR = Math.ceil(62*SC);   // the height grid covers the whole island (bigger for generated islands)
 // v1.58: a box, grown on the new land's side only (same 0.5 m cells, lined up with the old ones)
 const HGB = [-HGR, -HGR, HGR, HGR]; if (EXT_BOX){ const pad=12*SC; HGB[0]=Math.min(HGB[0], Math.floor(EXT_BOX[0]-pad)); HGB[1]=Math.min(HGB[1], Math.floor(EXT_BOX[1]-pad)); HGB[2]=Math.max(HGB[2], Math.ceil(EXT_BOX[2]+pad)); HGB[3]=Math.max(HGB[3], Math.ceil(EXT_BOX[3]+pad)); }
@@ -478,7 +478,7 @@ function makeBridge(i, t, len=8.5, w=1.35){ const a=RIVER[i], b=RIVER[i+1]; cons
 const BRIDGES = LAY.bridges.map(([i,t])=>makeBridge(i,t));
 for (const [x,z,ux,uz] of (LAY.xbridges||[])) BRIDGES.push({ x, z, ux, uz, len:(LAY.riverW||1.7)>2?9.6:8.5, w:1.35 });   // v1.27 bridges over extra channels
 function bridgeLocal(b,x,z){ const dx=x-b.x, dz=z-b.z; return [dx*b.ux+dz*b.uz, -dx*b.uz+dz*b.ux]; }
-const TBR=[];   // v1.135 footbridges Wendell lays where a path crosses dug water
+const TBR=[];   // v1.136 footbridges Wendell lays where a path crosses dug water
 function onBridge(x,z){ for(const b of TBR){ const [u,v]=bridgeLocal(b,x,z); if(Math.abs(u)<b.len/2 && Math.abs(v)<b.w) return b; } for(const b of BRIDGES){ const [u,v]=bridgeLocal(b,x,z); if(Math.abs(u)<b.len/2 && Math.abs(v)<b.w) return b; } for(const b of (layoutPhase && XBR_LAY ? XBR_LAY : XBR)){ const [u,v]=bridgeLocal(b,x,z); if(Math.abs(u)<b.len/2 && Math.abs(v)<b.w) return b; } return null; }
 const bridgeY = (b,x,z) => { const [u]=bridgeLocal(b,x,z); if (b.yAt) return b.yAt(u); return 0.45+0.45*Math.cos(clamp(u/(b.len/2),-1,1)*Math.PI/2); };
 
@@ -487,7 +487,7 @@ const bridgeY = (b,x,z) => { const [u]=bridgeLocal(b,x,z); if (b.yAt) return b.y
 const TC = 2.5;
 const TERRA = S.terra.cells || (S.terra.cells = {});
 const terraKey = (x,z) => Math.floor(x/TC)+','+Math.floor(z/TC);
-/* v1.135 TV is the squares the ground is drawn from: the saved ones, or while Wendell's editor is open, the saved ones with
+/* v1.136 TV is the squares the ground is drawn from: the saved ones, or while Wendell's editor is open, the saved ones with
    the plan laid over them (so the island itself shows what the spell will do). TERRA stays what is saved. */
 let TV = TERRA;
 const terraAt = (x,z) => TV[terraKey(x,z)];
@@ -495,7 +495,7 @@ let TERRA_ANY = Object.keys(TERRA).length>0;
 const TERRA_ANY0 = TERRA_ANY;   // as the island loaded (trees and rocks were judged on this)
 const SOFT=[[-0.35,-0.35],[0,-0.35],[0.35,-0.35],[-0.35,0],[0,0],[0.35,0],[-0.35,0.35],[0,0.35],[0.35,0.35]];
 function terraDelta(x,z){ if(!TERRA_ANY) return 0; let s=0; for(const [ox,oz] of SOFT){ const c=TV[terraKey(x+ox,z+oz)]; if(c&&c.d) s+=c.d; } return s/9; }
-// v1.135 low ground: how much of the ground round here was sunk below the lowest terrace (0 to 1)
+// v1.136 low ground: how much of the ground round here was sunk below the lowest terrace (0 to 1)
 function terraLow(x,z){ if(!TERRA_ANY) return 0; let s=0; for(const [ox,oz] of SOFT){ const c=TV[terraKey(x+ox,z+oz)]; if(c&&c.b) s++; } return s/9; }
 // New land raised from the sea by Wendell (cells with L). Blended between cell centers so the new shore slopes gently.
 function terraLand(x,z){ if(!TERRA_ANY) return 0; const fx=x/TC-0.5, fz=z/TC-0.5, i=Math.floor(fx), j=Math.floor(fz), u=fx-i, v=fz-j; const L=(a,b)=>{ const c=TV[a+','+b]; return c&&c.L?1:0; };
@@ -740,11 +740,11 @@ const newPathDist = (x,z) => { let m=1e9; for(const p of PATHS_NEW) m=Math.min(m
       if (lm>0 || terraLand(x+1.7,z)||terraLand(x-1.7,z)||terraLand(x,z+1.7)||terraLand(x,z-1.7)){   // new land from the sea, with a soft sandy shore
         const ls=(lm*2+terraLand(x+1.7,z)+terraLand(x-1.7,z)+terraLand(x,z+1.7)+terraLand(x,z-1.7))/6, top=quant(Math.max(off+0.06, off+0.06+ed*step));
         const tgt = lerp(0.3, top, smooth(0.5,0.85,ls)); fin=lerp(fin, Math.max(fin,tgt), smooth(0.0,0.5,ls)); }
-      if (lb) fin=lerp(fin, Math.min(fin, LOW_H), smooth(0.05,0.6,lb));   // v1.135 low ground, one level under the lowest terrace
+      if (lb) fin=lerp(fin, Math.min(fin, LOW_H), smooth(0.05,0.6,lb));   // v1.136 low ground, one level under the lowest terrace
       if (wt) fin=lerp(fin,-1.25,smooth(0,0.6,wt));   // dug ponds and rivers
       return fin-b; };
     for(let j=0;j<nz;j++) for(let i=0;i<n;i++){ const v=cell(HG.x0+i*HG.step, HG.z0+j*HG.step, j*n+i); if (v!==null) h[j*n+i]=v; }
-    /* v1.135 Wendell's editor works the ground out again for one patch (from TV: the plan, or the save when it puts things back).
+    /* v1.136 Wendell's editor works the ground out again for one patch (from TV: the plan, or the save when it puts things back).
        The same sums as above, so putting the save back gives exactly the ground the island loaded with. Waterfalls are left as built. */
     HG.regen=(x0,z0,x1,z1)=>{ const H=HG.h||h, S2=HG.s, I=x=>Math.round((x-HG.x0)/HG.step), J=z=>Math.round((z-HG.z0)/HG.step);
       const i0=Math.max(1,I(x0)), i1=Math.min(n-2,I(x1)), j0=Math.max(1,J(z0)), j1=Math.min(nz-2,J(z1)); if (i0>i1 || j0>j1) return;
@@ -936,11 +936,11 @@ function buildTerrain(o={}){
   const grass = PAL.grass.map(h=>new THREE.Color(h));
   const H = I ? (x,z)=>ISL.isleRaw(I,x,z) : rawHeight, PD = I ? (x,z)=>islePathDist(I,x,z) : visPathDist;
   if (!I) mainOnly=true;   // the isles have their own meshes; under them this one is just sea floor
-  // v1.135 one point of the ground: its color into c, how grassy it is returned (Wendell's editor repaints a patch with it)
+  // v1.136 one point of the ground: its color into c, how grassy it is returned (Wendell's editor repaints a patch with it)
   const paint=(x,z,y)=>{ let gwi=0;
     const xt = !I && (XW.length||POOLS.length) ? xWaterNear(x,z,2.4) : null;
     const inland = !I && ((polyDist(x,z,RIVER)<(LAY.riverW||1.7)+2.8 && LAY.riverType!=='sea') || Math.hypot(x-POND.x,z-POND.z)<7.5 || (TERRA_ANY && terraWet(x,z)>0) || (FALLS.length && nearFall(x,z,-6)) || (xt && xt!=='sea'));
-    const low = !I && !inland && TERRA_ANY && terraLow(x,z)>0;   // v1.135 low ground is meadow, not beach
+    const low = !I && !inland && TERRA_ANY && terraLow(x,z)>0;   // v1.136 low ground is meadow, not beach
     if (y < 0) { if (inland) c.copy(RIVERBED).lerp(DEEP, smooth(-0.2,-1.3,y)*0.5); else { c.copy(SEABED).lerp(DEEP, smooth(-0.1,-2.2,y)); c.lerp(SAND, smooth(-0.6,0,y)*0.6); } }
     else if (y < 0.18) c.copy(inland?new THREE.Color(0x9a8a6a):WETSAND);
     else if (y < SAND_H && !inland && !low) c.copy(SAND).offsetHSL(0,0,(vnoise(x*1.3,z*1.3)-0.5)*0.04);
@@ -979,7 +979,7 @@ function buildTerrain(o={}){
   return m;
 }
 const terrain = buildTerrain(); OUT.add(terrain);
-/* v1.135 Wendell's editor redraws a patch of the island's ground in place (heights, colors, shading), from the height grid
+/* v1.136 Wendell's editor redraws a patch of the island's ground in place (heights, colors, shading), from the height grid
    as it stands. blend (0 to 1) with from (the heights before) is the spell settling in. */
 function terrainPatch(box, from=null, blend=1, to=null){   // blend: a number, or (i,x,z)=>number; to: the heights to blend to (else the grid's)
   const T=terrain.userData.T, g=terrain.geometry, pos=g.attributes.position, col=g.attributes.color, gw=g.attributes.grassy, nrm=g.attributes.normal, sp=T.SX/T.NX, W=T.NX+1;
@@ -1300,10 +1300,16 @@ class Tree extends Ent {
 class Stump extends Ent {
   constructor(rec){ super('stump',rec.x,rec.z,0.45); this.rec=rec; this.solid=true; this.reach=1.4; this.attach(buildStump()); }
   label(){ return S.equip==='shovel' ? 'Dig up' : (typeof gladeStump==='function' && !VISIT && !GUEST && !TRIP && gladeStump(this.rec)) ? 'Knock' : 'Look'; }   // v1.39 Mossby looks over stumps by Lumi's glade
-  act(){ const lab=this.label(); if (lab==='Knock') return gladeKnock(this); if (lab==='Look') return; if(!useTool('shovel')) return; Snd.dig(); gladeStumpDug(this.rec); S.stumps.splice(S.stumps.indexOf(this.rec),1);
+  act(){ const lab=this.label(); if (lab==='Knock') return gladeKnock(this); if (lab==='Look') return; if(!useTool('shovel')) return; Snd.dig(); gladeStumpDug(this.rec); S.stumps.splice(S.stumps.indexOf(this.rec),1); stumpDugOut(this.rec);
     const pos=this.pos.clone(); FX.stumpOut(this.obj, pos); this.remove(true); { const o=EN.output('shovel'); setTimeout(()=>{ for (let k=0;k<o;k++) dropNear('stump', pos, 1.1); }, 900); } rareRoll('stump', 'glimmermoss', pos); S.stats.dug++; track('dig'); save(); }
 }
 if (!S.stumps) S.stumps=[];
+/* v1.135 a wild tree never stands on a stump. The far shore's and the isles' wild trees are keyed by the order they're found in,
+   and that order moves when the ground, paths or things placed there change, so a tree that was never felled could come up right
+   on top of another tree's stump. Now the stump wins: the tree isn't put up, and digging that stump out counts the tree as felled. */
+const STUMP_CLEAR=1.0, stumpHides=new WeakMap();
+function onStump(key, x, z){ const st=(S.stumps||[]).find(s=>Math.hypot(s.x-x, s.z-z)<STUMP_CLEAR); if (!st) return false; if (st.key!==key) stumpHides.set(st, key); return true; }
+function stumpDugOut(rec){ const k=stumpHides.get(rec); if (k){ S.cut[k]='gone'; stumpHides.delete(rec); } }
 
 /* ---------- Rocks, dig spots, items, weeds ---------- */
 function buildRockModel(r){ const g=new THREE.Group(); const c=[0x9aa1a8,0x8a9198,0xa8afb5]; mk(G.dod(0.75), M(c[0],{flatShading:true}), 0,0.45,0,g).scale.set(1.1,0.8,1); mk(G.dod(0.45), M(c[1],{flatShading:true}), 0.6,0.25,0.3,g); mk(G.dod(0.35), M(c[2],{flatShading:true}), -0.5,0.2,0.35,g); const moss=mk(G.sph(0.35,10,6), M(0x6a9a4a), -0.1,0.78,0.05,g); moss.scale.set(1.2,0.25,1); g.rotation.y=r()*TAU; return g; }
@@ -6484,7 +6490,7 @@ function openMoveList(){
   let h='';
   for (const [k,nm,cost] of MOVABLE()) h+=`<div class="row"><div class="grow"><div class="nm">${nm}</div><div class="sub">${fmt(cost)} clams</div></div><button class="btn" data-mv="${k}" ${S.clams<cost?'disabled':''}>Move</button></div>`;
   openPanel('Move a building'); pBody.innerHTML=h;
-  pBody.querySelectorAll('[data-mv]').forEach(b=>b.onclick=()=>{ panelClose=null; closePanel(); const k=b.dataset.mv; fromIndoors(back=>startMagic('move', k, { back })); });   // v1.135 out for the spell, back in after
+  pBody.querySelectorAll('[data-mv]').forEach(b=>b.onclick=()=>{ panelClose=null; closePanel(); const k=b.dataset.mv; fromIndoors(back=>startMagic('move', k, { back })); });   // v1.136 out for the spell, back in after
 }
 function moveIncome(M){
   const k=M.key.slice(4), I=incOf(k), [x,z]=M.at, E=incEnts[k], from=I.at ? new THREE.Vector3(I.at[0], groundY(I.at[0],I.at[1]), I.at[1]) : null;
@@ -6528,7 +6534,7 @@ function startMagic(kind, key, o={}){
   renderMagicBar();
 }
 function endMagic(keep){ if (!magicMode) return; const M=magicMode; if (M.kind==='garden') GE.cleanup();
-  if (M.kind==='land'){ M.stroke=null; for (const g of [M.marks, M.grid, M.cursor]) if (g){ scene.remove(g); clearGroup(g); } if (!keep) previewRestore(M); }   // v1.135 a cast keeps the preview: the spell settles from it
+  if (M.kind==='land'){ M.stroke=null; for (const g of [M.marks, M.grid, M.cursor]) if (g){ scene.remove(g); clearGroup(g); } if (!keep) previewRestore(M); }   // v1.136 a cast keeps the preview: the spell settles from it
   if (M.hid && !keep) for (const e of M.hid) e.obj.visible=true; if (M.ghost) scene.remove(M.ghost); if (M.grid) scene.remove(M.grid); if (!keep){ if (M.marks) scene.remove(M.marks); if (M.bghost) scene.remove(M.bghost); } magicMode=null; $('#magicBar').classList.remove('show'); renderViewBar(); if (!cine) $('#hud').classList.remove('magic'); }
 // the building entity for a place key
 function bldObj(key){ if (key.startsWith('inc:')){ const E=incEnts[key.slice(4)]; return E ? E.props : null; }
@@ -6666,7 +6672,7 @@ function clearUnder(key, at){
   for (const p of fail){ if (canAdd(p.id) && !hasStore(p)){ S.placed.splice(S.placed.indexOf(p),1); addItem(p.id); } }   // nowhere to put it: into your bag
   return U.placed.length+U.plants.length+U.ground.length; }
 /* =====================================================================
-   v1.135 WENDELL'S LAND EDITOR. The island itself shows the plan as you paint it: the ground rises, sinks and fills with
+   v1.136 WENDELL'S LAND EDITOR. The island itself shows the plan as you paint it: the ground rises, sinks and fills with
    water right there (the height grid and the ground mesh are worked out again for each patch you touch), trees, plants
    and furniture ride along, grass that would end up under water goes, and footbridges appear where new water crosses a
    path. Nothing is saved until the spell is cast. Cancel, Clear all and Before put the island back exactly as it was.
@@ -6889,7 +6895,7 @@ function magicKeys(dt){ const M=magicMode; if (!M || dlgState || (M.kind!=='land
   const px=(K('d')||K('arrowright')?1:0)-(K('a')||K('arrowleft')?1:0), py=(K('s')||K('arrowdown')?1:0)-(K('w')||K('arrowup')?1:0);
   if (px||py) magicPan(-px*dt*innerHeight*0.7, -py*dt*innerHeight*0.7); }
 function magicView(M){ if (M.kind==='land'){ M.yaw=LAND_VIEW.yaw; M.pitch=LAND_VIEW.pitch; M.dist=LAND_VIEW.dist; } else { M.yaw=0; M.pitch=1.05; M.dist=M.kind==='move'?34:26; } }
-// v1.135 spells start from inside the tower: step out for the spell, and come back in afterwards (or on Cancel)
+// v1.136 spells start from inside the tower: step out for the spell, and come back in afterwards (or on Cancel)
 function fromIndoors(fn){ if (!World.inside){ fn(null); return; } const back={ room:World.inside, x:+player.pos.x.toFixed(2), z:+player.pos.z.toFixed(2), face:+player.face.toFixed(2) }; exitRoom(); setTimeout(()=>fn(back), 700); }
 function backInside(back){ if (!back || World.inside) return false; if ((back.room==='tower'||back.room==='towertop') && towerEnt) makeTowerRooms(); if (!ROOMS[back.room]) return false; enterRoom(back.room, [back.x, back.z, back.face]); return true; }
 // v1.49 what else the move does, under the 'Looks good!' line
@@ -6907,7 +6913,7 @@ function renderMagicBar(){
   $('#mgOk').onclick=()=>castMagic();
   renderViewBar();
 }
-// v1.135 the land editor's bar: tools, brush size, undo, redo, clear all, before and after, and what the plan costs
+// v1.136 the land editor's bar: tools, brush size, undo, redo, clear all, before and after, and what the plan costs
 function landBar(M, bar){
   const n=Object.keys(M.pend).length, full=pendCost(), off=voucherOff(full), cost=full-off, C=TFC.planCounts(M.pend), P=LAND_PRICES(), short=n && S.clams<cost, bad=(M.stranded||[]).length;
   const parts=[[C.up,'raised'],[C.down,'lowered'],[C.pond,'pond'],[C.river,'river'],[C.fill,'filled in'],[C.land,'new land'],[C.sea,'back to sea']].filter(a=>a[0]).map(([v,w])=>`${v} ${w}`);
@@ -6931,7 +6937,7 @@ function landBar(M, bar){
 let cine=null;   // camera override for spell animations: { camT, dist, pitch, shake }
 function pendBounds(){ const ks=Object.keys(magicMode.pend); let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9; for (const k of ks){ const [i,j]=k.split(',').map(Number); x0=Math.min(x0,i*TC); x1=Math.max(x1,(i+1)*TC); z0=Math.min(z0,j*TC); z1=Math.max(z1,(j+1)*TC); }
   const cx=(x0+x1)/2, cz=(z0+z1)/2; return { cx, cz, x0, x1, z0, z1, span:Math.max(x1-x0, z1-z0) }; }
-// v1.135 a plan that would leave no dry way from the plaza to a front door, the dock or the isle bridge (that there was before)
+// v1.136 a plan that would leave no dry way from the plaza to a front door, the dock or the isle bridge (that there was before)
 function landCutOff(M){ const now=reachCheck(); if (!M.reach0 || !now) return null;
   for (let q=0;q<now.length;q++){ const a=M.reach0[q]; if (a && a.ok && !now[q].ok && a.name===now[q].name) return now[q]; } return null; }
 function castMagic(){
@@ -6960,7 +6966,7 @@ function castMagic(){
   if (M.kind==='move'){ S.clams-=cost; track('moved'); clearUnder(M.key, M.at); (S.terra.moved=S.terra.moved||{})[M.key]=M.at.slice(); if (M.key==='tower') S.magic.at=M.at.slice(); if (M.key==='garden' && SY.reef) SY.reef.tankAt=null; if (M.after) M.after(); }
   else { S.clams-=cost; track('terra', Object.keys(M.pend).length);
     TFC.commit(TERRA, M.pend); S.terra.cells=TERRA; TV=TERRA; TERRA_ANY=TERRA_ANY0 || Object.keys(TERRA).length>0;
-    S.terra.br=TBR.map(brRow); }   // v1.135 the footbridges over dug water are saved with the land
+    S.terra.br=TBR.map(brRow); }   // v1.136 the footbridges over dug water are saved with the land
   P.ghost=M.bghost; P.camT=M.camT.clone(); P.dist=M.dist;
   updateHUD(); save(); endMagic(true);
   cine={ camT:P.camT, dist:P.dist, pitch:1.0, shake:0, yaw:P.yaw }; $('#hud').classList.add('magic');
@@ -7010,7 +7016,7 @@ function spellMove(P){
     if (t>=4.2 && !wz.gone){ wz.gone=true; wz.leave(); }
   }, ()=>{ scene.remove(orb); magicExit(P); });
 }
-/* v1.135 the land settles in from the middle of the plan outwards: the ground starts from where it was before the plan and
+/* v1.136 the land settles in from the middle of the plan outwards: the ground starts from where it was before the plan and
    springs to its new shape, with trees, plants, furniture and grass riding along, then the footbridges drop in. */
 function spellLand(P){
   const M=P.M, keys=Object.keys(P.pend), box=TFC.unionBox(M.box, TFC.boundsOf(keys, TC, TC+1.5)), cx=P.cx, cz=P.cz;
@@ -7063,7 +7069,7 @@ function magicArrive(R){
     ()=>{ cine=null; $('#hud').classList.remove('magic'); if (R.kind==='isle' && ISLES[+R.key]){ const I=ISLES[+R.key]; Snd.fanfare(); toast(`${I.name} rose from the sea!`, null, 'new', `${ISL.ISLE_INFO[I.kind].blurb[0].toUpperCase()+ISL.ISLE_INFO[I.kind].blurb.slice(1)}. The bridge is ready.`); }
       else if (R.kind==='lower'){ Snd.jingle(); toast('The isles sank back under the sea.', null, 'new'); if (Array.isArray(R.msg) && R.msg.length) setTimeout(()=>dialog(WIZARD.name, WIZARD.voice, R.msg.map(String)), 900); }   // v1.66 #dev: what was reset and what came back
       else toast(R.kind==='move'?'Poof! Moved.':'The land settles.', null, 'new');
-      if (R.back) setTimeout(()=>backInside(R.back), 900); });   // v1.135 back inside where the spell was asked for
+      if (R.back) setTimeout(()=>backInside(R.back), 900); });   // v1.136 back inside where the spell was asked for
   setTimeout(()=>document.documentElement.classList.remove('magicret'), 250);
 }
 
@@ -7126,7 +7132,7 @@ const changedSpot = p => { const [x,z]=p;
 const clearForNew = p => !!inRects(p[0],p[1],2.4) || plazaD(p[0],p[1])<PLAZA_R+1.0 ||   /* v1.113 nothing grows on the paved plaza */ newPathDist(p[0],p[1])<2.3 || inLotZone(p[0],p[1],1.4) || ['museum','aquarium','garden'].some(k=>Math.hypot(p[0]-PLACES[k][0], p[1]-PLACES[k][1]-(k==='museum'?6:4))<3.2)
   || ((ALTERED || REROUTED || !!PLACES.hall || !!PLACES.portal) && changedSpot(p)) || keptOut(p[0],p[1]);
 { const r=mulberry32(S.seed); let idx=0, TS=(LAY.treeMul||1)>2?0.55:1; const add=(type,fruit,minH,maxH)=>{ const p=randLand(r,minH,maxH,2.8*TS); if(!p) return; reserve(p[0],p[1],2.3*TS); const key='n'+(idx++);
-    if (typeof type==='function') type=type(p); if(S.cut[key]==='gone' || (EXT ? onOldGround(()=>clearForNew(p)) : clearForNew(p))){ return; } trees.push(new Tree(key,p[0],p[1],type,fruit)); };   // v1.58 judged on the ground as it was, so old trees stay exactly as they were
+    if (typeof type==='function') type=type(p); if(S.cut[key]==='gone' || (EXT ? onOldGround(()=>clearForNew(p)) : clearForNew(p)) || onStump(key,p[0],p[1])){ return; } trees.push(new Tree(key,p[0],p[1],type,fruit)); };   // v1.58 judged on the ground as it was, so old trees stay exactly as they were
   if (!LAY.gen){
     for(let i=0;i<14;i++) add('fruittree',S.nativeFruit,SAND_H+0.2,9);
     const kinds=['oak','oak','birch','maple','blossom','cedar','pine','pine'];
@@ -7156,7 +7162,7 @@ if (EXT){ const r=mulberry32((S.seed|0)+4545), gen=!!LAY.gen, F=LAY.flora||{ fru
   const kindAt=p=>{ if (rawHeight(p[0],p[1])>3.3 && r()<0.6) return r()<0.6?'pine':'cedar'; let x=r()*tot; for (const [k,w] of kindsT){ x-=w; if (x<=0) return k; } return kindsT[0][0]; };
   const KP=EXT.even ? 'r' : 'e';   // v1.62 the ring of new land has its own keys, so nothing cut on the old one-sided far shore carries over
   const add=(type,fruit,minH,maxH)=>{ const p=spot(minH,maxH,2.8); const key=KP+(idx++); if (!p) return; reserve(p[0],p[1],2.3); if (typeof type==='function') type=type(p);
-    if (S.cut[key]==='gone' || clearForNew(p)) return; trees.push(new Tree(key,p[0],p[1],type,fruit)); };
+    if (S.cut[key]==='gone' || clearForNew(p) || onStump(key,p[0],p[1])) return; trees.push(new Tree(key,p[0],p[1],type,fruit)); };
   for (let i=0;i<Math.round((gen?12*F.fruit:7));i++) add('fruittree', S.nativeFruit, SAND_H+0.2, 12);
   for (let i=0;i<(gen?58:35);i++) add(kindAt, null, SAND_H+0.2, 12);
   for (let i=0;i<Math.round(gen?10*F.palms:9);i++) add('palm', 'coconut', 0.25, SAND_H);
@@ -7377,9 +7383,9 @@ function loadIsle(I, now){
     ()=>{ if (!I.fxOn || !I.fxOn.length) return; const fx=ISL.buildIsleFx(I, (x,z)=>rawHeight(x,z), (S.seed|0)+I.k*53); grp.add(fx); I.fxTick=fx.userData.tick;
       const R=fx.userData.rects.slice(); for (const [x,z,rr] of fx.userData.solid) R.push([x-rr,z-rr,x+rr,z+rr]); setRects('islefx'+I.k, R);
       for (const b of (I.footBr||[])) grp.add(ISL.buildIsleBridge(b, rawHeight)); mergeStatic(fx, fx.userData.keep||[]); },
-    ...ISLE_TREES[I.kind].map(([kind,n])=>()=>{ const type=kind.replace(/2$/,''); for (let i=0;i<n;i++){ const key='x'+I.k+'_'+kind+i, palm=type==='palm', p=isleSpot(I, r, palm?0.25:SAND_H+0.2, palm?(I.sand?4.6:2.4):I.sky?20:14, 2.6); if (!p || S.cut[key]==='gone') continue;   // one kind of tree per frame
+    ...ISLE_TREES[I.kind].map(([kind,n])=>()=>{ const type=kind.replace(/2$/,''); for (let i=0;i<n;i++){ const key='x'+I.k+'_'+kind+i, palm=type==='palm', p=isleSpot(I, r, palm?0.25:SAND_H+0.2, palm?(I.sand?4.6:2.4):I.sky?20:14, 2.6); if (!p || S.cut[key]==='gone' || onStump(key,p[0],p[1])) continue;   // one kind of tree per frame
         trees.push(new Tree(key, p[0], p[1], type, type==='fruittree'?isleFruit():palm?'coconut':null)); } }),
-    ()=>{ for (const F of ISL.fxSpots(I,'orchard')) F.trees.forEach(([x,z],i)=>{ const key='x'+I.k+'_orch'+i; I.taken.push([x,z,2.2]); if (S.cut[key]==='gone') return; trees.push(new Tree(key, x, z, 'fruittree', isleFruit())); }); },   // v1.57 the meadow's orchard, in rows
+    ()=>{ for (const F of ISL.fxSpots(I,'orchard')) F.trees.forEach(([x,z],i)=>{ const key='x'+I.k+'_orch'+i; I.taken.push([x,z,2.2]); if (S.cut[key]==='gone' || onStump(key,x,z)) return; trees.push(new Tree(key, x, z, 'fruittree', isleFruit())); }); },   // v1.57 the meadow's orchard, in rows
     ()=>{ for (let i=0;i<ISLE_ROCKS[I.kind];i++){ const p=isleSpot(I, r, SAND_H+0.1, I.sky?20:14, 2.2) || isleSpot(I, r, SAND_H+0.1, I.sky?20:14, 1.3); if (!p) continue; const rk=new Rock(isleRockId(I,i), p[0], p[1], r, I.kind==='crags'); rocks.push(rk); } },
     ()=>{ if (I.kind==='crags') cragOutcrops(I, grp, r); },
     ()=>{ isleCover(I, grp); },
@@ -7681,7 +7687,7 @@ function updateSky(){
 }
 const fadeEl=$('#fade');
 function fade(cb){ fadeEl.classList.add('show'); setTimeout(()=>{ cb(); setTimeout(()=>fadeEl.classList.remove('show'), 60); }, 260); }
-function enterRoom(id, at){   // at: [x, z, face] to come back in where you stood (v1.135)
+function enterRoom(id, at){   // at: [x, z, face] to come back in where you stood (v1.136)
   if (id==='store' && !at) storeVisit++;
   if (id==='portal') setTimeout(()=>refreshPortals(), 400);
   if (id==='hall') refreshHallInside();   // v1.49
@@ -10382,7 +10388,7 @@ function renderIntTab(){
 /* The 3D view while building: turn, tilt and zoom buttons (hold to keep going), on top of drag, pinch and the wheel */
 let viewBar=null, viewHold=null;
 const VB_ICONS={ rl:'<path d="M7 5 3 9l4 4M3 9h10a5 5 0 0 1 0 10h-3"/>', rr:'<path d="M17 5l4 4-4 4M21 9H11a5 5 0 0 0 0 10h3"/>', zi:'<path d="M12 5v14M5 12h14"/>', zo:'<path d="M5 12h14"/>', tu:'<path d="M6 15l6-6 6 6"/>', td:'<path d="M6 9l6 6 6-6"/>', re:'<path d="M4 12a8 8 0 1 0 3-6.2M4 4v4h4"/>' };
-function renderViewBar(){ const B=buildMode, M=!B && magicView3() && $('#magicBar').classList.contains('show') ? magicMode : null;   // v1.135 Wendell's spells use it too
+function renderViewBar(){ const B=buildMode, M=!B && magicView3() && $('#magicBar').classList.contains('show') ? magicMode : null;   // v1.136 Wendell's spells use it too
   if (!B && !M){ if (viewBar) viewBar.style.display='none'; return; }
   if (!viewBar){ viewBar=document.createElement('div'); viewBar.id='bView'; document.body.appendChild(viewBar);
     viewBar.innerHTML=[['rl','Turn left'],['rr','Turn right'],['zi','Zoom in'],['zo','Zoom out'],['tu','Tilt up'],['td','Tilt down'],['re','Reset view']].map(([k,t])=>`<button data-vb="${k}" title="${t}" aria-label="${t}"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${VB_ICONS[k]}</svg></button>`).join('');
@@ -10984,7 +10990,7 @@ addEventListener('keydown', e=>{ if(e.target.tagName==='INPUT'||e.target.tagName
   if (RACE.on){ const kb=KB(), isAct=k===kb.act||k==='enter', isSw=k===(kb.swing||' '); if (isAct||isSw) e.preventDefault(); if (e.repeat) return;   // racing: Act and Swing only, timed from the key press
     if (isAct) RACE.act(Math.abs(e.timeStamp-performance.now())<1000 ? e.timeStamp/1000 : undefined); else if (isSw) RACE.swing(); return; }
   if (popupKey(k, e)) return;
-  if (landKey(k, e)) return;   // v1.135 undo, redo, leave, and the camera keys while shaping the land
+  if (landKey(k, e)) return;   // v1.136 undo, redo, leave, and the camera keys while shaping the land
   keys[k]=true; if (e.repeat) return; const kb=KB();
   if (k===(kb.swing||' ')){ e.preventDefault(); swing(); return; }
   if (k===kb.act||k==='enter'){ e.preventDefault(); if (performance.now()>popupCool) doAction(); return; }
@@ -11184,13 +11190,13 @@ canvas.addEventListener('contextmenu', e=>e.preventDefault());
 canvas.addEventListener('pointerdown', e=>{ if(e.button===2 && !buildMode){ rotPtr={ id:e.pointerId, x:e.clientX, y:e.clientY }; e.stopImmediatePropagation(); } }, true);
 addEventListener('pointermove', e=>{ if(rotPtr && e.pointerId===rotPtr.id){ const M=magicView3();
     if (M){ M.yaw-=(e.clientX-rotPtr.x)*0.008; M.pitch=clamp(M.pitch+(e.clientY-rotPtr.y)*0.004, 0.35, 1.45); } else camYaw-=(e.clientX-rotPtr.x)*0.008; rotPtr.x=e.clientX; rotPtr.y=e.clientY; } });
-// v1.135 moving a building and shaping the land: the view turns, tilts and zooms
+// v1.136 moving a building and shaping the land: the view turns, tilts and zooms
 const magicView3 = () => magicMode && (magicMode.kind==='land' || magicMode.kind==='move') ? magicMode : null;
 const magicDist = (M, d) => clamp(d, M.kind==='land'?12:(M.minD||14), M.kind==='land'?70:60);
 addEventListener('pointerup', e=>{ if(rotPtr && e.pointerId===rotPtr.id) rotPtr=null; });
 function groundAtScreen(cx,cy){ const rect=canvas.getBoundingClientRect(); ndc.set((cx-rect.left)/rect.width*2-1, -(cy-rect.top)/rect.height*2+1); ray.setFromCamera(ndc,camera); return rayGround(ray.ray); }
 canvas.addEventListener('pointerdown', e=>{ canvas.focus(); ptrs.set(e.pointerId,{ x:e.clientX, y:e.clientY, t:performance.now(), sx:e.clientX, sy:e.clientY, held:false, btn:e.button }); if(ptrs.size===2){ const [a,b]=[...ptrs.values()]; pinch0=Math.hypot(a.x-b.x,a.y-b.y); dist0=camDist; twist0=Math.atan2(b.y-a.y,b.x-a.x); yaw0=camYaw; if(placing) placing.drag=null;
-    const M=magicView3(); if (M){ M.yaw0=M.yaw; M.mid=[(a.x+b.x)/2,(a.y+b.y)/2]; if (M.kind==='land'){ if (M.stroke) strokeDrop(M); for (const q of ptrs.values()) q.nopaint=true; } } }   // v1.135 a second finger: that's moving the view, not painting
+    const M=magicView3(); if (M){ M.yaw0=M.yaw; M.mid=[(a.x+b.x)/2,(a.y+b.y)/2]; if (M.kind==='land'){ if (M.stroke) strokeDrop(M); for (const q of ptrs.values()) q.nopaint=true; } } }   // v1.136 a second finger: that's moving the view, not painting
   if (buildMode && ptrs.size===1 && buildMode.brush && buildMode.view==='out'){ buildMode.stroke=new Set(); mossPaintAt(e.clientX,e.clientY); }
   if (buildMode && ptrs.size===2){ const [a,b]=[...ptrs.values()]; buildMode.mid=[(a.x+b.x)/2,(a.y+b.y)/2]; buildMode.stroke=null; }
   if (placing && ptrs.size===1 && !dlgState){ const g=groundAtScreen(e.clientX,e.clientY); if(g){ const m=placing.m.position; const near = placing.mode==='grid' ? onGridPatch(g.x, g.z) : Math.hypot(g.x-m.x,g.z-m.z)<2.2; placing.drag={ id:e.pointerId, ox:near?m.x-g.x:0, oz:near?m.z-g.z:0 }; placing.dragged=false; } } });
@@ -11201,7 +11207,7 @@ canvas.addEventListener('pointermove', e=>{ const p=ptrs.get(e.pointerId); if(!p
     else if (B.view==='out'){ B.yaw -= (e.clientX-px)*0.008; B.pitch=clamp(B.pitch+(e.clientY-py)*0.004,0.12,1.4); }
     else buildPan(e.clientX-px, e.clientY-py);
     p.held=true; return; }
-  if (magicMode && magicMode.kind==='land' && ptrs.size===1){ const M=magicMode, py=p.py??p.sy, far=Math.hypot(p.x-p.sx,p.y-p.sy); p.py=e.clientY;   // v1.135 one finger paints the plan (Look, or the middle mouse button, slides the view)
+  if (magicMode && magicMode.kind==='land' && ptrs.size===1){ const M=magicMode, py=p.py??p.sy, far=Math.hypot(p.x-p.sx,p.y-p.sy); p.py=e.clientY;   // v1.136 one finger paints the plan (Look, or the middle mouse button, slides the view)
     if (M.tool!=='look' && !p.nopaint && p.btn!==1){
       if (!M.stroke && !p.held && far>6){ strokeStart(M); const g0=groundAtScreen(p.sx,p.sy); if (g0) strokePaint(M, g0.x, g0.z); p.held=true; }
       if (M.stroke){ const g=groundAtScreen(e.clientX,e.clientY); if (g) strokePaint(M, g.x, g.z); if (e.pointerType==='mouse') landCursor(e.clientX,e.clientY); } }
@@ -11225,7 +11231,7 @@ canvas.addEventListener('pointerup', endPtr); canvas.addEventListener('pointerca
 // Wheel: zoom. Trackpad: two-finger swipe left/right turns the view, pinch zooms.
 canvas.addEventListener('wheel', e=>{ e.preventDefault(); const dz=e.ctrlKey ? e.deltaY*3 : e.deltaY;
   if(buildMode){ const B=buildMode; if (e.shiftKey) B.pitch=clamp(B.pitch-dz*0.002,0.12,1.4); else B.dist=clamp(B.dist*Math.exp(dz*0.0012),6,140); if (B.view==='out') B.yaw-=e.deltaX*0.006; else buildPan(-e.deltaX*0.5,0); }
-  else if(magicView3()){ const M=magicMode; if (e.shiftKey) M.pitch=clamp(M.pitch-(e.deltaY||e.deltaX)*0.002,0.35,1.45); else { M.dist=magicDist(M, M.dist+dz*0.03); if (Math.abs(e.deltaX)>Math.abs(e.deltaY)*0.6 && !e.ctrlKey) M.yaw-=e.deltaX*0.006; } }   // v1.135 Shift+wheel tilts, a sideways swipe turns
+  else if(magicView3()){ const M=magicMode; if (e.shiftKey) M.pitch=clamp(M.pitch-(e.deltaY||e.deltaX)*0.002,0.35,1.45); else { M.dist=magicDist(M, M.dist+dz*0.03); if (Math.abs(e.deltaX)>Math.abs(e.deltaY)*0.6 && !e.ctrlKey) M.yaw-=e.deltaX*0.006; } }   // v1.136 Shift+wheel tilts, a sideways swipe turns
   else if(magicMode) magicMode.dist=clamp(magicMode.dist+dz*0.03,magicMode.minD||14,60);
   else { if (Math.abs(e.deltaX)>Math.abs(e.deltaY)*0.6 && !e.ctrlKey){ camYaw-=e.deltaX*0.006; lookDragT=performance.now(); } else camDist=clamp(camDist+dz*0.02,11,36); } }, { passive:false });
 let lookDragT=0;
@@ -11301,7 +11307,7 @@ function updateCamera(dt){
     const cy=cine.yaw||0; camera.position.set(camTarget.x+Math.sin(cy)*Math.cos(pitch)*dist+(Math.random()-0.5)*sh, camTarget.y+Math.sin(pitch)*dist+(Math.random()-0.5)*sh, camTarget.z+Math.cos(cy)*Math.cos(pitch)*dist); camera.lookAt(camTarget);
     sky.position.copy(camera.position); stars.position.copy(camera.position); sun.target.position.copy(camTarget); sun.position.copy(camTarget).addScaledVector(sunDir,50); return; }
   if (magicMode){ const M=magicMode; magicKeys(dt);
-    if (M.kind==='land'){ if (M.dirty && (!M.stroke || performance.now()-(M.flushT||0)>90)) landFlush(M); if (M.gridAt && Math.abs(clamp(Math.round(M.dist/TC*0.8)+4,10,22)-M.gridAt[2])>=2) drawGrid(); }   // v1.135 the preview catches up with the finger a few times a second
+    if (M.kind==='land'){ if (M.dirty && (!M.stroke || performance.now()-(M.flushT||0)>90)) landFlush(M); if (M.gridAt && Math.abs(clamp(Math.round(M.dist/TC*0.8)+4,10,22)-M.gridAt[2])>=2) drawGrid(); }   // v1.136 the preview catches up with the finger a few times a second
     camTarget.lerp(M.camT, Math.min(1,dt*6)); const dist=M.dist, pitch=M.pitch??1.05, yaw=M.yaw||0; camHandBack=yaw;
     camera.position.set(camTarget.x+Math.sin(yaw)*Math.cos(pitch)*dist, camTarget.y+Math.sin(pitch)*dist, camTarget.z+Math.cos(yaw)*Math.cos(pitch)*dist); camera.lookAt(camTarget);
     sky.position.copy(camera.position); stars.position.copy(camera.position); sun.target.position.copy(camTarget); sun.position.copy(camTarget).addScaledVector(sunDir,50); return; }
@@ -11829,7 +11835,7 @@ function runWorldSync(){
 }
 window.__game = { v113:{ HOLI, refreshPlazaMid, buildPlaza, festDay, festOn, festLevel, eventTalk, holidayShelf, holidayPresent, holidayGift, refreshFest, get plazaMid(){ return plazaMid; } }, v140:EN.dev, v140b:BN.dev, v123:{ toolPitch, pitchTool, buyTool, talkShop, get storeVisit(){ return storeVisit; } }, v120:{ track, checkAch, achValue, grantWear, ownsWear, openAchievements, makeFavor, rollFavors, favorChoices, npcOf, clothesStock, wardrobeOwned, get Q(){ return Q; } }, party:PARTY, race:RACE, v119:{ tierPick, openChest, townCap:()=>townCap() }, v13:{ shopStock:w=>shopStock(w), learnPlan, rareRoll, knowsPlan, unfoundPlans, stockWeight, RARE_WORK, GroundItem, ShopItem, Furniture }, v1:{ scene, camera, OUT, updateSky, updateHUD, snowPass, SNOW_U, townNewDay, applyTown, talkHall, openHallPanel, buildPlaza, refreshStoreItems, buildStoreAll, buildShop, buildMuseumAll, spawnExhibits, mentorMoment, teachWoodworking, openCraft, doCook, nearStation, toggleSled, setSled, get sledding(){ return sledding; }, sledV, eatFood, Plant, fullBagCatch, KB, landRule, terraLand, LAMPS:()=>LAMPS, hasUpstairs, ShopItem, Stairs, get exhibits(){ return exhibits; }, onDisplay, museumNeeds, museumExpand, museumFitState, get museumTanks(){ return [...museumTanks, ...wingTanks.fish, ...wingTanks.bug]; }, wingTanks, loadWing, museumGo, MUSEUM_ROOMS, museumQ:()=>[exhibitQ.length, exhibitJob], renderer, nearestEnt:()=>nearestEnt(), doAction:()=>doAction(), openTankView, closeTankView, get tankView(){ return tankView; }, KEEPOUT, dayKeyOf, World, startPlacing, checkPlace, get placing(){ return placing; }, FX, homeStock, buyHome, draftUnowned, get homeRack(){ return homeRack; }, openShop, openBuild:(o)=>openBuild(o), closeBuild, get buildMode(){ return buildMode; }, ents, Tree, Stump, Weed, Bug, bugs, player, interact, layoutBar, pickNote, itemToast, reel, Fishing, fishes, spawnFish, WU, relayout, enterRoom:(id)=>enterRoom(id), trees }, get S(){ return S; }, dbg:{ setCine:(c)=>{ cine=c; }, showChoices:(t,c)=>showChoices(t,c), dialog:(...a)=>dialog(...a), setRiding:(v)=>setRiding(v), enterRoom:(id)=>enterRoom(id), openBuild:()=>openBuild(), rooms:()=>Object.keys(ROOMS), get yaw(){ return camYaw; }, set yaw(v){ camYaw=v; }, get riding(){ return riding; }, get snow(){ return SNOW_U.value; }, setWeather:(w)=>{ weatherOverride=w; World.weather=w; snowT=0; }, get dlg(){ return !!dlgState; } }, walkable, blocked, groundY, launchRag, ragdolls, swing, meBody, refreshPortals, portalArches, get portalEnt(){ return portalEnt; }, enterRoom, PLACES, net:{ party:(id,d)=>{ if (d && d.cc) CATCH.onNet(id,d); else if (d && typeof d.k==='string' && d.k.slice(0,2)==='R:') RACE.onNet(id,d); else PARTY.onNet(id,d); }, trip:(id,name,d)=>onTripNet(id,name,d), bonked, visibleRemotes:()=>[...remotes.values()].filter(r=>r.obj.visible).map(r=>[r.name,+r.pos.x.toFixed(1),+r.pos.z.toFixed(1)]), remoteUpsert, remotePos, remoteLeave, remoteEmote, playerState, setInventory, toast:(m)=>toast(m), updateHUD:()=>updateHUD(), get started(){ return started; } }, ITEMS, itemThumb:(id)=>thumb(id), layoutInfo:()=>({ id:LAYOUT_ID, PLACES, PATHS, LOT, rects:RECTS.map(r=>r.slice(0,4)), lot:lotRect() }), terrainH:(x,z)=>rawHeight(x,z), terrainSlope:(x,z)=>hillSlope(x,z), interact, spawnBug:(id,x,z)=>new Bug(id,x,z), tapOdds:()=>Object.fromEntries(Object.keys(TAP_BASE).map(k=>[k, +tapChance({rarity:k}).toFixed(2)])), placingObj:()=>placing&&placing.m, toScreen:v=>{ const p=v.clone().project(camera); return [(p.x*0.5+0.5)*innerWidth, (-p.y*0.5+0.5)*innerHeight]; }, rebuildHome:()=>{ buildPlayerHouse(); rebuildHomeRoom(); }, openBuild, closeBuild, get buildMode(){ return buildMode; }, talkShop, openDonate, talkCurator, spawnMossby, onFelled, findPath, startPlacing, LOT, RECTS, shopEnts, museumEnt, houseEnt:()=>houseEnt, Time, player, ents, ITEMS, residents, World, ROOMS, goTo, handleTap, doAction, updateSky, rollDay, spawnDaily, castAt, Fishing, fishes, bugs, openBag, openBook, openShop, openBoard, openMenu, openCraft, doCraft, WOODWORK, enterRoom, exitRoom, equip, startLayout, endLayout, trees, applyControls, magic:{ startMagic, endMagic, landTap, magicPlace, castMagic, get mode(){ return magicMode; }, raiseTower, talkWizard, drinkPotion, potionOn, luckW, rollFavors, Q, favorChoices, findTowerSpot, get tower(){ return towerEnt; }, PLACES, TERRA, FALLS } };
 window.__game.net.applyWorld = applyWorld;
-window.__game.landEdit = { get M(){ return magicMode; }, landRule, landTap, strokeStart, strokePaint, strokeEnd, strokeDrop, landUndo, landClear, landCancel, setShowPlan, landFlush, castMagic, reachCheck, landCutOff, planBridges, strandedNow, previewRestore, TBR, get TBR0(){ return TBR0; }, fromIndoors, backInside, terrainHeights, get TV(){ return TV; }, TERRA, HG, terrain, magicPan, magicKeys, renderViewBar, groundAtScreen, get viewBar(){ return viewBar; } };   // v1.135 tests
+window.__game.landEdit = { get M(){ return magicMode; }, landRule, landTap, strokeStart, strokePaint, strokeEnd, strokeDrop, landUndo, landClear, landCancel, setShowPlan, landFlush, castMagic, reachCheck, landCutOff, planBridges, strandedNow, previewRestore, TBR, get TBR0(){ return TBR0; }, fromIndoors, backInside, terrainHeights, get TV(){ return TV; }, TERRA, HG, terrain, magicPan, magicKeys, renderViewBar, groundAtScreen, get viewBar(){ return viewBar; } };   // v1.136 tests
 window.__game.mailbox = { refresh:()=>refreshMail(), open:()=>openMailbox(), get mail(){ return netMail; }, get ent(){ return mailEnt; }, get pkg(){ return pkgEnt; } };
 window.__game.v1105 = { refreshBath, placeVents, get S3B(){ return S3B; } };   // v1.105 test hooks
 window.__game.v183 = { pickFor, storyLog, storyLogHTML, favorLog, finishStory, get SY(){ return SY; } };   // v1.83 test hooks
@@ -11889,4 +11895,5 @@ window.__game.v185 = { reefInfo:()=>reefInfo(), reefStage:()=>reefStage(), bayZo
 window.__game.tether = { TQ, matCount, matTake, sortList, cookMax:r=>cookMax(r), craftMax:r=>craftMax(r) };   // v1.76 chests feeding crafting, sorting: tests
 window.__game.v181 = { moveYaw, followCam, snapNorth, camIn, camOut, get outYaw(){ return outYaw; }, get moveFrame(){ return moveFrame; }, OUT_KEEP };   // v1.81 test hooks
 window.__game.gfx = { low:()=>lowGfx(), set:setGfx, renderer, OUT, World, player, sun, clouds, rainGeo, snowGeo, puff, parts, COVER_CHUNKS, applyCover, streaming:()=>updateStreaming(0,0), precip:dt=>updatePrecip(dt,0) };   // v1.123 graphics Low or High (tests)
+window.__game.v1135 = { onStump, stumpDugOut, STUMP_CLEAR, trees, get ents(){ return ents; } };   // v1.135 no wild tree on a stump (tests)
 window.__game.v1130 = { ORC, orchTick, orchAll, orchLeft, orchWhere, orchFrame, orchCollect, orchStart, orchMore, orchSimDay, orchExtend, orchApply, orchCap, orchTier, orchRoom, orchGain, orchMigrate, orchLine, orchFruitEnts, orchAnyTree, incEnts, incOf, talkIncome, refreshIncome, trees, plantEnts, ISLES, Picker, sday, get guest(){ return GUEST; }, get dlg(){ return dlgState; } };   // v1.130 Russet's rounds: tests

@@ -912,7 +912,7 @@ ${steps([
 <table class="t"><tr><th>Stage</th><th>Score</th><th>What changes</th></tr>
 <tr><td>Barren</td><td>0</td><td>Grey rubble</td></tr><tr><td>First Fins</td><td>3 settled coral, or a score of 3</td><td>A few fish shadows and a small school</td></tr>
 <tr><td>Stirring</td><td>15</td><td>Small schools. Gill offers the Dinghy (25,000)</td></tr>
-<tr><td>Schooling</td><td>30</td><td>Schools at each patch; bay fish in Gill's crate; night fish if the lighthouse is lit</td></tr>
+<tr><td>Schooling</td><td>30</td><td>Schools at each patch; bay fish in Gill's crate (only kinds you've shown him); night fish if the lighthouse is lit</td></tr>
 <tr><td>Teeming</td><td>50</td><td>Big shadows, a sea turtle. Trawler (125,000 + 40 planks). Needed for Hollow Crags</td></tr>
 <tr><td>Thriving</td><td>75</td><td>Rays. 24 outer reef plots open. Thistle's Reef Hall dream</td></tr>
 <tr><td>Restored</td><td>100, every kind 15+</td><td>Dolphins. Driftwood Queen (300,000 + 60 planks + 10 fittings)</td></tr></table>

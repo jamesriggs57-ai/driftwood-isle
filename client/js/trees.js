@@ -239,7 +239,7 @@ export function trunkGeo(o, r){
       const rad=(r0+(r1-r0)*t)*(o.flare&&r0===o.r0 ? 1+0.55*Math.pow(1-t,6) : 1);
       for (let k=0;k<=seg;k++){ const ang=k/seg*TAU, nrm=a1.clone().multiplyScalar(Math.cos(ang)).addScaledVector(a2,Math.sin(ang)); const wob=1+Math.sin(ang*3+t*9)*0.05;
         const c=col.clone().multiplyScalar(0.82+0.3*t+(Math.sin(ang*2+i)*0.04)); G.vert(p.clone().addScaledVector(nrm,rad*wob), nrm, c, k/seg*1.5, t*vScale); } }
-    for (let i=0;i<N;i++) for (let k=0;k<seg;k++){ const a=base+i*(seg+1)+k, b=a+seg+1; G.i.push(a,b,a+1, b,b+1,a+1); } };
+    for (let i=0;i<N;i++) for (let k=0;k<seg;k++){ const a=base+i*(seg+1)+k, b=a+seg+1; G.i.push(a,a+1,b, b,a+1,b+1); } };   // faces point out, so the near side of the bark is drawn (it used to be culled and you saw into the trunk)
   const pts=[]; for (let i=0;i<=8;i++) pts.push(bentAt(i/8)); tube(pts, o.r0, o.r1, o.h*0.6);
   for (const [by, ang, len, up] of o.branches||[]){ const s=bentAt(by/o.h), d=new THREE.Vector3(Math.cos(ang), up, Math.sin(ang)).normalize(), bp=[];
     for (let i=0;i<=4;i++){ const t=i/4; bp.push(s.clone().addScaledVector(d,len*t).add(new THREE.Vector3(0,len*0.25*t*t,0))); }

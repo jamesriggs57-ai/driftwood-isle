@@ -27,6 +27,8 @@ import { Snd } from './audio.js';
 import { LAYOUTS, DEFAULT_SHAPE, islandRadius, generateLayout, bluffD, generateTrip, TRIP_THEMES } from './layouts.js';
 import * as VY from './voyage.js';
 import * as TALK from './talk.js';
+import * as VO from './voices.js';   // v1.129 every islander's own one-liners, more chat, and the keepers'
+import { pickFresh, stripTags } from './talkpick.js';   // v1.129 tagged lines and a memory of what was said lately
 import * as ISL from './expand.js';
 import * as XT from './extend.js';   // v1.58 the far shore: one side of the island reaches further out
 import * as RF from './reef.js';
@@ -1189,6 +1191,7 @@ class Tree extends Ent {
   model(){ const g=buildTree(mulberry32(hashStr(this.key)), this.type, { fruit:this.fruit, stage:this.stage }); if (this.big) g.scale.setScalar(this.big); return g; }
   rebuild(){ const ry=this.obj.rotation.y; this.swap(this.model()); this.obj.rotation.y=ry; this.solid=this.stage>=2; this.refresh(); }
   fruitLeft(){ if(!this.fruit || this.stage<3) return 0; if(!S.day) return 3;
+    if (mossbyTollOn()) return 0;   // v1.129 Mossby took the fruit for his cousin's island
     if (!VISIT && S.fruitPicked && S.fruitPicked[this.key]!==undefined && dayNum(today())-S.fruitPicked[this.key] < FRUIT_REGROW_DAYS) return 0;
     const v=S.day.fruit[this.key]; return v===undefined?3:v; }
   refresh(){ const n=this.fruitLeft(), fr=this.obj.userData.fruits||[], per=fr.length>3?2:1; fr.forEach((m,i)=>m.visible=i<n*per); }
@@ -1730,7 +1733,8 @@ class Peddler extends Ent {
     this.attach(g); this.hitSphere(1.1,1.2); this.route=null; this.ri=0; this.wait=2+Math.random()*3; this.talking=0; this.face=0; }
   static start(){ if (PLACES.portal && portalEnt){ const d=portalEnt.doorPt; return [d[0], d[1]+2.4]; } return [DOCK.x0-2.5, DOCK.z-3.4]; }
   label(){ return 'Talk'; }
-  act(){ this.talking=6; dialog(PEDDLER.name, PEDDLER.voice, [PEDDLER.greet], ()=>openShop('rare')); }
+  act(){ this.talking=6; const T=(S.talk=S.talk||{ done:{} }), first=!T.fennick; T.fennick=1;   // v1.129 his first hello is always the same; after that, one of his own
+    dialog(PEDDLER.name, PEDDLER.voice, [(!first && sideSay('fennick', 'greet')) || PEDDLER.greet], ()=>openShop('rare')); }
   pickRoute(){
     // somewhere along a path, not too far, not inside anything
     for (let k=0;k<12;k++){ const P=PATHS[Math.floor(Math.random()*PATHS.length)]; if (!P||!P.length) continue; const q=P[Math.floor(Math.random()*P.length)];
@@ -2344,7 +2348,17 @@ class Keeper extends Ent {
     const want = d<7 ? Math.atan2(player.pos.x-this.pos.x, player.pos.z-this.pos.z) : (this.rest||0);
     let df=want-this.obj.rotation.y; df=Math.atan2(Math.sin(df),Math.cos(df)); this.obj.rotation.y+=df*Math.min(1,dt*5); }
 }
-const keeperLine = (k, key) => { const v=KEEPERS[k][key]; return Array.isArray(v) ? v[Math.floor(Math.random()*v.length)] : v; };
+const keeperLine0 = (k, key) => { const v=KEEPERS[k][key]; return Array.isArray(v) ? v[Math.floor(Math.random()*v.length)] : v; };
+/* v1.129 the keepers' hellos: mostly their own longer list (voices.js KEEPER_VOICE), which knows the hour, the weather and
+   how well they know you; their first few lines (content.js KEEPERS) stay in the mix. After dark, their night lines. */
+const keeperBond = id => { const f=(S.kfriend&&S.kfriend[id])||0; return f>=15?2:(f>=5?1:0); };
+const keeperLine = (k, key) => { const V=VO.KEEPER_VOICE[k], base=[].concat(KEEPERS[k][key]||[]);
+  if (!V || !V.greet) return keeperLine0(k, key);
+  const own = key==='night' ? V.greet.filter(l=>/^(#[a-z]+\s+)*#night\b/.test(l)) : V.greet;
+  if (key==='greet' && Math.random()<0.2) return keeperLine0(k, key);
+  const l=voicePick('k:'+k, [...keeperOk(own), ...(key==='night'?base:[])], { ...talkCtx({ bond:keeperBond(k) }), ...(key==='night'?{ hour:23 }:{}) });
+  return l===null ? keeperLine0(k, key) : ktfill(l); };
+const keeperOk = L => (L||[]).filter(l=>[...String(l).matchAll(/\[([a-z]+)\]/g)].every(m=>livesHere(m[1])));
 // Tear down a room's furniture and entities so it can be rebuilt at a new size
 function clearRoom(id){ const R=ROOMS[id]; if (!R) return; for (const e of ents.slice()) if (!(e instanceof Resident) && e.pos.x>500 && roomAt(e.pos.x,e.pos.z)===R && !(e instanceof Furniture)) e.remove(); scene.remove(R.group); delete ROOMS[id]; }
 
@@ -2691,6 +2705,7 @@ function talkHall(){
           : ['Word is getting around about this island. Someone new should turn up in the next few days.'];
         dialog(k.name, v, lines, menu); } },
     { label:'Island news', fn:()=>openBoard() },
+    ...keeperChatChoice(k, ()=>menu()),   // v1.129
     { label:'Bye!', alt:true, fn:()=>{} } ]);
   if (!T.metClerk){ T.metClerk=true; save(); dialog(k.name, v, k.first, menu); return; }
   dialog(k.name, v, [keeperLine('clementine','greet')], menu);
@@ -2876,12 +2891,13 @@ function incCollect(k){
 // Gill's boat has to stay where the water is deep enough, so only the others offer to move
 function incMoveOffer(k, back){ if (k==='boat'){ if (back) back(); return; } const D=INCOME[k], I=incOf(k);
   offerMove('inc:'+k, { name:D.who, voice:D.voice }, MOVE_OFFER.inc.replace('{name}', D.tiers[Math.max(0,I.tier)].name.toLowerCase()), back); }
+const INC_SIDE = { bees:'hollis', orchard:'russet' };   // v1.129 whose lines in voices.js SIDE_VOICE
 function talkIncome(k){
   if (k==='boat') return talkGill();   // v1.37: Gill's story is the reef
-  const D=INCOME[k], I=incOf(k), v=D.voice, nm=D.who, nowD=dayNum(today()), back=()=>talkIncome(k);
+  const D=INCOME[k], I=incOf(k), v=D.voice, nm=D.who, nowD=dayNum(today()), back=()=>talkIncome(k), sid=INC_SIDE[k], hi=sid && I.met ? sideSay(sid, 'greet', incBond(k)) : null;
   if (VISIT){ dialog(nm, v, ['Nice to meet you! I work for the owner of this island.']); return; }
   if (I.tier<0){ const t=D.tiers[0];
-    dialog(nm, v, I.met ? [`Still thinking about that ${t.name.toLowerCase()}? It's ${fmt(t.cost)} clams.`] : [...D.meet, `It'd cost ${fmt(t.cost)} clams.`], null, [
+    dialog(nm, v, I.met ? [`${hi ? hi+' ' : ''}Still thinking about that ${t.name.toLowerCase()}? It's ${fmt(t.cost)} clams.`] : [...D.meet, `It'd cost ${fmt(t.cost)} clams.`], null, [
       { label:`Fund it (${fmt(t.cost)})`, fn:()=>{ if (noEdit()) return; if (S.clams<t.cost){ dialog(nm, v, ['Ah, looks like you\'re a little short. No rush, I\'ll be right here.']); return; }
           S.clams-=t.cost; I.tier=0; I.since=nowD; I.last=nowD; I.acc=0; I.met=true; updateHUD(); save(); Snd.fanfare(); refreshIncome();
           dialog(nm, v, [`You won't regret it! I'll get started tomorrow.`, `Come by any time. It fills up over about ${INC_DAYS} days, then I'll just hold on to it for you.`], ()=>incMoveOffer(k)); } },
@@ -2900,8 +2916,9 @@ function talkIncome(k){
         { label:`Buy it (${fmt(nx.cost)})`, fn:()=>{ if (S.clams<nx.cost){ dialog(nm, v, ['Not quite enough clams yet. Next time!'], back); return; }
             S.clams-=nx.cost; I.tier++; I.since=nowD; updateHUD(); save(); Snd.fanfare(); refreshIncome(); dialog(nm, v, [`A ${nx.name}! This is going to be great.`], ()=>incMoveOffer(k, back)); } },
         { label:'Maybe later', alt:true, fn:back } ]); } });
+  if (sid) choices.push(sideChat(sid, nm, v, back, incBond(k)));   // v1.129
   choices.push({ label:'Bye!', alt:true, fn:()=>{} });
-  dialog(nm, v, [`The ${D.tiers[I.tier].name.toLowerCase()} is working out great. ${line}`], null, choices);
+  dialog(nm, v, [`${(Math.random()<0.75 && hi) || `The ${D.tiers[I.tier].name.toLowerCase()} is working out great.`} ${line}`], null, choices);
 }
 /* =====================================================================
    v1.37 ISLAND STORIES (design: claude/driftwood-isle-quests.md in the project).
@@ -3080,6 +3097,7 @@ const BOAT_NEED_STAGE=[2,4,6];   // the Dinghy waits on Stirring, the Trawler on
 const REEF_MULT=[0.5,0.5,0.75,1,1.2,1.4,1.6];
 function gillLine(){ const R=SY.reef, st=reefStage(); let line;
   if (st>(R.told||0)){ R.told=st; line=GILL_LINES[st][0]; }
+  else if (Math.random()<0.5 && (line=sideSay('gill', 'greet', incBond('boat')))){}   // v1.129 half the time, one of his own
   else { const pool=GILL_LINES[st].filter(l=>l!==R.last); line=pool[Math.floor(Math.random()*pool.length)]||GILL_LINES[st][0]; }
   R.last=line; save(); return line; }
 function boatNeed(t){ return mainland(INCOME.boat.tiers[t].need||[]); }
@@ -3112,10 +3130,12 @@ function talkGill(){
           dialog(nm, v, [`A ${nx.name}! I'll be out at first light.`, `It fills up over about ${INC_DAYS} days, then I'll keep it for you.`], back); } },
       { label:'Not yet', alt:true, fn:back } ]) }); }
   ch.push(...SR.gillChoices({ name:nm, voice:v }, back));   // v1.44 what's biting in the bay
+  ch.push(sideChat('gill', nm, v, back, incBond('boat')));   // v1.129
   ch.push({ label:'Bye!', alt:true, fn:()=>{} });
   let line;
-  if (R.st==='open') line=REEF_HINT;
-  else if (!R.rowboat) line='Sprig\'s really doing it, then? Growing coral? Huh.';
+  const own = () => Math.random()<0.5 ? sideSay('gill', 'greet', incBond('boat')) : null;   // v1.129 his own hellos, half the time
+  if (R.st==='open') line=own() || REEF_HINT;
+  else if (!R.rowboat) line=own() || 'Sprig\'s really doing it, then? Growing coral? Huh.';
   else line=gillLine();
   const tail = I.tier>=0 && n>0 ? ` I've got ${n} fish set aside for you.` : '';
   dialog(nm, v, [line+tail], null, ch);
@@ -5596,13 +5616,15 @@ function makeTowerRooms(){
     dialog('The star chart', 420, ['Wendell\'s chart of the night sky, with the Old Goat right in the middle. That one\'s his.', st.starfall ? 'A bright star with rays is drawn where Starfall Isle now hangs over the Crags.' : st.charter ? 'There\'s a dotted circle in the middle, and "Soon" written next to it.' : 'There\'s a dotted circle in the middle with a question mark next to it.']); });
   spot(A, 'towerbench', towerL.spots.bench, [0.6,1.0], 'Look', ()=>dialog('The workbench', 420, ['Flasks, a bubbling alembic, a rack of vials in five colours, and bundles of herbs drying overhead.', 'A note in Wendell\'s hand: "Do NOT drink the pink one. It is for the cauldron, not for goats."']));
   spot(A, 'towerlectern', towerL.spots.lectern, [0.5,1.1], ()=>S.magic.met ? 'Enchanting' : 'Look', ()=>{ const c=EN.teachChoices('wendell', ()=>{});
-    if (c.length) c[0].fn(); else dialog('The spellbook', 420, ['A big spellbook, open to a page about enchanting tools. A ribbon of light lifts off it and curls in the air.','Wendell would have to teach you. Talk to him first.']); });
+    if (c.length){ c[0].fn(); return; } const hint=EN.wendellHint && EN.wendellHint();   // v1.129 the margin says what comes next
+    dialog('The spellbook', 420, ['A big spellbook, open to a page about enchanting tools. A ribbon of light lifts off it and curls in the air.', !S.magic.met ? 'Wendell would have to teach you. Talk to him first.' : hint ? `A note in Wendell's hand in the margin: "${hint}"` : 'Every charm on these pages, you already know. Wendell has nothing left to teach you here.']); });
   spot(A, 'towerbowl', towerL.spots.bowl, [0.7,1.0], 'Look', ()=>{ const back=()=>{}; const opts=[];
     if (CAN_EDIT && !TRIP){   // the same two spells as asking Wendell
-      opts.push({ label:'Move a building', fn:()=>{ if (noEdit()) return; if (!moveUnlocked()){ say([W.moveLock]); return; } outdoors(()=>openMoveList()); } });
-      opts.push({ label:'Shape the land', fn:()=>{ if (noEdit()) return; if (!landUnlocked()){ say([W.landLock]); return; } outdoors(()=>startMagic('land')); } }); }
+      if (moveUnlocked()) opts.push({ label:'Move a building', fn:()=>{ if (noEdit()) return; outdoors(()=>openMoveList()); } });   // v1.129 only spells he can cast now
+      if (landUnlocked()) opts.push({ label:'Shape the land', fn:()=>{ if (noEdit()) return; outdoors(()=>startMagic('land')); } }); }
     opts.push({ label:'Just look', alt:true, fn:back });
-    dialog('The scrying bowl', 420, ['Still water in a stone bowl. Your whole island floats in it, tiny, turning slowly.', 'Wendell uses it to plan his spells: moving buildings and shaping the land.'], null, opts); });
+    const M=MAGIC, lock = !moveUnlocked() ? `Nothing stirs yet. Moving buildings needs a house of ${M.unlockMove.cells} floor squares and ${M.unlockMove.shops} shops backed.` : !landUnlocked() ? `Shaping the land needs a house of ${M.unlockLand.cells} floor squares and ${M.unlockLand.shops} shops backed.` : null;
+    dialog('The scrying bowl', 420, ['Still water in a stone bowl. Your whole island floats in it, tiny, turning slowly.', 'Wendell uses it to plan his spells: moving buildings and shaping the land.', ...(lock?[lock]:[])], null, opts); });
   spot(A, 'towerowl', towerL.spots.owl, [0.4,1.9], 'Look', ()=>{ Snd.pop(); toast(pick(TW.TOWER_LINES.owl)); });
   spot(A, 'towerchair', towerL.spots.chair, [0.6,0.7], 'Sit', ()=>toast(pick(TW.TOWER_LINES.chair)));
   spot(A, 'stairs', towerL.spots.up, [0.6,0.8], 'Go up', ()=>towerFloor('towertop'));
@@ -5643,7 +5665,8 @@ function towerBalcCtx(){ return { player, camera, scene, model:towerEnt.model, T
 function towerHello(){ setTimeout(()=>{ if (World.inside!=='tower' || dlgState) return; const W=WIZARD;
   if (!S.magic.met){ talkWizard(); return; }
   if (!S.magic.inside){ S.magic.inside=true; save(); dialog(W.name, W.voice, TW.TOWER_LINES.first); return; }
-  if (Math.random()<0.25) dialog(W.name, W.voice, [TW.TOWER_LINES.hello[Math.floor(Math.random()*TW.TOWER_LINES.hello.length)]]); }, 450); }
+  const news=wizardNews(); if (news){ dialog(W.name, W.voice, [news]); return; }   // v1.129 he tells you when a spell opens up
+  if (Math.random()<0.35){ const l=voicePick('w:tower', [...TW.TOWER_LINES.hello, ...VO.WENDELL_TOWER], talkCtx({ bond:keeperBond('wendell') })); if (l) dialog(W.name, W.voice, [ktfill(l)]); } }, 450); }   // v1.129 many more ways to say hello
 function openEyepiece(){ const v=TW.eyepiece(towerSkyState()); openPanel('Through the telescope');
   pBody.innerHTML=`<img src="${v.src}" alt="" style="display:block;width:min(300px,72vw);height:auto;margin:4px auto 10px;border-radius:50%"><div style="text-align:center"><b>${v.caption}</b><div class="muted" style="margin-top:4px">${v.sub}</div></div>`; Snd.pop(); }
 buildTowerEnt();
@@ -5802,6 +5825,24 @@ function raiseTower(){
   const p=new THREE.Vector3(spot[0], groundY(spot[0],spot[1])+3, spot[1]); for(let i=0;i<4;i++) setTimeout(()=>sparkle(p.clone().add(new THREE.Vector3((Math.random()-0.5)*3,Math.random()*3,(Math.random()-0.5)*3))), i*180);
   Snd.fanfare(); return true;
 }
+/* v1.129 Wendell only offers what he can do. Moving buildings and shaping the land show up once the island is ready
+   (MAGIC.unlockMove / unlockLand), and he says so the first time; until then he now and then says plainly what it takes. */
+function wizardHints(){ const out=[], M=MAGIC;
+  if (!moveUnlocked()){ const c=cellsBuilt(), s=shopsBacked();
+    out.push(`I can move whole buildings, once the island loves you back. A house of ${M.unlockMove.cells} floor squares${c?`, and yours has ${c}`:''}, and ${M.unlockMove.shops} shops you've backed as a partner${s?`, and you've backed ${s}`:''}.`); }
+  else if (!landUnlocked()){ const c=cellsBuilt(), s=shopsBacked();
+    out.push(`Shaping the land is the big one. It wants a house of ${M.unlockLand.cells} floor squares and ${M.unlockLand.shops} shops backed. You're at ${c} and ${s}. Getting there.`); }
+  const e=EN.wendellHint && EN.wendellHint(); if (e) out.push(e);
+  return out; }
+function wizardNews(){ const M=S.magic; if (!M || VISIT) return null;
+  if (landUnlocked() && !M.toldLand){ M.toldLand=true; M.toldMove=true; save(); return 'The island is ready for the big magic now. I can shape the land for you: raise it, lower it, dig water, fill it in. And move your buildings, of course. Ask me any time.'; }
+  if (moveUnlocked() && !M.toldMove){ M.toldMove=true; save(); return 'Ah, there you are. The island has grown fond enough of you. I can move your buildings now, if one is sitting where you\'d rather it didn\'t. Just ask.'; }
+  return null; }
+function wizardGreet(){ const W=WIZARD, h=Time.hour(), night=h>=21||h<5, V=VO.KEEPER_VOICE.wendell;
+  const news=wizardNews(); if (news) return news;
+  const hints=wizardHints(); if (hints.length && Math.random()<0.25) return hints[Math.floor(Math.random()*hints.length)];
+  if (V && V.greet && Math.random()<0.85){ const l=voicePick('k:wendell', keeperOk([...V.greet, ...W.greet, ...(night?W.night:[])]), talkCtx({ bond:keeperBond('wendell') })); if (l) return ktfill(l); }
+  return night ? W.night[0] : W.greet[Math.floor(Math.random()*W.greet.length)]; }
 function talkWizard(){
   const W=WIZARD, v=W.voice;
   const menu=()=>dialog(W.name, v, [], null, [
@@ -5809,13 +5850,13 @@ function talkWizard(){
     ...favorChoices(npcOf('wendell'), ()=>menu()),
     ...wendell3Choices(()=>menu()),   // v1.39
     { label:'Potions', fn:()=>openPotionShop() },
-    ...EN.teachChoices('wendell', ()=>menu()),   // v1.40
+    ...EN.teachChoices('wendell', ()=>menu()),   // v1.40; v1.129 only when he has a charm to teach
     ...keeperChatChoice(WIZARD, ()=>menu()),
-    { label:'Move a building', fn:()=>{ if (noEdit()) return; if (!moveUnlocked()){ dialog(W.name, v, [W.moveLock], menu); return; } outdoors(()=>openMoveList()); } },   // v1.47 he's indoors now: the spell happens outside
-    { label:'Shape the land', fn:()=>{ if (noEdit()) return; if (!landUnlocked()){ dialog(W.name, v, [W.landLock], menu); return; } outdoors(()=>startMagic('land')); } },
+    ...(moveUnlocked() ? [{ label:'Move a building', fn:()=>{ if (noEdit()) return; outdoors(()=>openMoveList()); } }] : []),   // v1.47 he's indoors now: the spell happens outside
+    ...(landUnlocked() ? [{ label:'Shape the land', fn:()=>{ if (noEdit()) return; outdoors(()=>startMagic('land')); } }] : []),
     { label:'Bye!', alt:true, fn:()=>{} } ]);
   if (!S.magic.met){ S.magic.met=true; save(); dialog(W.name, v, W.first, menu); return; }
-  const h=Time.hour(); dialog(W.name, v, [(h>=21||h<5) ? W.night[0] : W.greet[Math.floor(Math.random()*W.greet.length)]], menu);
+  dialog(W.name, v, [wizardGreet()], menu);
 }
 /* ---------- v1.36 Wendell's new land: four isles, one at a time ----------
    Each one: he mentions it, you bring what he asks plus clams, he raises it (the island reloads behind the spell).
@@ -7155,7 +7196,7 @@ function enterRoom(id){
   if (id==='hall') refreshHallInside();   // v1.49
   fade(()=>{ const R=ROOMS[id]; camIn(); World.inside=id; OUT.visible=false; for(const k in ROOMS) ROOMS[k].group.visible=(k===id);
     if (Fishing.state!=='idle') reel(); stopMove(); player.pos.set(R.entry[0],0,R.entry[1]); player.face=Math.PI; player.obj.rotation.y=Math.PI; camTarget.copy(player.pos); updateSky(); updateCamera(1);
-    const res=residents.find(r=>r.spec.id===id); if (res && res.loc==='in' && !res.asleep){ const P=DIALOGUE[res.spec.personality]; setTimeout(()=>dialog(res.spec.name,res.spec.voice,[fill(P.home[Math.floor(Math.random()*P.home.length)],{c:res.spec.catch})]),350); } });
+    const res=residents.find(r=>r.spec.id===id); if (res && res.loc==='in' && !res.asleep){ setTimeout(()=>dialog(res.spec.name,res.spec.voice,[homeHello(res.spec)]),350); } });
   Snd.door();
 }
 function exitRoom(){
@@ -7200,13 +7241,32 @@ function dialogKey(k){
 }
 function showChoices(title, choices){ dialog(title, 500, [], null, choices); dlgName.textContent=title; dlgText.textContent='What would you like to do?'; }
 function friendLevel(id){ const f=S.friend[id]||0; return f>=15?2:(f>=5?1:0); }
+/* v1.129 what an islander says when you walk up. Mostly their own one-liners (voices.js), which know the hour, the weather,
+   whether you're in their house and how well they know you; now and then the old lines everyone of their kind shares, and
+   once in a while the festival or the holidays. A memory of the last dozen or so keeps the same line from coming round. */
+const talkRecent = key => { const T=(S.talk=S.talk||{ done:{} }), R=(T.recent=T.recent||{}); return (R[key]=Array.isArray(R[key])?R[key]:[]); };
+function talkCtx(o={}){ return { hour:Time.hour(), weather:World.weather, home:!!o.home, bond:o.bond|0, season:World.season, month:Time.month() }; }
+const voicePick = (key, lines, ctx) => { const l=pickFresh(lines, ctx, talkRecent(key)); return l===null ? null : stripTags(l); };
+/* v1.129 the folk round the island (Gill, Hollis, Russet, Skipper Wick, Fennick) have their own lines too (voices.js SIDE_VOICE).
+   part: greet, chat or trip. bond: 0, 1 (#friend) or 2 (#best). */
+function sideSay(id, part, bond=0){ const V=VO.SIDE_VOICE[id], L=V && V[part]; if (!L) return null;
+  const l=voicePick('s:'+id+':'+part, linesOk(L, { id:'' }), talkCtx({ bond })); return l===null ? null : tfill(l, { catch:'' }); }
+// how far you've backed Gill, Hollis or Russet: funded is a friend, their top tier is a best friend
+const incBond = k => { const t=incOf(k).tier; return t<0 ? 0 : t>=INCOME[k].tiers.length-1 ? 2 : 1; };
+const sideChat = (id, nm, v, back, bond=0, part='chat') => ({ label:'Chat', fn:()=>dialog(nm, v, [sideSay(id, part, bond) || 'Hm.'], back) });
 function greetingFor(res){
-  const P=DIALOGUE[res.spec.personality], h=Time.hour(), c={ c:res.spec.catch };
-  let pool = res.loc==='in' ? P.home : World.weather==='rain'?P.rain : World.weather==='snow'?P.snow : h<10?P.morning : h<17?P.day : h<20?P.evening : P.night;
-  if (friendLevel(res.spec.id)===2 && Math.random()<0.4) pool=P.best;
-  if (res.loc!=='in' || Math.random()<0.5){ const ev=eventTalk(res.spec); if (ev.length && Math.random()<0.35) return tfill(ev[Math.floor(Math.random()*ev.length)], res.spec); }   // v1.113 the festival or the holidays coming up
+  const R=res.spec, P=DIALOGUE[R.personality], h=Time.hour(), c={ c:R.catch }, home=res.loc==='in', V=VO.VOICE[R.id], bond=friendLevel(R.id);
+  if (!home || Math.random()<0.5){ const ev=eventTalk(R); if (ev.length && Math.random()<0.15){ const l=voicePick('e:'+R.id, ev, talkCtx()); if (l) return tfill(l, R); } }   // v1.113 the festival or the holidays coming up
+  if (V && V.greet && Math.random()<0.8){ const l=voicePick('g:'+R.id, linesOk(V.greet, R), talkCtx({ home, bond })); if (l) return tfill(l, R); }
+  let pool = home ? P.home : World.weather==='rain'?P.rain : World.weather==='snow'?P.snow : h<10?P.morning : h<17?P.day : h<20?P.evening : P.night;
+  if (bond===2 && Math.random()<0.4) pool=P.best;
   return fill(pool[Math.floor(Math.random()*pool.length)], c);
 }
+// stepping into an islander's house while they're home
+function homeHello(R){ const V=VO.VOICE[R.id], P=DIALOGUE[R.personality];
+  const own=V && V.greet ? linesOk(V.greet, R).filter(l=>/^(#[a-z]+\s+)*#home\b/.test(l)) : [];
+  if (own.length && Math.random()<0.75){ const l=voicePick('g:'+R.id, own, talkCtx({ home:true, bond:friendLevel(R.id) })); if (l) return tfill(l, R); }
+  return fill(P.home[Math.floor(Math.random()*P.home.length)], { c:R.catch }); }
 function talkTo(res){
   const P=DIALOGUE[res.spec.personality], c={ c:res.spec.catch }; try { noteResident(res.spec); } catch(e){}
   if (res.asleep){ dialog(res.spec.name, res.spec.voice, [fill(P.sleep[0],c)]); return; }
@@ -7238,7 +7298,8 @@ function smallTalk(res, back){
   if (first){ S.day.chat[res.spec.id]=true; S.friend[res.spec.id]=(S.friend[res.spec.id]||0)+1+(S.day.rested?1:0); save();   // v1.39 Well rested from the bathhouse
     const tr=pickTree(res.spec); if (tr && Math.random()<0.5){ runTree(res.spec, tr, back); return; }   // v1.34 little conversations
     line=chatLine(res.spec, P, c); }
-  else line = Math.random()<0.6 ? chatLine(res.spec, P, c) : fill(P.again[Math.floor(Math.random()*P.again.length)],c);
+  else { const V=VO.VOICE[res.spec.id];   // v1.129 mostly something new; now and then their own way of saying "we already talked"
+    line = Math.random()<0.8 ? chatLine(res.spec, P, c) : (V && V.again && V.again.length ? tfill(V.again[Math.floor(Math.random()*V.again.length)], res.spec) : fill(P.again[Math.floor(Math.random()*P.again.length)],c)); }
   dialog(res.spec.name, res.spec.voice, [line], back); }
 function chatMenu(res, back){
   const R=res.spec, again=()=>chatMenu(res, back), moves=moveChoices(res, again);
@@ -7260,11 +7321,12 @@ function tfill(line, R, extra={}){
   return fill(s, { c:R.catch, ...extra }); }
 // a line that names a neighbor only makes sense if that neighbor lives here
 const linesOk = (L, R) => (L||[]).filter(l=>{ const ids=[...String(l).matchAll(/\[([a-z]+)\]/g)].map(m=>m[1]); return ids.every(id=>id!==R.id && livesHere(id)); });
-function chatLine(R, P, c){ const ev=eventTalk(R); if (ev.length && Math.random()<0.45) return tfill(ev[Math.floor(Math.random()*ev.length)], R, c);   // v1.113 events coming up
-  const gs=storyGossip(R); if (gs && Math.random()<0.3) return tfill(gs, R, c);   // v1.37 talk of the island's stories
-  const own=linesOk(TALK.CHAT[R.id], R), gen=P.chat||[];
-  if (own.length && (Math.random()<0.8 || !gen.length)){ const seen=(S.day.said=S.day.said||{}), fresh=own.filter(l=>!(seen[R.id]||[]).includes(own.indexOf(l)));
-    const pool=fresh.length?fresh:own, l=pool[Math.floor(Math.random()*pool.length)]; (seen[R.id]=seen[R.id]||[]).push(own.indexOf(l)); return tfill(l, R); }
+/* v1.129 a chat line: their own (talk.js CHAT plus voices.js chat, which grows as you become friends), with the festival,
+   the holidays and the island's stories mixed in less often than before, and a memory so the same few don't repeat. */
+function chatLine(R, P, c){ const ev=eventTalk(R); if (ev.length && Math.random()<0.2){ const l=voicePick('e:'+R.id, ev, talkCtx()); if (l) return tfill(l, R, c); }   // v1.113 events coming up
+  const gs=storyGossip(R); if (gs && Math.random()<0.25) return tfill(gs, R, c);   // v1.37 talk of the island's stories
+  const V=VO.VOICE[R.id], own=linesOk([...(TALK.CHAT[R.id]||[]), ...((V&&V.chat)||[])], R), gen=P.chat||[];
+  if (own.length && (Math.random()<0.9 || !gen.length)){ const l=voicePick('c:'+R.id, own, talkCtx({ home:R.id && residents.some(r=>r.spec.id===R.id && r.loc==='in'), bond:friendLevel(R.id) })); if (l) return tfill(l, R); }
   return fill(gen[Math.floor(Math.random()*gen.length)], c); }
 const TREE_GAP = 21;   // days before the same conversation can come up again
 function pickTree(R){ const T=(S.talk=S.talk||{ done:{} }), now=dayNum(today());
@@ -8053,15 +8115,17 @@ function keeperMenu(k, o){
     { label:'Bye!', alt:true, fn:()=>{} } ]);
   if (o.greet) dialog(k.name, k.voice, [o.greet], menu); else menu(); }
 function keeperChat(k, back){
-  const L=TALK.KEEPER_CHAT[k.id]||[]; if (!L.length) return back();
-  const said=(S.day.ksaid=S.day.ksaid||{}), seen=said[k.id]||(said[k.id]=[]), fresh=L.map((l,i)=>i).filter(i=>!seen.includes(i)), pool=fresh.length?fresh:L.map((l,i)=>i), i=pool[Math.floor(Math.random()*pool.length)];
+  const L=keeperOk([...(TALK.KEEPER_CHAT[k.id]||[]), ...((VO.KEEPER_VOICE[k.id]||{}).chat||[])]); if (!L.length) return back();   // v1.129 more to say, and a memory of what was said lately
+  const said=(S.day.ksaid=S.day.ksaid||{}), seen=said[k.id]||(said[k.id]=[]);
   if (!seen.length && !VISIT){ (S.kfriend=S.kfriend||{})[k.id]=(S.kfriend[k.id]||0)+1; }
-  seen.push(i); save(); dialog(k.name, k.voice, [ktfill(L[i])], back); }
-function keeperChatChoice(k, back){ const C=TALK.KEEPER_CHAT[k.id], A=TALK.KEEPER_ASK[k.id]; if (!C && !A) return [];
+  const l=voicePick('kc:'+k.id, L, talkCtx({ bond:keeperBond(k.id) })) ?? stripTags(L[0]);
+  seen.push(1); save(); dialog(k.name, k.voice, [ktfill(l)], back); }
+// v1.129 Clementine, Thistle and Wendell answer questions too; their middle question fits their work
+function keeperChatChoice(k, back){ const V=VO.KEEPER_VOICE[k.id]||{}, C=(TALK.KEEPER_CHAT[k.id]||V.chat) ? true : false, A=TALK.KEEPER_ASK[k.id]||V.ask; if (!C && !A) return [];
   const menu=()=>{ const say=lines=>dialog(k.name, k.voice, lines.map(ktfill), menu);
     dialog(k.name, k.voice, ['What\'s on your mind?'], null, [
       ...(C ? [{ label:'How\'s it going?', fn:()=>keeperChat(k, menu) }] : []),
-      ...(A ? [{ label:'Tell me about yourself', fn:()=>say(A.self) }, { label:'How\'s business?', fn:()=>say(A.shop) }, { label:'Any tips?', fn:()=>say(A.tip) }] : []),
+      ...(A ? [{ label:'Tell me about yourself', fn:()=>say(A.self) }, { label:A.shopLabel||'How\'s business?', fn:()=>say(A.shop) }, { label:'Any tips?', fn:()=>say(A.tip) }] : []),
       { label:'That\'s all', alt:true, fn:back } ]); };
   return [{ label:'Chat', fn:menu }]; }
 function investBox(id){
@@ -8387,10 +8451,11 @@ function talkSkipperHome(){
   };
   if (ISLE_K.includes('bluff') && !SY.light && CAN_EDIT && !VISIT && !GUEST){ SY.light={ st:'parts', lens:0, d:sday() }; save();   // v1.38 Wick's dream
     dialog(nm, v, ['See that old lighthouse up on the bluff? I\'ve been staring at it all week.','A lit lighthouse and I could take folks out after dark. The far isles look different at night.',`It'd want a new lens. Marlo knows glass. ${holderName('shop')} could build a frame. And the old keepers burned moonpearls, three at a time.`], ()=>talkSkipperHome()); return; }
-  dialog(nm, v, ['Ahoy! Fancy a trip? I know a lot of little islands out there.', `Somewhere new costs ${fmt(TRIP_FEE)} clams. Got a ticket? I\'ll take you right where it says.`], null, [
+  dialog(nm, v, [sideSay('wick', 'greet') || 'Ahoy! Fancy a trip? I know a lot of little islands out there.', `Somewhere new costs ${fmt(TRIP_FEE)} clams. Got a ticket? I\'ll take you right where it says.`], null, [
     { label:`Somewhere new (${fmt(TRIP_FEE)})`, fn:()=>go(null, null) },
     ...[...new Set(tickets.map(t=>t.id))].map(id=>({ label:`Use ${ITEMS[id].name.replace('Ticket to ','ticket: ')}`, fn:()=>go(ITEMS[id].theme, id) })),
     ...wickChoices(go, ()=>talkSkipperHome()),   // v1.38
+    sideChat('wick', nm, v, ()=>talkSkipperHome()),   // v1.129
     { label:'Not today', alt:true, fn:()=>{} } ]);
 }
 // v1.34 group trips. The leader picks who's coming; each friend gets asked and follows on their own boat to the
@@ -8441,13 +8506,15 @@ function talkSkipperTrip(){
   const v=SKIPPER.voice, nm=SKIPPER.name;
   dialog(nm, v, [tripPartingLine()], null, [
     { label:'Sail home', fn:()=>tripGoHome() },
+    sideChat('wick', nm, v, ()=>talkSkipperTrip(), 0, 'trip'),   // v1.129
     { label:'Not yet', alt:true, fn:()=>dialog(nm, v, ['Take your time. I\'ll be right here.']) } ]);
 }
 async function tripGoHome(){
   const t=BOOT.trip||{}, now=invCounts(), got={};
   for (const [id,n] of Object.entries(now)){ const d=n-((t.start||{})[id]||0); if (d>0) got[id]=d; }
   const fresh=Object.keys(S.seen||{}).filter(id=>!(t.seen||[]).includes(id));
-  try { sessionStorage.setItem('dw-trip-recap', JSON.stringify({ name:t.name, got, fresh, invite:S.tripInvite||null })); sessionStorage.removeItem('dw-trip'); sessionStorage.removeItem('dw-trip-world'); } catch(e){}
+  const cutN=Object.values(S.cut||{}).filter(x=>x==='gone').length, standN=trees.filter(x=>!x.removed && !x.rec).length;   // v1.129 the island's own trees you felled, for Mossby
+  try { sessionStorage.setItem('dw-trip-recap', JSON.stringify({ name:t.name, got, fresh, invite:S.tripInvite||null, cut:[cutN, cutN+standN] })); sessionStorage.removeItem('dw-trip'); sessionStorage.removeItem('dw-trip-world'); } catch(e){}
   delete S.tripInvite; save();
   if (t.back && t.back.visit) try { sessionStorage.setItem('dw-visit', t.back.visit); } catch(e){}   // v1.34: back to the friend's island you sailed from
   document.documentElement.classList.add('magicret'); Snd.swoosh();
@@ -8458,6 +8525,7 @@ async function tripGoHome(){
 function tripRecap(){
   let R=null; try { R=JSON.parse(sessionStorage.getItem('dw-trip-recap')||'null'); sessionStorage.removeItem('dw-trip-recap'); } catch(e){}
   if (!R || TRIP || VISIT) return;
+  if (clearCut(R.cut)){ S.mossbyDue={ mood:'cousin', isle:String(R.name||'a little island').slice(0,60) }; save(); setTimeout(mossbyWhenFree, 1500); }   // v1.129
   const rows=Object.entries(R.got||{}).filter(([id])=>ITEMS[id]).map(([id,n])=>`<div class="row"><img src="${thumb(id)}"><div class="grow"><div class="nm">${ITEMS[id].name}${(R.fresh||[]).includes(id)?' <span style="color:#d08a10;font-weight:600">New!</span>':''}</div><div class="sub">x${n}</div></div></div>`).join('');
   openPanel(`Back from ${R.name||'your trip'}`);
   pBody.innerHTML = rows ? `<div class="muted" style="margin-bottom:8px">What you brought home:</div>${rows}` : '<div class="notice">You came home empty-handed this time. The sea air was nice, though.</div>';
@@ -9103,6 +9171,7 @@ function talkCurator(){
     { label:'How\'s the collection?', fn:()=>{ const by=MUSEUM.kinds.map(kd=>{ const l=MUSEUM_IDS[kd]; const n=l.filter(id=>S.museum.items[id]).length; return `${n} of ${l.length} ${kd==='shell'?'beach finds':kd==='fossil'?'fossils':kd+(kd==='fish'?'':'s')}`; });
         const next=MUSEUM.gifts.find(([n])=>donatedCount()<n);
         dialog(k.name, v, [`We have ${donatedCount()} of ${MUSEUM_TOTAL} things in the collection. ${by.join(', ')}.`, ...(museumPlans().length?[`Tonight the builders put in ${museumPlans().join(', and ')}.`]:[]), next?`When we reach ${next[0]}, I have a little something for you.`:'You have filled every display I have gifts for. Remarkable!'], menu); } },
+    ...keeperChatChoice(k, ()=>menu()),   // v1.129
     { label:'Bye!', alt:true, fn:()=>{} } ]);
   if (!S.museum.met){ S.museum.met=true; save(); dialog(k.name, v, k.first, menu); return; }
   const h=Time.hour(); dialog(k.name, v, [(h>=23||h<6) ? keeperLine('thistle','night') : keeperLine('thistle','greet')], menu);
@@ -9141,21 +9210,61 @@ function onFelled(pos){ if (TRIP) return;   // v1.39b Mossby only looks after yo
   S.day.felled=(S.day.felled||0)+1; save(); const n=S.day.felled, seen=S.day.mossby||0;
   const mood = n>=24&&seen<3 ? 'furious' : n>=16&&seen<2 ? 'angry' : n>=10&&seen<1 ? 'warn' : null;
   if (mood){ S.day.mossby=seen+1; save(); setTimeout(()=>spawnMossby(pos, mood), 1300); } }
-function onReplant(pos){ if (TRIP || !S.day.mossby) return; S.day.replant=(S.day.replant||0)+1; save(); if (S.day.replant===3) setTimeout(()=>spawnMossby(pos,'happy'), 900); }
+function onReplant(pos){ if (TRIP || VISIT) return;
+  if (S.day.mossby){ S.day.replant=(S.day.replant||0)+1; save(); if (S.day.replant===3){ setTimeout(()=>spawnMossby(pos,'happy'), 900); return; } }
+  // v1.129 an orchard of your own: the first time 50 trees you planted are standing, he brings something rare
+  if (!GUEST && !S.mossbyOrchard && !S.mossbyDue && plantedTrees()>=MOSSBY_ORCHARD){ S.mossbyDue={ mood:'orchard' }; save(); setTimeout(mossbyWhenFree, 900); return; }   // guests keep to common finds, so not for them
+  // v1.129 and now and then he just pops up to look at what you planted (at most once a day)
+  if (!S.day.mossbyPop && !S.day.mossby && !S.mossbyDue && Math.random()<MOSSBY_POP){ S.day.mossbyPop=1; save(); setTimeout(()=>{ if (!World.inside && !dlgState) spawnMossby(pos,'pop'); }, 900); } }
+/* v1.129 MORE REASONS FOR MOSSBY (see the wiki's Mossby page)
+   - pop: about 1 tree planted in 10 brings him up for one line, once a day at most.
+   - orchard: the first time 50 trees you planted are standing on your island (any kind, any size), he gives you the plan for
+     the Heartwood Lantern Tree and 3 heartwood. If you already know that plan: 3 heartwood and a golden sap. Once ever.
+   - cousin: come home from a trip where you felled at least 10 of the island's own trees and 80% or more of them, and he's
+     waiting: his cousin lived there. He takes the fruit off your trees for today and tomorrow (it's back the day after).
+   A visit that's due (orchard, cousin) is kept in S.mossbyDue until he's said his piece, so closing the game doesn't lose it. */
+const MOSSBY_ORCHARD=50, MOSSBY_POP=0.1, CLEAR_MIN=10, CLEAR_SHARE=0.8;
+const plantedTrees = () => S.plants.filter(q=>!q.wild && PLANTS[q.sp] && PLANTS[q.sp].ptype==='tree').length;
+const clearCut = c => Array.isArray(c) && c[0]>=CLEAR_MIN && c[0]>=c[1]*CLEAR_SHARE;
+function mossbyTollOn(){ return !VISIT && !TRIP && S.mossbyToll!==undefined && dayNum(today())<=S.mossbyToll; }   // a function, since trees ask before this line runs
+function mossbyWhenFree(){ const D=S.mossbyDue; if (!D || TRIP || VISIT) return;
+  if ((mossby && !mossby.removed) || dlgState || placing || buildMode || magicMode || World.inside || ROW.on || bayOn() || scrim.classList.contains('show')){ setTimeout(mossbyWhenFree, 1500); return; }
+  spawnMossby(player.pos.clone(), D.mood); }
+function mossbyAtLoad(){ if (TRIP || VISIT || !CAN_EDIT) return;
+  if (!GUEST && !S.mossbyOrchard && !S.mossbyDue && plantedTrees()>=MOSSBY_ORCHARD){ S.mossbyDue={ mood:'orchard' }; save(); }
+  if (S.mossbyDue) mossbyWhenFree(); }
+// a speech for this mood that he hasn't given lately (voices.js MOSSBY)
+function mossbySpeech(mood){ const sets=VO.MOSSBY[mood]; if (!Array.isArray(sets) || !Array.isArray(sets[0])) return null; const R=talkRecent('m:'+mood);
+  let idx=sets.map((x,i)=>i).filter(i=>!R.includes(i)); if (!idx.length) idx=sets.map((x,i)=>i);
+  const i=idx[Math.floor(Math.random()*idx.length)]; R.push(i); while (R.length>sets.length-1) R.shift(); return sets[i].slice(); }
+function mossbyOrchardGift(plan){ S.mossbyOrchard=1;
+  const give=(id,n)=>{ for (let i=0;i<n;i++) if (!addItem(id)) dropNear(id, player.pos); itemToast(id, false, 'Received '+n); };
+  if (plan) learnPlan('plan_lanterntree'); else give('goldsap', 1);
+  give('heartwood', 3); save(); }
+function mossbyTakeFruit(){ S.mossbyToll=dayNum(today())+1; S.mossbyCousins=(S.mossbyCousins||0)+1; save(); for (const t of trees) if (!t.removed && t.fruit) t.refresh(); }
 class Mossby extends Ent {
   constructor(x,z,mood){ super('mossby',x,z,0.3); this.mood=mood; this.reach=2.0; this.attach(buildMossby()); this.hitSphere(0.5,0.4); this.state='rise'; this.t=0; this.obj.scale.setScalar(0.01); }
   label(){ return 'Talk'; } act(){ this.talk(); }
   talk(){ if (this.state==='talk'||this.state==='leave') return; this.state='talk'; stopMove(); if(CatchMeter.bug) endCatchMeter();
-    const L = {
+    const L = this.mood==='pop' ? [tfill(voicePick('m:pop', VO.MOSSBY.pop, talkCtx()) || 'Hm.', { catch:'' })]   // v1.129
+      : this.mood==='orchard' ? VO.MOSSBY.orchard.slice()
+      : this.mood==='cousin' ? VO.MOSSBY.cousin[(S.mossbyCousins||0)>0 ? 1 : 0].map(l=>l.replace(/\{trip\}/g, (S.mossbyDue && S.mossbyDue.isle) || 'that island'))
+      : this.mood!=='warn' && mossbySpeech(this.mood) || {
       warn:['HEY. You. Yes, you, with the axe.','Ten trees! TEN! Since this morning! Do you know how long it takes a tree to grow? I do. I was there for every one of them.',fill('I\'m Mossby. I look after the trees on {isle}. Somebody has to.'),'Here\'s how you fix it. Buy saplings at Pemberton\'s or Sprig\'s, or bury a piece of fruit with your shovel. Plant them on grass and water them. A few days later: trees.'],
       angry:['AGAIN?! I can hear every single one, you know. Thunk. Thunk. THUNK.','Wood is nice. Shade is nicer. Bugs live in trees! Birds live in trees! I live NEAR trees!','Plant three trees today and I\'ll stop yelling. Probably.'],
       furious:['That\'s it. I\'m writing a strongly worded letter. To myself. About you.','Saplings. Fruit. Shovel. Water. Please. I\'m begging. A little.'],
       happy:['Hmph. Three new trees.','...That\'s actually very nice. Carry on.'],
     }[this.mood] || MOSSBY3[this.mood].slice();   // v1.39 glade and cross
-    const gift = this.mood==='warn' && !S.mossbyGift;
+    const gift = this.mood==='warn' && !S.mossbyGift, plan = this.mood==='orchard' && !knowsPlan('lanterntree');
     if (gift) L.push('Take these acorns. Plant them. I\'ll be watching. I\'m always watching. Mostly from stumps.');
-    if (this.mood==='happy' || this.mood==='glade') Snd.jingle(); else Snd.fail();
-    dialog('Mossby', MOSSBY_VOICE, L, ()=>{ if (this.mood==='glade') gladeApprove(); if (gift){ S.mossbyGift=true; for(let i=0;i<3;i++){ if(!addItem('mossby_acorn')) dropNear('mossby_acorn', player.pos); } save(); itemToast('mossby_acorn', false, 'Received 3'); } this.state='leave'; this.t=0; });
+    if (this.mood==='orchard') L.push(plan ? 'The plan for a Heartwood Lantern Tree. And three pieces of heartwood to start it. Don\'t lose it. Don\'t tell anyone I was nice.'
+      : 'You already know the lantern tree? Of course you do. Then have this heartwood and a drop of golden sap. Rarer than you think. Like you, apparently.');
+    if (['happy','glade','pop','orchard'].includes(this.mood)) Snd.jingle(); else Snd.fail();
+    const mood=this.mood;
+    dialog('Mossby', MOSSBY_VOICE, L, ()=>{ if (this.mood==='glade') gladeApprove();
+      if (mood==='orchard' && !S.mossbyOrchard) mossbyOrchardGift(plan);   // v1.129
+      if (mood==='cousin') mossbyTakeFruit();
+      if (S.mossbyDue && S.mossbyDue.mood===mood){ delete S.mossbyDue; save(); } if (gift){ S.mossbyGift=true; for(let i=0;i<3;i++){ if(!addItem('mossby_acorn')) dropNear('mossby_acorn', player.pos); } save(); itemToast('mossby_acorn', false, 'Received 3'); } this.state='leave'; this.t=0; });
   }
   update(dt,t){ this.t+=dt; const u=this.obj.userData; const dx=player.pos.x-this.pos.x, dz=player.pos.z-this.pos.z, d=Math.hypot(dx,dz);
     this.obj.rotation.y=Math.atan2(dx,dz);
@@ -10795,7 +10904,7 @@ $('#bStart').onclick=async()=>{
   else if (S.migratedFrom1){ delete S.migratedFrom1; save(); setTimeout(()=>dialog(p.spec.name, p.spec.voice, [fill('{p}! Did you notice? The island got so much BIGGER overnight, {c}!',{c:p.spec.catch}), 'There\'s a river, a pond, and four new neighbors! And the stall sells tools now. You\'ll need them for bugs, fish and digging.', 'Your old furniture is safe. Anything that didn\'t fit went back in your bag.']), 700); }
   else if (TRIP) toast(`Welcome to ${S.island}!`, null, 'new', esc(`${(PLAN&&PLAN.blurb)||(TRIP_THEMES[TRIP_THEME]||{}).blurb||''} Gather all you like. Skipper Wick on the dock will take you home when you're ready.`.trim()));
   else if (VISIT && BOOT.host) toast(`Welcome to ${BOOT.host.name}'s island!`, null, 'new', esc(`${BOOT.host.island ? BOOT.host.island+'. ' : ''}${BOOT.role==='resident' ? 'You are a resident here: you can change things like the owner can.' : 'Look around, pick fruit and shop. Your bag and clams are your own.'}`));
-  else { toast('Welcome back, '+S.player+'!'); setTimeout(tripRecap, 900); }
+  else { toast('Welcome back, '+S.player+'!'); setTimeout(tripRecap, 900); setTimeout(mossbyAtLoad, 5000); }
 };
 if (!isNew) $('#bStart').onclick();
 /* ---------- Bicycle ---------- */
@@ -11247,6 +11356,7 @@ window.__game.v172 = { nurseCap, nurseBase, nurseToday, openNursery, NURSE_STEPS
     return { name:d.name, lines, choices:[...dlgChoices.children].map(b=>b.textContent) }; } };   // v1.75 tests
 window.__game.v184 = { ROW, RC, rowGrid, rowGround, rowMisfit, rowShoreSpot, rowAct, rowTap, rowMove, startRowing, stopRowing, rowboatAct, rowBoatHome, rowMooring, rowActLabel, rowWetAt, playerState:()=>playerState(), remotePos:(id,st)=>remotePos(id,st), remotes, get rowboatEnt(){ return rowboatEnt; }, movePlayer:(dt,t)=>movePlayer(dt,t), doAction:()=>doAction(), updateActButton:()=>updateActButton(), get actLabel(){ return actLabel; }, keys, joy, get camYaw(){ return camYaw; }, set camYaw(v){ camYaw=v; }, PETS, get pet(){ return S.pet; } };   // v1.84 rowing round the island: tests
 window.__game.v1128 = { Fishing, fishes, castAt, reel, rowCast, rowCastPt, rowLandAt, updateFishing:(dt,t)=>updateFishing(dt,t), swing:()=>swing(), dropNear, spawnFish, hasTool, addItem, walkable, swingBtn, get rowLandKind(){ return rowLandKind; } };   // v1.128 fishing from the rowboat: tests
+window.__game.v1129 = { greetingFor, homeHello, chatLine, smallTalk, talkTo, talkWizard, wizardGreet, wizardHints, wizardNews, towerHello, keeperLine, keeperChat, keeperChatChoice, talkHall, talkCurator, talkShop, moveUnlocked, landUnlocked, residents, EN, talkGill, sideSay, onReplant, spawnMossby, mossbyWhenFree, mossbyAtLoad, plantedTrees, clearCut, trees, closeDialog, get mossby(){ return mossby; }, get peddler(){ return peddler; }, get dlg(){ return dlgState; } };   // v1.129 dialog overhaul: tests
 window.__game.catchGames = CATCH;
 window.__game.v187 = { get skipper(){ return skipper; }, SKIP_AT, pickAt:(x,y)=>pickAt(x,y), nearestEnt:()=>nearestEnt(), updateCamera:dt=>updateCamera(dt), camera, get bayHomeEl(){ return bayHomeEl; }, exitBay:()=>exitBay(), camTarget };   // v1.87 dock and bay Home tests
 window.__game.v185 = { reefInfo:()=>reefInfo(), reefStage:()=>reefStage(), bayZones:()=>bayZones(), bayPool:()=>bayPool(), enterBay:()=>enterBay(), exitBay:()=>exitBay(), storyLog:()=>storyLog(), get bay(){ return BAYR; }, get reef(){ return S.reef; }, get SY(){ return SY; }, sday:()=>sday(), CORAL_SETTLE, CORAL_GROWN, FIRST_FINS };   // v1.85 coral draws fish after a day: tests

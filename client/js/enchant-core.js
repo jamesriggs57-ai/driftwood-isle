@@ -286,6 +286,27 @@ export function teachable(S, who, friend=0){
   return out;
 }
 // how many families you know the strongest form of (Triple Output and One-Swing both count for output, once)
+/* v1.129 When Wendell has nothing to teach yet, what the next step is, so he can say it plainly instead of "not now".
+   null: he has something to teach now, or nothing is left.
+   { why:'pippa' }  nothing known yet: the simple charms come from Pippa first.
+   { why:'applied', more:n }  put n more enchantments on tools and he'll have the next one.
+   { why:'lower', names:[...] }  the next ones build on simpler charms not known yet (Pippa or a scroll). */
+export function wendellNext(S){
+  const E=S.rare.ench; if (teachable(S,'wendell').length) return null;
+  const left=Object.values(ENCH).filter(e=>e.learn==='wendell' && !knows(S,e.id)), twin=!E.twin;
+  if (!left.length && !twin) return null;
+  if (!E.known.length) return { why:'pippa' };
+  const at=[], lower=new Set();
+  for (const e of left){
+    if (e.fam==='output'){ at.push(e.id==='double' ? WENDELL.doubleApplied : knows(S,'double') ? WENDELL.lateApplied : Infinity); continue; }
+    const prev=Object.values(ENCH).find(x=>x.fam===e.fam && x.rank===e.rank-1);
+    if (prev && !knows(S,prev.id)){ if (prev.learn==='pippa') lower.add(prev.name); continue; }
+    if (e.rank===3) at.push(WENDELL.rank3Applied); }
+  if (twin && rank3Known(S)>=TWIN.needRank3) at.push(TWIN.needApplied);
+  const n=Math.min(...at.filter(x=>Number.isFinite(x) && x>(E.applied|0)));
+  if (Number.isFinite(n)) return { why:'applied', more:n-(E.applied|0) };
+  if (lower.size) return { why:'lower', names:[...lower] };
+  return null; }
 export function rank3Known(S){ const f=new Set(); for (const id of S.rare.ench.known){ const e=ENCH[id]; if (e && e.rank===3) f.add(e.fam); } return f.size; }
 // a scroll for something you don't know yet; rarer for stronger ones
 export function scrollPick(S, r=Math.random, only=null){

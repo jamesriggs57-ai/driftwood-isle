@@ -50,6 +50,9 @@ The game runs at the root of any address the Worker is on and also under `/drift
 
 The `dw_sess` cookie is set on path `/`, so a sign-in at one path counts at the other.
 
+
+On vinatix.com (and www.vinatix.com) the root `/` is the Vinatix publisher page, `client/home.html`, which lists the games. The Worker serves it for `/` on those hosts only; any other address (like `*.workers.dev`) still opens the game at the root. Old links to the root that carry a query or a hash (invites, `#signedin`, `#dev`) are forwarded by that page to `/driftwood/` with the query and hash kept. `client/robots.txt` and `client/sitemap.xml` point search engines at `/`, `/driftwood/` and `/wiki/`.
+
 ## How it works
 
 **Guest mode** (no account): pick Village, Spread out or Highlands. Saved only in the browser, with warnings. Limits: wallet up to 10,000 clams (sales that would go over are refused), common and uncommon finds only (no rare or better fish, bugs, fossils or beach finds, no traveling rare-goods seller), house up to 12 floor squares, a smaller set of house styles. "Make an account" moves the guest island online; the server re-applies the guest limits once on import in case the browser copy was edited, then lifts them.

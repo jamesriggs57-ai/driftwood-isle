@@ -598,7 +598,7 @@ ${tip('Your saved designs are kept, so making a matching set of chairs is quick:
 <li><b>The scrying bowl</b>: another way to start moving a building or shaping the land, once he can. Until then it says what the next spell needs.</li>
 <li><b>The star chart</b>, the workbench, his owl Hoot and the armchair are there to look at. Starfall Isle shows on the chart once it has risen.</li></ul>
 <p>Wendell only lists what he can do right now. <b>Move a building</b> and <b>Shape the land</b> appear once the island is ready for them (below), and he tells you the first time you see him after each one opens up. <b>Enchanting</b> appears when he has a charm to teach you. Until then he now and then says plainly what's needed: how big your house and how many shops backed, or for enchanting, that it starts with Pippa, or how many more enchantments to put on your tools.</p>
-<p>Moving a building, shaping land and raising an isle all happen outdoors, so you step out of the tower before the spell starts.</p>
+<p>Moving a building, shaping land and raising an isle all happen outdoors, so you step out of the tower to plan and watch the spell. After you move a building or shape the land (or cancel), you're back inside the tower, where you started.</p>
 <p><b>Upstairs, the observatory</b> (take the stair by the star chart):</p>
 <ul><li><b>The telescope</b>: by day you see sky and clouds. At night you see one of five constellations, a different one each day, or Starfall Isle hanging over the Crags once it has risen.</li>
 <li><b>The glass dome</b>: an empty cushion waiting for Starglass. Once Starfall Isle has risen, a Starglass Shard sits there.</li>
@@ -610,12 +610,29 @@ ${tip('Your saved designs are kept, so making a matching set of chairs is quick:
 <tr><td>Angler's Draught</td><td>3,000</td><td>Fish</td></tr><tr><td>Fluttercharm Tonic</td><td>3,000</td><td>Bugs</td></tr>
 <tr><td>Diviner's Elixir</td><td>3,000</td><td>Fossils, beach finds, swatch books</td></tr><tr><td>Lucky Star Elixir</td><td>8,000</td><td>All three</td></tr></table>
 <h3>Moving buildings</h3>
-<p>Needs a house with 16 floor squares and 2 shops backed. Your house 30,000, anything else 50,000. You see a see-through preview before paying. (Keepers you've invested in will also move their own buildings for free.)</p>
+<p>Needs a house with 16 floor squares and 2 shops backed. Your house 30,000, anything else 50,000. You see a see-through preview before paying, and you can turn, tilt and zoom the view while you place it, with the buttons at the side, two fingers, or the mouse. (Keepers you've invested in will also move their own buildings for free.)</p>
 <p>The check uses the building's real outline, so buildings can stand about a step apart. If a spot is a little off, the preview slides over to the nearest spot that fits. When it can't fit, it says what is in the way (the sea, the beach, a river or pond, a cliff, a bridge, the plaza, a garden, ground that's too uneven, or which building is too close) and a red marker shows where.</p>
 <p>Shop stands, the museum and the town hall are checked at the size they grow to, so there is always room for the next upgrade. That also means other buildings can't go where one of those will grow.</p>
 <p>Things you placed or planted where it lands (furniture, flowers, saplings, dropped items) are set down beside it; if there is no room anywhere near, furniture goes to your bag. Wild flowers and stumps there are cleared.</p>
 <h3>Shaping land</h3>
-<p>Needs a house with 24 squares and all 3 shops backed. Raise or lower terraces, dig ponds and rivers, fill them in, priced per square. A preview shows the plan first.</p>
+<p>Needs a house with 24 squares and all 3 shops backed. The island is cut into squares 2.5 m across. You paint a plan onto them, and the island itself shows the plan as you go: the ground rises and sinks, water fills in, and trees, plants and furniture ride along. Nothing is paid or saved until you cast the spell.</p>
+<table class="t"><tr><th>Tool</th><th>What it does</th><th>Price per square</th></tr>
+<tr><td>Raise</td><td>Raises the ground one terrace, up to 6 above where it started. Raising low ground brings it back to the lowest terrace.</td><td>1,500 per terrace</td></tr>
+<tr><td>Lower</td><td>Lowers the ground one terrace, up to 4 below where it started. On the lowest terrace it sinks to a low meadow, dry ground a little lower still.</td><td>1,500 per terrace</td></tr>
+<tr><td>Pond</td><td>Still water with pond fish. Inland only, not next to the beach.</td><td>2,500</td></tr>
+<tr><td>River</td><td>Running water with river fish. It may run across the beach, and it has to reach the sea, the island's river or pond, or a pond you dug. A river that reaches none of them can't be cast.</td><td>2,500</td></tr>
+<tr><td>Fill in</td><td>Fills dug water back in. Changing a pond to river or back costs the same as digging it.</td><td>2,500</td></tr>
+<tr><td>New land, Back to sea</td><td>Raise new land from the sea touching the shore, or send land Wendell made back. Once the town hall is at level 2.</td><td>4,000 and 2,500</td></tr>
+<tr><td>Erase</td><td>Takes planned changes off those squares.</td><td>Free</td></tr>
+<tr><td>Look</td><td>Drag to look around without painting.</td><td>Free</td></tr></table>
+<p>Water only pools on low ground, so lower a hill before you dig there. You can't change the isles, the dock, the waterfall, the old river and pond, ground under or right beside a building, a front door, where a helper works, or a bridge. Squares with plants, furniture or a garden can't be dug out until you move them.</p>
+<ul><li><b>Painting</b>: tap a square, or drag across the ground. A brush is Small (1 square), Medium (3 across) or Large (5 across). Each drag or tap is one step.</li>
+<li><b>Undo, Redo and Clear all</b>: Undo goes back one step at a time, up to 100. Clear all takes the whole plan off at once, and Undo brings it back. Ctrl+Z and Ctrl+Y work on a keyboard.</li>
+<li><b>Before and After</b>: flips between the island as it is now and the plan.</li>
+<li><b>Moving the view</b>: on a phone, slide the view with two fingers (or one finger with the Look tool), pinch to zoom and twist to turn. With a mouse, scroll to zoom, hold Shift and scroll to tilt, drag with the right button to turn and tilt, and drag with the middle button to slide. On a keyboard, Q and E turn and WASD or the arrows slide. The buttons at the side turn, zoom, tilt and reset the view.</li>
+<li><b>Footbridges</b>: where new water crosses a path, a wooden footbridge appears over it for free.</li>
+<li><b>Getting around</b>: the spell won't cast if the new water would cut off a home or shop from the plaza. Wendell shows you which one, so you can leave a dry way through.</li></ul>
+<p>The bar shows what the plan changes and what it costs. Cast takes the clams and the ground settles into its new shape. A spell voucher from the Wizard's Garden comes off the price. Cancel puts everything back as it was.</p>
 <p>Wendell also raises new isles from the sea, below.</p>
 `},
 

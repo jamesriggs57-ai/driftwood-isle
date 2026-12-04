@@ -444,6 +444,12 @@ export default {
     let base = '';
     if (url.pathname === BASE) return Response.redirect(url.origin + BASE + '/' + url.search, 301);
     if (url.pathname.startsWith(BASE + '/')) { base = BASE; url.pathname = url.pathname.slice(BASE.length); req = new Request(url, req); }
+    // On vinatix.com the root is the Vinatix publisher page, and the game lives at /driftwood/. Other addresses
+    // (like *.workers.dev) keep the game at the root.
+    if (!base && url.pathname === '/' && /(^|\.)vinatix\.com$/.test(url.hostname)) {
+      const home = await env.ASSETS.fetch(new Request(new URL('/home', url), req));
+      return new Response(home.body, { status: home.status, headers: home.headers });
+    }
     if (url.pathname.startsWith('/api/')) {
       try { return await api(req, env, url, base); }
       catch (e) { console.error(e); return err(500, 'Server error'); }

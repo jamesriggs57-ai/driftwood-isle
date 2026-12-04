@@ -2514,7 +2514,7 @@ for (const R of RESIDENTS) if (!isOrig(R.id) && R.home) KEEPOUT.push([R.home[0],
 function initTownBuildings(){ buildStoreAll(); for (const id of ['aquarium','garden']) buildShop(id); buildMuseumAll(); buildHall(); buildPlaza(); refreshSmoke(); }
 let rebuildOnExit={};   // a shop you're standing in is rebuilt when you step outside
 function rebuildPlace(id){ const room = id==='general'?'store':id; if (World.inside===room || (id==='museum' && isMuseumRoom(World.inside))){ rebuildOnExit[id]=true; return; }
-  if (id==='general') buildStoreAll(); else if (id==='museum') buildMuseumAll(); else if (id==='hall') buildHall(); else buildShop(id); }
+  if (id==='general') buildStoreAll(); else if (id==='museum') buildMuseumAll(); else if (id==='hall') buildHall(); else buildShop(id); if (id==='garden') refreshNurseryTank(); }
 
 /* ---------- Town hall ---------- */
 const HALL_COST=[0,60000,220000], HALL_NEED=[null,{ house:true },{ museum:1, shops:1 }];
@@ -3175,6 +3175,7 @@ function nurseToday(){ const N=S.reef.nurse; if (N.day!==today()){
     N.day=today(); N.used=0; N.maxed=false; } return N; }
 function nurseBrag(then){ const N=S.reef.nurse; if (!N.brag) return then(); N.brag=false; save();
   const k=KEEPERS[SHOPS.garden.keeper], n=nurseBase(), top=(N.lv|0)>=NURSE_STEPS.length-1;
+  refreshNurseryTank();
   dialog(k.name, k.voice, [top ? `That went great! ${n} at once now. I think that's as many as this tank can hold.` : `That went great! I think I can try to do ${n} at once now!`], then); }
 const nurseReady = () => S.reef.nurse.q.filter(q=>sday()>q.d);
 function openNursery(){
@@ -3196,17 +3197,25 @@ function openNursery(){
 function N_remove(q){ const a=S.reef.nurse.q; const i=a.indexOf(q); if (i>=0) a.splice(i,1); }
 // the tank itself stands beside Sprig's shop
 let nurseryEnt=null;
-function nurserySpot(){ const p=PLACES.garden; if (!p) return null; const r=mulberry32(hashStr('nursery:'+S.seed));
-  for (let k=0;k<200;k++){ const a=r()*TAU, d=4+r()*4, x=p[0]+Math.cos(a)*d, z=p[1]+2+Math.sin(a)*d*0.7;
-    if (!walkable(x,z) || inRects(x,z,1.4) || visPathDist(x,z)<1.6 || blocked(x,z,1.3) || hillSlope(x,z)>0.5) continue;
-    if (!walkable(x,z+1.6)) continue; return [+x.toFixed(2), +z.toFixed(2)]; }
+// v1.129 the tank grows with how many Sprig can start a day (her practice level plus the shop's tier; a helper doesn't count): 0..1
+const nurseGrow = () => clamp((nurseBase()+[0,1,2,3][shopTier('garden')]-NURSE_STEPS[0])/(NURSE_STEPS[NURSE_STEPS.length-1]+3-NURSE_STEPS[0]), 0, 1);
+const nurseR = g => 1.0+g*0.55;
+const NURSE_NEAR = 11;   // the tank is always picked 4-9 m from Sprig's shop; farther than this means her shop moved
+function nurserySpotOK(x,z,r){ const p=PLACES.garden; return !!p && Math.hypot(x-p[0],z-p[1])<NURSE_NEAR && walkable(x,z) && walkable(x,z+r+0.6) && !inRects(x,z,r+0.4) && !blocked(x,z,r,nurseryEnt); }
+function nurserySpot(R=1.0){ const p=PLACES.garden; if (!p) return null; const r=mulberry32(hashStr('nursery:'+S.seed));
+  for (let k=0;k<300;k++){ const a=r()*TAU, d=3+R+r()*4, x=p[0]+Math.cos(a)*d, z=p[1]+2+Math.sin(a)*d*0.7;
+    if (!walkable(x,z) || inRects(x,z,R+0.4) || visPathDist(x,z)<R+0.6 || blocked(x,z,R+0.3,nurseryEnt) || hillSlope(x,z)>0.5) continue;
+    if (!walkable(x,z+R+0.6)) continue; return [+x.toFixed(2), +z.toFixed(2)]; }
   return null; }
 function refreshNurseryTank(){
   if (VISIT || GUEST || TRIP) return; const want=reefAt('nursery');
   if (!want){ if (nurseryEnt){ nurseryEnt.remove(); nurseryEnt=null; } return; }
-  if (!SY.reef.tankAt){ const s=nurserySpot(); if (!s) return; SY.reef.tankAt=s; save(); }
+  const g=nurseGrow(), R=nurseR(g);
+  // the tank goes wherever Sprig's shop is: if her shop moved (or the tank outgrew its corner), find it a new spot by her shop
+  const at=SY.reef.tankAt; if (!at || !nurserySpotOK(at[0], at[1], R)){ const s=nurserySpot(R); if (s){ SY.reef.tankAt=s; save(); } else if (!at) return; }
   const [x,z]=SY.reef.tankAt;
-  if (!nurseryEnt){ const m=RF.buildNurseryTank(); nurseryEnt=new Thing('nursery', x, z, 1.0, m, ()=>shopOpen('garden')?'Look':null, ()=>openNursery(), { reach:2.0, update:(e,dt,t)=>m.userData.update(t) }); }
+  if (nurseryEnt && (nurseryEnt.grow!==g || Math.hypot(nurseryEnt.pos.x-x, nurseryEnt.pos.z-z)>0.01)){ nurseryEnt.remove(); nurseryEnt=null; }
+  if (!nurseryEnt){ const m=RF.buildNurseryTank(g); nurseryEnt=new Thing('nursery', x, z, R, m, ()=>shopOpen('garden')?'Look':null, ()=>openNursery(), { reach:R+1.0, update:(e,dt,t)=>m.userData.update(t) }); nurseryEnt.grow=g; }
   nurseryEnt.obj.userData.setSprigs(S.reef.nurse.q.map(o=>o.k)); }
 
 /* ---------- Gill's old rowboat at the dock ---------- */
@@ -6474,7 +6483,7 @@ function castMagic(){
   const P = M.kind==='move' ? { kind:'move', key:M.key, at:M.at.slice(), crew:!!M.who, after:M.after } : Object.assign({ kind:'land', pend:M.pend }, pendBounds());
   if (off) S.rare.voucher-=off;
   if (M.kind==='move' && M.key.startsWith('inc:')){ moveIncome(M); return; }   // v1.36 the people you fund just pick up and walk over
-  if (M.kind==='move'){ S.clams-=cost; track('moved'); clearUnder(M.key, M.at); (S.terra.moved=S.terra.moved||{})[M.key]=M.at.slice(); if (M.key==='tower') S.magic.at=M.at.slice(); if (M.after) M.after(); }
+  if (M.kind==='move'){ S.clams-=cost; track('moved'); clearUnder(M.key, M.at); (S.terra.moved=S.terra.moved||{})[M.key]=M.at.slice(); if (M.key==='tower') S.magic.at=M.at.slice(); if (M.key==='garden' && SY.reef) SY.reef.tankAt=null; if (M.after) M.after(); }
   else { S.clams-=cost; track('terra', Object.keys(M.pend).length);
     for (const [k,p] of Object.entries(M.pend)){ const c=Object.assign({}, TERRA[k]||{}); if (p.d) c.d=(c.d||0)+p.d; if (c.d===0) delete c.d; if (p.w!==undefined){ if (p.w) c.w=p.w; else delete c.w; } if (p.L!==undefined){ if (p.L) c.L=1; else delete c.L; } if (Object.keys(c).length) TERRA[k]=c; else delete TERRA[k]; }
     S.terra.cells=TERRA; }
@@ -11302,7 +11311,7 @@ function runWorldSync(){
   if (syncPend.size){   // buildings: only from outdoors
     if (World.inside) return later();
     if (has('home')){ buildPlayerHouse(); rebuildHomeRoom(); done('home'); }
-    if (has('shops')){ buildStoreAll(); for (const id of ['aquarium','garden']) buildShop(id); done('shops'); }
+    if (has('shops')){ buildStoreAll(); for (const id of ['aquarium','garden']) buildShop(id); refreshNurseryTank(); done('shops'); }
     if (has('museum')){ buildMuseumAll(); done('museum'); }
     if (has('town')){ applyTown(); done('town'); }
     syncPend.clear();

@@ -14,7 +14,25 @@
    ===================================================================== */
 
 
+import { BIZ } from '../js/improve-core.js';
+import { FARM_TIERS_WIKI } from './guide-data.js';
+
 const tip = s => `<div class="tip"><b>Tip</b> ${s}</div>`;
+// the improvement tables come from the same data the game uses (client/js/improve-core.js)
+const EARN_TEXT = { trade60k:'60,000 clams of trade at the store', rarebuys15:'Buy 15 rare or better pieces from Pemberton', shares10:'Collect your shop shares 10 times',
+  allshops3:'All three shops at their top tier', pb5:'Catch 5 fish bigger than your best of that fish', nightfish50:'Sell Marlo 50 fish between 8pm and 5am', reefThriving:'The reef reaches Thriving',
+  bugs50:'Sell Sprig 50 bugs', nurse3:'Sprig\'s coral practice reaches its third step', showWon:'Win the flower show', picked150:'Russet picks 150 trees', isles3:'Russet picks on 3 of Wendell\'s isles',
+  fruit1000:'Russet picks 1,000 pieces of fruit for you', harvest300:'Harvest 300 crops yourself', mill:'Barley\'s mill is grinding', stand30:'The farm stand has run for 30 days' };
+const fmtN = n => n.toLocaleString('en-US');
+function impTables(biz){ const B=BIZ[biz]; let h='';
+  B.stages.forEach((st,i)=>{ const head = i<B.tierNames.length-1 ? `Before the ${B.tierNames[i+1]}` : `After the ${B.tierNames[B.tierNames.length-1]}`;
+    h+=`<h4>${head}</h4><table class="t"><tr><th>Kind</th><th>Improvement</th><th>Cost or what it takes</th><th>What it does</th></tr>`;
+    for (const sl of st){
+      if (sl.type==='pick') sl.opts.forEach((o,k)=>{ h+=`<tr><td>${k?'or':'Pick one'}</td><td>${o.name}</td><td>${fmtN(o.cost)}</td><td>${o.effect}</td></tr>`; });
+      else h+=`<tr><td>${{ buy:'Pay', ask:'Bring', earn:'Earned' }[sl.type]}</td><td>${sl.name}</td><td>${sl.type==='buy' ? fmtN(sl.cost) : sl.type==='ask' ? sl.needText[0].toUpperCase()+sl.needText.slice(1) : EARN_TEXT[sl.earn]||''}</td><td>${sl.effect}</td></tr>`; }
+    h+='</table>'; });
+  return h; }
+
 const note = s => `<div class="note">${s}</div>`;
 const steps = a => `<ol class="steps">${a.map(s=>`<li>${s}</li>`).join('')}</ol>`;
 
@@ -257,25 +275,26 @@ ${note('If the islander a story favor was written for doesn\'t live on your isla
 <p>Stock changes every day and is rolled by rarity, so rare pieces show up now and then. Each day one kind of tool is sold out if you already own one.</p>
 <p>Seven of Pemberton's pieces can't be made and never come in treasure chests, so his shelf is the only way to get them. His shop marks them "can't be made". Rare: Copper Pump Sink, Chesterfield Sofa, Velvet Chaise Lounge, Clawfoot Bathtub. Very rare: Brick Bread Oven, Rattan Daybed, Stained Glass Screen.</p>
 <h3>Investing</h3>
-<p>Once you have a house and have done 50,000 clams of trade (buying plus selling) at a shop, the keeper lets you buy in. Each tier upgrades the building, adds stock slots, makes rare stock more common, and raises what they pay.</p>
+<p>Once you have a house and have done 20,000 clams of trade (buying plus selling) at a shop, the keeper starts asking for help: talk to them and pick <b>Need a hand?</b>. Between every tier there are four improvements to make, and once three of them are done the next tier joins the list. See <b>Improvements (Need a hand?)</b> for every one. Each tier upgrades the building, adds stock slots, makes rare stock more common, and raises what they pay.</p>
 <table class="t"><tr><th>Tier</th><th>Cost</th><th>Pemberton</th><th>Marlo / Sprig</th></tr>
-<tr><td>1</td><td>100,000</td><td>Corner Shop: 5% off, +3% selling</td><td>Pay 130%</td></tr>
-<tr><td>2</td><td>200,000</td><td>General Store: 10% off, +6%</td><td>Pay 140%</td></tr>
-<tr><td>3</td><td>400,000</td><td>Grand Emporium: 15% off, +10%</td><td>Pay 150%</td></tr></table>
+<tr><td>1</td><td>70,000</td><td>Corner Shop: 5% off, +3% selling</td><td>Pay 130%</td></tr>
+<tr><td>2</td><td>140,000</td><td>General Store: 10% off, +6%</td><td>Pay 140%</td></tr>
+<tr><td>3</td><td>280,000</td><td>Grand Emporium: 15% off, +10%</td><td>Pay 150%</td></tr></table>
+<p>The shop's Invest tab shows the tier you're on, your share, and whether the keeper is ready for the next one.</p>
 <h3>Your share of the takings</h3>
 <p>Every tier you invest in a shop buys you <b>10% of its daily takings</b>: 10% after one investment, 20% after two, 30% after three. Each shop is counted separately, so backing all three shops to the top is nine shares.</p>
-<p>A 10% share is between 2,000 and 5,000 clams a day, most days around 3,300, so the first 100,000 pays for itself in about a month. As your town grows the shops get more orders, and the range rises to 4,000 to 10,000 (about two weeks to earn back 100,000). Five things count, each for a fifth: friends' islands you visit (once a day per friend, up to 15), pen pals you make on trip islands (up to 6), islanders beyond the first three (up to 10 in all), the town hall (Town Hall, then Grand Town Hall) and museum pieces donated (up to 150).</p>
-<p>Your share starts the day after you invest. Like the other passive income it piles up for <b>3 days</b>, then waits. Talk to the keeper and pick <b>Collect my share</b>. The Invest tab shows your share, today's range and what's waiting.</p>
+<p>A 10% share is between 2,000 and 5,000 clams a day, most days around 3,300, so the first tier pays for itself in about three weeks. As your town grows the shops get more orders, and the range rises to 4,000 to 10,000 (about two weeks to earn back the first tier). Five things count, each for a fifth: friends' islands you visit (once a day per friend, up to 15), pen pals you make on trip islands (up to 6), islanders beyond the first three (up to 10 in all), the town hall (Town Hall, then Grand Town Hall) and museum pieces donated (up to 150).</p>
+<p>Your share starts the day after you invest. Like the other passive income it piles up for <b>3 days</b>, then waits. Talk to the keeper and pick <b>Collect my share</b>. The Invest tab shows your share, today's range and what's waiting. Once Quill has his desk by the store, every share goes straight into your clams each morning instead.</p>
 <p>Backing a shop also counts toward the Grand Town Hall and Wendell's spells and isles. After investing, the keeper offers to move the shop for free.</p>
-<h3>The top two tiers</h3>
-<p>At tier 2 and tier 3 each shop opens up things you can't get anywhere else. Guests and visitors don't see them.</p>
-<p><b>Pemberton's back room</b> (General Store and up): a <b>Back room</b> tab in his shop, or ask him about it. It holds one piece a week, from eight pieces that are sold nowhere else: the Seashell Jukebox, Treadle Sewing Machine, Cuckoo Clock, Steamer Trunk, Penny-Farthing, Marble Chess Table, Old Typewriter and Grand Hourglass. A new piece comes in every 7 days, and ones you haven't bought there yet come first. They get his usual discount. Sometimes a rare woodworking plan is under a dust sheet too (45,000 clams, you still need the rare ingredients): about a 25% chance a week at the General Store and 50% at the Grand Emporium.</p>
-<p><b>Marlo's rare shelf</b>: at the Tidepool Aquarium, one rare piece a day joins his stock (Jellyfish Lamp, Seahorse Column Tank, Nautilus Shell Lamp). At the Grand Aquarium Hall it's two a day, and the Kelp Forest Tank, Porthole Aquarium and Octopus Lamp join the shelf. These pieces aren't in his everyday stock. Prices are in the table below.</p>
-<p><b>Sprig's rare seeds</b>: at the Greenhouse, two packets a day from the rare colors (Blue Rose, Black Tulip, Jade Hyacinth, Rainbow Pansy) and the Starbell hybrid. At the Botanical Conservatory it's three a day, adding the Sunburst Daisy and Peppermint Poppy hybrids and the <b>Lantern Bloom</b>, which glows after dark and counts as a night flower for Lumi's glade. Sprig breeds the hybrids; you buy them as seeds and grow them like any flower. Seed prices are on the Fruit, flowers and plants page.</p>
+<h3>Rare stock</h3>
+<p>Some improvements and the top tiers open up things you can't get anywhere else. Guests and visitors don't see them.</p>
+<p><b>Pemberton's back room</b> (once his Back Room Door is built): a <b>Back room</b> tab in his shop, or ask him about it. It holds one piece a week (two with the Collector's Shelf), from eight pieces that are sold nowhere else: the Seashell Jukebox, Treadle Sewing Machine, Cuckoo Clock, Steamer Trunk, Penny-Farthing, Marble Chess Table, Old Typewriter and Grand Hourglass. A new piece comes in every 7 days, and ones you haven't bought there yet come first. They get his usual discount. Sometimes a rare woodworking plan is under a dust sheet too (45,000 clams, you still need the rare ingredients): about a 25% chance a week, 50% at the Grand Emporium, and twice that with the Plan Cabinet (never more than every week).</p>
+<p><b>Marlo's rare shelf</b>: the Rare Shelf improvement puts one rare piece a day in his stock (Jellyfish Lamp, Seahorse Column Tank, Nautilus Shell Lamp), the Deep Tank adds one more, and the Grand Aquarium Hall adds one more again, along with the Kelp Forest Tank, Porthole Aquarium and Octopus Lamp. These pieces aren't in his everyday stock. Prices are in the table below.</p>
+<p><b>Sprig's rare seeds</b>: packets from the rare colors (Blue Rose, Black Tulip, Jade Hyacinth, Rainbow Pansy) and the Starbell hybrid. The Potting Bench gives one a day, the Greenhouse one more, the Rare Seed Table one more and the Botanical Conservatory one more again. The Conservatory adds the Sunburst Daisy and Peppermint Poppy hybrids and the <b>Lantern Bloom</b> (the Night Bed lets it turn up at any tier), which glows after dark and counts as a night flower for Lumi's glade. Sprig breeds the hybrids; you buy them as seeds and grow them like any flower. Seed prices are on the Fruit, flowers and plants page.</p>
 <h3>What's biting</h3>
 <p>Every day Marlo's regulars and Gill pick up two pieces of fishing news. One is a <b>fish tip</b>: an uncommon, rare or very rare fish that is in season, biting in one named spot. The other is a <b>fast spot</b>: a stretch of water where the fish are biting fast. Ask Marlo <b>What's biting?</b> for your home island, including the sea around Wendell's isles you've raised. Once Gill has lent you his rowboat and the reef is at least Stirring, ask him the same about Cay Bay. The news is the same all day, and it is true whether or not you ask.</p>
 <p>Spots have names you can find: near the waterfall, by a river bridge (named for the nearest building), at the river mouth, in a pond near someone's house, off the dock, off the north, south, east or west coast, and for each of Wendell's isles the sea off it, under the bridge out to it, its ponds, sunken pool or brook. In Cay Bay the spots are the coral patches you've grown, told by which side of the bay they're on.</p>
-<p>How much you hear depends on Marlo's shop tier and on Gill's boat. Below level 3 you hear one of the two pieces of news; at level 3 you hear both. Sometimes at level 3 the news comes from an islander who saw it.</p>
+<p>How much you hear depends on Marlo's shop tier (one level higher once his Spyglass is up) and on Gill's boat. Below level 3 you hear one of the two pieces of news; at level 3 you hear both. With Marlo's Tide Clock, his level 2 tips give the fish's exact hours. With his Bait Barrel, the water nearest his shop is a fast spot every day as well, and he tells you so. His Tip Board out front shows the same news. Sometimes at level 3 the news comes from an islander who saw it.</p>
 <table class="t"><tr><th>Level</th><th>Marlo</th><th>Gill</th><th>The tip tells you</th></tr>
 <tr><td>0</td><td>Bait Shack</td><td>No boat yet</td><td>Roughly which part of the island</td></tr>
 <tr><td>1</td><td>Aquarium Supply</td><td>Dinghy</td><td>The exact spot, and how rare the fish is</td></tr>
@@ -367,6 +386,7 @@ ${note('Guests can learn from Pippa and enchant, but don\'t find scrolls. On a f
 <h3>Planting</h3>
 <p>Seeds open a planter: choose how many and how long each row is (up to 10 x 10). It starts from what you picked last time (a 3 by 3 patch the first time), and a row is never longer than the number of seeds, so one seed is one square. The patch sits centred on the ground where you tap or drag it, even when you tap between plants. Green squares plant; red ones can't take a seed (water, the beach, a path, a rock or a plant already there) and are left out, so you never lose seeds. Slopes are fine: the soil tilts to fit the hill. A patch with one empty square between it and a garden slides over to join that garden; a patch already in or touching a garden stays where you put it. No shovel needed for crops.</p>
 <h3>Gardens</h3>
+<p>Once the Town Hall is built and your gardens add up to 40 squares, an islander offers to look after them (see <b>The farmhand</b>).</p>
 <p>Planting makes a garden, which is free. Tap its stake for the garden menu: harvest all, water all, plant, fences, decorations, move the gate, and the garden editor. The garden editor shows the same menu too.</p>
 <ul><li>Fence: pick a style in the garden menu and it goes all the way round except the gate. It uses fence pieces from your bag first and buys the rest on the spot at Pemberton's price. Switching style puts the old pieces back in your bag, and Take the fence down puts them all back. See <b>Fences</b> below.</li>
 <li>Decorations (one-time per garden): sign 500, scarecrow 1,200, corner lanterns 1,600 (needs a fence), flower arch 2,000.</li></ul>
@@ -844,23 +864,47 @@ ${note('Relics can\'t be sold, gifted, mailed or traded. A storage chest holds t
 
 /* ============================== MONEY ============================== */
 { id:'income', group:'money', title:'Passive income', html:`
-<p>Three characters turn up once you've progressed. Fund them and they work while you're away. Gill and Hollis fill up over <b>3 days</b> and then wait for you to collect. Russet picks your own fruit trees (see below). Upgrades are offered after a tier has run a week.</p>
+<p>Three characters turn up once you've progressed. Fund them and they work while you're away. Gill and Hollis fill up over <b>3 days</b> and then wait for you to collect. Russet picks your own fruit trees (see below). Gill's and Hollis's upgrades are offered after a tier has run a week; Russet's next tier is on his <b>Need a hand?</b> list once three of his four improvements are done (see Improvements).</p>
 <table class="t"><tr><th>Who</th><th>Appears when</th><th>Tiers (cost, per day)</th></tr>
 <tr><td>Gill the fisherman, on a beach</td><td>Town Hall built and 40 fish caught (part of the reef story).</td><td>Dinghy 25,000; Trawler 125,000 + 40 planks; Driftwood Queen 300,000 + 60 planks + 10 iron fittings. Catch scales with the reef.</td></tr>
 <tr><td>Hollis the beekeeper, in a meadow</td><td>Town Hall and 5 planted flowers (or 45 things discovered)</td><td>Beehive 13,000 (2 honey); Three Hives 35,000 (5); Apiary 60,000 (9); Grand Apiary 185,000 (14) after his story</td></tr>
 <tr><td>Russet the orchard keeper</td><td>Town Hall, 10 days on the island, a fruit tree (wild or planted)</td><td>Fruit Ladder 14,000 (he keeps 60%, about 20 trees a day); Pony Cart 30,000 (keeps 55%, 26 trees); Cider Shed 50,000 (keeps 50%, 32 trees)</td></tr></table>
 <p>Keepers turn up one at a time: at least 3 days after anyone new arrived (an islander or another keeper), and never while someone is about to move in. If two are ready, the second waits.</p>
-<p>Shop investments also pay you a share of each shop's takings (see Shops and investing).</p>
+<p>Shop investments also pay you a share of each shop's takings (see Shops and investing). Once your gardens are big enough, an islander offers to farm them for you (see The farmhand).</p>
 <p>Every tier of Gill's and Hollis's, and of the thank-you stakes, costs about a month of what it brings in, so each one pays for itself in roughly 30 days. More flowers near Hollis's hives give a little more honey. Hollis and Russet offer to move their spot for free after you fund or upgrade them.</p>
 <h3>Russet's rounds</h3>
-<p>Russet picks your real fruit trees, on the main island and on Wendell's isles, wild or planted. Coconut palms aren't his. He works from <b>7:00 to 19:00</b> your time, starting right away if you hire him during his working day. Go and find him and you'll see him walking from tree to tree with his ladder and basket.</p>
+<p>Russet picks your real fruit trees, on the main island and on Wendell's isles, wild or planted. Coconut palms aren't his unless he has the Coconut Hook. He works from <b>7:00 to 19:00</b> your time, starting right away if you hire him during his working day. Go and find him and you'll see him walking from tree to tree with his ladder and basket.</p>
 <p>Each morning he plans a round: the nearest tree with fruit, then the nearest to that, until his day is full. Picking a tree takes one unit of his day, and every 60 m of walking takes another, so trees close together get picked more and far ones (or ones out on the isles) less. A tree he picks is bare for 3 days, the same as one you shake. If you shake a tree before he gets to it, he gets nothing from it.</p>
 <p>He keeps his cut of every piece he picks, and the rest goes in his baskets for you. The baskets hold 3 days of his best. When they're full he stops picking and leaves the fruit on the trees until you collect. While you're away, or busy on another isle, he keeps to his round, and up to 3 days the game was closed are worked out when you come back. He only knows the wild trees on an isle once you've been there.</p>
 <table class="t"><tr><th>Tier</th><th>His cut</th><th>A full day</th><th>Most fruit a day for you</th><th>Baskets hold</th></tr>
 <tr><td>Fruit Ladder</td><td>60%</td><td>20 trees</td><td>24 (9,000 clams at 375 each)</td><td>72</td></tr>
 <tr><td>Pony Cart</td><td>55%</td><td>26 trees</td><td>35 (about 13,160 clams)</td><td>105</td></tr>
 <tr><td>Cider Shed</td><td>50%</td><td>32 trees</td><td>48 (18,000 clams)</td><td>144</td></tr></table>
-<p>Those are the most he can manage, with trees a few steps apart. Each tree he picks gives 3 pieces, so you need at least three times as many fruit trees as he picks in a day to keep him busy every day. The clams above are at the best price for fruit, 375, which is fruit from another island sold at the tea room. Your island's own fruit fetches 150 there (see Clams and selling).</p>
+<p>Those are the most he can manage before improvements, with trees a few steps apart. His improvements add trees to his day, cut his share and speed up his walking. Each tree he picks gives 3 pieces, so you need at least three times as many fruit trees as he picks in a day to keep him busy every day. The clams above are at the best price for fruit, 375, which is fruit from another island sold at the tea room. Your island's own fruit fetches 150 there (see Clams and selling).</p>
+`},
+
+{ id:'improvements', group:'money', title:'Improvements (Need a hand?)', html:`
+<p>Pemberton, Marlo, Sprig, Russet and the farmhand all have ideas for their business. Talk to them and pick <b>Need a hand?</b> for the list. It shows what they'd like to do before their next tier, plus anything left over from earlier.</p>
+<ul><li><b>Pay</b>: they can't cover it themselves and ask you to chip in.</li>
+<li><b>Pick one</b>: two options, and choosing one closes the other for good.</li>
+<li><b>Bring</b>: they ask for a particular item. It's used up, and if it's something to show off, it stays on show.</li>
+<li><b>Earned</b>: shows as "not yet" with a hint until you've used the place enough, then "ready" at the top of the list. It's free.</li></ul>
+<p>Everything is built overnight, one thing per business a night. The next morning the keeper is happy to tell you about it (and likes you a little more). Every improvement stays for good and appears on or beside the building, and comes along when the building grows or moves.</p>
+<p>Once three of the four improvements before a tier are done, the tier itself appears at the top of the list. Shops open their list once you have a house and 20,000 clams of trade there; Russet and the farmhand as soon as you fund them.</p>
+<p>Some improvements are interactive: tap the <b>Bargain Bin</b>, <b>Order Board</b>, <b>Tip Board</b>, <b>Live Well</b>, <b>Record Board</b> or <b>Compost Bin</b>. Pemberton's order and bargain change each day. Marlo's Record Board shows your last five new records. Russet's <b>About the cider</b> sets how much of your fruit goes in the press, and with the Grafting Knife you can ask him to <b>Graft a tree</b> once a week.</p>
+<h3>Pemberton</h3>${impTables('general')}
+<h3>Marlo</h3>${impTables('aquarium')}
+<h3>Sprig</h3>${impTables('garden')}
+<h3>Russet</h3>${impTables('orchard')}
+<h3>The farmhand</h3>${impTables('farm')}
+`},
+
+{ id:'farmhand', group:'money', title:'The farmhand', html:`
+<p>Once the Town Hall is built and your gardens add up to <b>40 squares</b> or more, Marigold offers to help with them (or another islander, if Marigold doesn't live here). Talk to her and pick <b>Your gardens</b>. Fund her watering can and she sets up by your biggest garden, with a crate for your share.</p>
+<p>Every morning she tends your gardens, up to a number of squares a day (30 to start, more with improvements). Look for her crate by the garden: tap it, or talk to her and pick <b>The gardens</b>, to collect. Like the other passive income, the crate fills for <b>3 days</b>; after that she leaves ripe crops on the plants until you collect.</p>
+<table class="t"><tr><th>Tier</th><th>Cost</th><th>What she does</th></tr>
+${FARM_TIERS_WIKI.map(t=>`<tr><td>${t.name}</td><td>${fmtN(t.cost)}</td><td>${t.text}</td></tr>`).join('')}</table>
+<p>She replants each crop she picks from its own seeds, so your rows stay full. Berries, tomatoes and herbs stay planted as usual. Her improvements are on the Improvements page.</p>
 `},
 
 { id:'stakes', group:'money', title:'Thank-you stakes', html:`
@@ -1147,7 +1191,8 @@ ${steps(['Talk to them and pick <b>Come and meet people</b>. They follow you for
 <li>The Island Charter, and all four seasons' festival keepsakes</li>
 <li>Every rare custom-furniture part from sketches, and a request finished for every islander</li>
 <li>Every enchantment and the Twin Charm</li>
-<li>Every passive income and stake at its top tier</li>
+<li>Every passive income and stake at its top tier, and the farm stand</li>
+<li>Every improvement for the three shops, Russet and the farmhand</li>
 <li>Best friends with everyone</li>
 <li>Every party game cup</li>
 <li>Every rare and legendary island (good luck)</li>
@@ -1196,6 +1241,8 @@ export const SUMS = {
   teamgames: "Harvest, critter, fossil, firefly and workshop games: beat the clock together",
   catchcontests: "Fishing and bug tournaments, and co-op catch goals",
   income: "Gill, Hollis and Russet: costs, returns and Russet's rounds",
+  improvements: "Every improvement for the shops, Russet and the farmhand, and how Need a hand? works",
+  farmhand: "Marigold looks after your gardens: watering, picking, replanting and the farm stand",
   stakes: "A share in each island-story business",
   stories: "How dreams open and how stories move along",
   reef: "Growing the reef and Cay Bay, step by step",

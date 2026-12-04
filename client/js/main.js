@@ -62,6 +62,7 @@ import * as HOL from './holiday-core.js';   // v1.113 the holiday season and the
 import { createHoliday } from './holiday.js';   // v1.113 December decorations across the island
 import './shoprare-models.js';   // v1.44 shop rewards: models
 import { createShopRare } from './shoprare.js';   // v1.44 back room, rare shelves, what's biting
+import { createImprove } from './improve.js';   // v1.132 business improvements (Need a hand?)
 import { addAura, buildBottle } from './rare.js';
 import * as GC from './ground.js';
 import * as CH from './chars.js';
@@ -161,7 +162,22 @@ const SR = createShopRare({ S:()=>S, TRIP:()=>TRIP, VISIT:()=>VISIT, GUEST:()=>G
   unfoundPlans:()=>unfoundPlans(), knowsPlan:fid=>knowsPlan(fid), learnPlan:id=>learnPlan(id), PLAN_PRICE, allowedFind:it=>allowedFind(it),
   homeWaters:()=>['sea','pond', ...(((RIVER&&RIVER.length&&LAY.riverType!=='sea') || XW.some(w=>w.type==='river') || (TERRA_ANY && Object.values(TERRA).some(c=>c&&c.w===2))) ? ['river'] : [])],
   bayIds:()=>SY.reef&&SY.reef.rowboat ? bayTipIds() : [], boatTier:()=>incOf('boat').tier, gillTips:()=>!VISIT && !GUEST && !!(SY.reef && SY.reef.rowboat) && reefStage()>=1,
-  zones:who=>who==='gill' ? bayZones() : fishZones(), folk:()=>RESIDENTS.filter(R=>livesHere(R.id)).map(R=>R.name), isleKinds:()=>ISLES.filter(I=>!I.sky).map(I=>I.kind), hour:()=>Time.hour() });   // v1.82 tips point at named water
+  zones:who=>who==='gill' ? bayZones() : fishZones(), folk:()=>RESIDENTS.filter(R=>livesHere(R.id)).map(R=>R.name), isleKinds:()=>ISLES.filter(I=>!I.sky).map(I=>I.kind), hour:()=>Time.hour(),   // v1.82 tips point at named water
+  // v1.132 the improvements (improve.js) reach into the back room, the rare shelves and the tips
+  impBack:()=>IM.backOpen(), planMult:()=>IM.planMult(), backPieces:()=>IM.backPieces(), rarePlus:id=>IM.rarePlus(id), sprigTier:t=>IM.sprigTier(t), hybridX:()=>IM.hybridX(), nightOk:()=>IM.nightOk(),
+  tipBonus:()=>IM.tipBonus(), tipExact:()=>IM.tipExact(), barrel:()=>IM.barrel(), marloAt:()=>{ const P=impPlace('aquarium'); return P ? [P.x, P.z] : null; },
+  cartRoom:id=>cartRoom(id), addOrCart:id=>addOrCart(id), onRareBuy:id=>IM.onRareBuy(id) });
+const IM = createImprove({ S:()=>S, SY:()=>SY, VISIT:()=>VISIT, GUEST:()=>GUEST, TRIP:()=>TRIP, noEdit:()=>noEdit(), ITEMS, KEEPERS, SHOPS, INVEST, CROPS, PLANTS, RARE_WORK, NATIVE_FRUITS, CELL,
+  get INCOME(){ return INCOME; }, fmt:n=>fmt(n), dialog:(...a)=>dialog(...a), save:()=>save(), toast:(...a)=>toast(...a), Snd, updateHUD:()=>updateHUD(), track:(...a)=>track(...a),
+  addClams:n=>addClams(n), countItem:id=>countItem(id), removeItem:(id,n)=>removeItem(id,n), addItem:(id,m)=>addItem(id,m), canAdd:id=>canAdd(id), itemToast:(...a)=>itemToast(...a), slotsMax:()=>slotsMax(),
+  rarityLabel:r=>rarityLabel(r), shopTier:id=>shopTier(id), incOf:k=>incOf(k), sday:()=>sday(), today:()=>today(), dayNum:k=>dayNum(k), month:()=>Time.month(), hour:()=>Time.hour(), inMonths,
+  entryPrice:s=>entryPrice(s), sellPrice:(s,w)=>sellPrice(s,w), addTrade:(w,n)=>addTrade(w,n), generalPool:()=>generalPool(Time.month()),
+  reefStage:()=>reefStage(), nurseLevel:()=>(S.reef&&S.reef.nurse&&S.reef.nurse.lv)|0, showWon:()=>!!(SY.show&&SY.show.won), millOpen:()=>millOpen(),
+  islandSeeds:()=>islandSeeds(), bayIds:()=>[...Object.values(CORAL_FISH).flat(), ...BAY_MORE, ...NIGHT_BAY], dreamHolder:k=>dreamHolder(k), resident:id=>RESIDENTS.find(R=>R.id===id),
+  gardenAtXZ:(x,z)=>gardenAtXZ(x,z), plantEntOf:r=>plantEntOf(r), spotFree:(x,z,r)=>impSpotFree(x,z,r),
+  SR, get OUT(){ return OUT; }, groundY:(x,z)=>groundY(x,z), thing:(k,x,z,r,obj,l,a)=>new Thing(k,x,z,r,obj,l,a,{ solid:false }), quill:(x,z)=>impQuill(x,z),
+  placeOf:b=>impPlace(b), anchorOk:(x,z,st)=>impAnchorOk(x,z,st), windowPiece:()=>impWindowPiece(), shopUpgrade:id=>doInvest(id, true), orchUpgrade:()=>orchUpgrade(),
+  plantRussetTree:f=>plantRussetTree(f), graftTree:f=>graftTree(f) });
 // v1.63 custom furniture (custom.js): the Design tab, islanders' requests, sketches, the first-sale bonus
 const CU = createCustom({ S:()=>S, save:()=>save(), toast:(...a)=>toast(...a), Snd, thumb:id=>thumb(id), fmt:n=>fmt(n), countItem:id=>matCount(id), removeItem:(id,n)=>matTake(id,n), addItem:id=>addItem(id), canAdd:id=>canAdd(id),
   dialog:(...a)=>dialog(...a), openPanel:(...a)=>openPanel(...a), closePanel:()=>closePanel(), pBody:()=>pBody, pTitle:()=>pTitle, setFoot:h=>setFoot(h), addClams:n=>addClams(n), noEdit:()=>noEdit(),
@@ -240,7 +256,8 @@ function count1(id){ return S.inv.reduce((a,s)=>a+(s.id===id?s.n:0),0); }
 function removeAt(i, n=1){ const s=S.inv[i]; if(!s) return; s.n-=n; if(s.n<=0) S.inv.splice(i,1); save(); }
 function removeItem(id, n=1){ if (id==='wood'){ for (const w of WOOD_KINDS){ const k=Math.min(n,count1(w)); if (k>0){ remove1(w,k); n-=k; } if (n<=0) break; } save(); return; } remove1(id,n); save(); }
 function remove1(id, n=1){ for (let i=S.inv.length-1; i>=0 && n>0; i--){ const s=S.inv[i]; if (s.id!==id) continue; const k=Math.min(n,s.n); s.n-=k; n-=k; if (s.n<=0) S.inv.splice(i,1); } }
-function entryPrice(s){ const it=ITEMS[s.id]; if (it.kind==='fruit' && s.id!=='coconut' && S.nativeFruit && s.id!==S.nativeFruit) return FOREIGN_FRUIT_PRICE; return s.m ? Math.round(it.price*(0.85+0.4*(s.m.f||0))) : it.price; }
+function entryPrice(s){ const it=ITEMS[s.id]; if (it.perfect) return 2*entryPrice({ id:it.of });   // v1.132 Perfect fruit from Russet's sorting table
+  if (it.kind==='fruit' && s.id!=='coconut' && S.nativeFruit && s.id!==S.nativeFruit) return FOREIGN_FRUIT_PRICE; return s.m ? Math.round(it.price*(0.85+0.4*(s.m.f||0))) : it.price; }
 function addClams(n){ let v=Math.max(0,S.clams+n); if (GUEST && n>0 && v>GUEST_CAP.clams){ v=Math.max(S.clams,GUEST_CAP.clams); toast('Your wallet is full. Guest wallets hold up to 10,000 clams. Make an account to hold more.'); } S.clams=v; save(); updateHUD(); }
 // Visitors (not residents) can look, harvest and shop, but not change the island
 function noEdit(){ if (CAN_EDIT) return false; toast(`You're a visitor here, so you can't change ${BOOT.host?.name||'your friend'}'s island.`); Snd.fail(); return true; }
@@ -264,7 +281,9 @@ function statText(id, m){
   return `${len} · ${w}`;
 }
 function recordCatch(id, m){
-  const r = S.rec[id] || (S.rec[id]={ n:0, l:0, w:0 }); r.n++; let best=false; if (m.l>r.l){ r.l=m.l; best=r.n>1; } if (m.w>r.w) r.w=m.w; save(); return best;
+  const r = S.rec[id] || (S.rec[id]={ n:0, l:0, w:0 }); r.n++; let best=false; if (m.l>r.l){ r.l=m.l; best=r.n>1; } if (m.w>r.w) r.w=m.w;
+  if (best && ITEMS[id] && ITEMS[id].kind==='fish') try { IM.onRecord(id, m); } catch(e){}   // v1.132 Marlo's record board
+  save(); return best;
 }
 
 /* ---------- Renderer, scene ---------- */
@@ -1187,7 +1206,8 @@ function updateHeld(){
 // v1.57 Old Pinewood's trees are bigger than anywhere else (and give one more wood when they fall)
 const bigPine = (key, type) => { const m=/^x(\d+)_/.exec(key), I=m && ISLES[+m[1]]; return I && I.kind==='pines' && (type==='pine' || type==='cedar') ? 1.4 : 0; };
 class Tree extends Ent {
-  constructor(key, x, z, type, fruit, rec){ super('tree',x,z,0.6); this.key=key; this.big=bigPine(key, type); if (this.big) this.r=0.75; this.type=type; this.fruit=fruit; this.rec=rec||null; this.solid=true; this.reach=1.9; this.shake=0; this.attach(this.model()); this.obj.rotation.y=mulberry32(hashStr(key))()*TAU; this.refresh(); }
+  constructor(key, x, z, type, fruit, rec){ super('tree',x,z,0.6); const gf=S.story && S.story.graft && S.story.graft[key]; if (gf && fruit) fruit=gf;   // v1.132 Russet's grafts
+    this.key=key; this.big=bigPine(key, type); if (this.big) this.r=0.75; this.type=type; this.fruit=fruit; this.rec=rec||null; this.solid=true; this.reach=1.9; this.shake=0; this.attach(this.model()); this.obj.rotation.y=mulberry32(hashStr(key))()*TAU; this.refresh(); }
   get stage(){ return this.rec ? this.rec.stage : 3; }
   model(){ const g=buildTree(mulberry32(hashStr(this.key)), this.type, { fruit:this.fruit, stage:this.stage }); if (this.big) g.scale.setScalar(this.big); return g; }
   rebuild(){ const ry=this.obj.rotation.y; this.swap(this.model()); this.obj.rotation.y=ry; this.solid=this.stage>=2; this.refresh(); }
@@ -1328,7 +1348,8 @@ const seedOf = rec => { const P=PLANTS[rec.sp]; return P.ptype==='crop' ? P.crop
 function roomFor(list){ const inv=S.inv.map(x=>({...x})); for (const [id,k0] of list){ let k=k0; const st=ITEMS[id].stack; for (const x of inv){ if (x.id===id && !x.m && x.n<st){ const t=Math.min(k,st-x.n); x.n+=t; k-=t; } }
   while (k>0){ if (inv.length>=slotsMax()) return false; const t=Math.min(k,st); inv.push({ id, n:t }); k-=t; } } return true; }
 // bulk: don't drop anything; return null if it won't fit
-function harvestRec(rec, bulk){ const P=PLANTS[rec.sp], C=CROPS[P.crop], n=C.n[0]+Math.floor(Math.random()*(C.n[1]-C.n[0]+1)), seeds=1+Math.floor(Math.random()*4), sid=P.crop+'_seeds';
+function harvestRec(rec, bulk){ const P=PLANTS[rec.sp], C=CROPS[P.crop], n=C.n[0]+Math.floor(Math.random()*(C.n[1]-C.n[0]+1))+IM.hiveBonus(rec),   // v1.132 the farm's garden hive
+    seeds=1+Math.floor(Math.random()*4), sid=P.crop+'_seeds';
   if (bulk && !roomFor([[P.crop,n],[sid,seeds]])) return null;
   const at=new THREE.Vector3(rec.x, groundY(rec.x,rec.z), rec.z); let isNew=false, dropped=false;
   for (let i=0;i<n;i++){ const r=addItem(P.crop); if (r){ if (r==='new') isNew=true; } else { dropNear(P.crop, at, 0.9); dropped=true; } }
@@ -2335,7 +2356,7 @@ for (const R of RESIDENTS){ if (!R.home || TRIP) continue; if (livesHere(R.id)) 
 const board = TRIP ? null : new Building('board',PLACES.board[0],PLACES.board[1],1.1,buildBoard(),'Read',()=>openBoard());
 
 /* ---------- Shops and museum ---------- */
-const shopOpen = id => { const h=SHOPS[id]?.hours; return !h || inHours(Time.hour(), h); };
+const shopOpen = id => { let h=SHOPS[id]?.hours; if (h && id==='aquarium' && IM.lateClose()) h=[h[0], IM.lateClose()]; return !h || inHours(Time.hour(), h); };   // v1.132 Marlo's late lantern
 const shopTier = id => S.shops[id]?.tier||0;
 class Keeper extends Ent {
   constructor(spec, x, z, onTalk){ super('keeper',x,z,0.45); this.spec=spec; this.onTalk=onTalk; this.solid=true; this.reach=2.6; this.attach((spec.build||buildKeeper)(spec)); this.hitSphere(0.9,1.0); this.face=0; }
@@ -2379,8 +2400,8 @@ class ShopItem extends Ent {
   act(){ if (this.sold) return; const it=ITEMS[this.id], price=buyPrice('stall', it), k=KEEPERS.pemberton;
     const rl=isRarePiece(this.id)?rarityLabel(it.rarity):null;
     dialog(k.name, k.voice, [rl ? `Ah, the ${it.name}. ${rl==='Very rare'?'I\'ve only had one of these through the door once before.':'That one\'s rare. I don\'t get many.'} ${fmt(price)} clams.` : `Ah, the ${it.name}. ${fmt(price)} clams${it.kind==='seed'?', and it grows wherever there\'s grass':''}.`], null, [
-      { label:`Buy it (${fmt(price)})`, fn:()=>{ if (S.clams<price){ toast('Not enough clams.'); Snd.fail(); return; } if (!canAdd(this.id)){ toast('Your bag is full.'); return; }
-          S.clams-=price; if (this.list==='garden') S.day.gsold[this.i]=true; else markSold('stall', this.id, this.i); addTrade('stall',price); const r=addItem(this.id); Snd.coin(); updateHUD(); itemToast(this.id, r==='new', 'Bought'); this.refresh(); save(); } },
+      { label:`Buy it (${fmt(price)})`, fn:()=>{ if (S.clams<price){ toast('Not enough clams.'); Snd.fail(); return; } const cart=this.list!=='garden' && !canAdd(this.id) && cartRoom(this.id); if (!canAdd(this.id) && !cart){ toast('Your bag is full.'); return; }
+          S.clams-=price; if (this.list==='garden') S.day.gsold[this.i]=true; else markSold('stall', this.id, this.i); addTrade('stall',price); const r=cart ? addOrCart(this.id) : addItem(this.id); Snd.coin(); updateHUD(); if (r) itemToast(this.id, r==='new', 'Bought'); this.refresh(); save(); } },
       { label:'Just looking', alt:true, fn:()=>{} } ]); }
   update(dt,t){ if (!this.m.visible) return; this.m.rotation.y=Math.sin(t*0.6+this.i)*0.4; runAnims(this.m, this.obj, t, dt); if (this.aura) this.aura(t,dt); }
 }
@@ -2394,7 +2415,7 @@ function buildStoreAll(){
   if (t>=2) items.push(['grandfather', -W/2+0.7, -D/2+0.6, 0]); if (t>=3) items.push(['lantern', W/2-0.7, -D/2+0.6, 0]);
   const R=makeRoom('store', 10, { floor:0xc8a070, wall:0xfff4dc, pattern:'stripe', accent:0x6a8a4a, items }, W, D, [storeEnt.doorPt[0], storeEnt.doorPt[1]+0.2]);
   pemberton=new Keeper(KEEPERS.pemberton, R.ox, R.oz-D/2+0.8, ()=>talkShop('general'));
-  refreshStoreItems();
+  refreshStoreItems(); impProps('general');   // v1.132
   // the Home Goods rack (added once the rest of the game has loaded, since it reads the house style lists)
   setTimeout(()=>{ if (ROOMS.store!==R) return; if (homeRack && !homeRack.removed) homeRack.remove(); homeRack=new HomeRack(R.ox+W/2-2.0, R.oz+D/2-2.1); }, 0);
 }
@@ -2426,11 +2447,12 @@ function buildShop(id){
     // the keeper stands beside the counter on the road side, so you can see them from the path
     if (shopOpen(id)){ let kx=px+2.05, kz=pz+1.75; if (!walkable(kx,kz) || blocked(kx,kz,0.4)){ kx=px-2.05; }
       const kp=shopKeepers[id]=new Keeper(k, kx, kz, ()=>talkShop(id)); kp.rest=0; kp.work=Math.atan2(px-kx, pz+1.2-kz); }
-    return; }
+    impProps(id); return; }
   shopEnts[id]=placeBuilding(id, px, pz, buildShopBuilding(id, t), ()=>shopOpen(id)?'Enter':'Closed',
     ()=>{ if (!shopOpen(id)){ toast(k.closed); Snd.fail(); return; } enterRoom(id); });
   const SR=SHOP_ROOMS[id]; const R=makeRoom(id, SR.idx, SR.spec, SR.W, SR.D, [shopEnts[id].doorPt[0], shopEnts[id].doorPt[1]+0.2]);
   shopKeepers[id]=new Keeper(k, R.ox, R.oz-2.7, ()=>talkShop(id));
+  impProps(id);   // v1.132 the improvements, rebuilt on the new building
 }
 // a stand closes up for the night (and opens in the morning)
 function refreshStands(){ for (const id of ['aquarium','garden']) if (shopTier(id)===0 && shopEnts[id] && shopEnts[id].standOpen!==shopOpen(id) && World.inside!==id) buildShop(id); }
@@ -2777,7 +2799,7 @@ function incUnlocked(k){ if (GUEST || VISIT) return false; const T=S.town, hall=
   if (k==='books') return shopsBacked()>=1;
   return false; }
 function incPerDay(k){ const I=incOf(k), D=INCOME[k]; if (I.tier<0) return 0; let n=D.tiers[I.tier].per;
-  if (k==='bees' && I.at){ const fl=S.plants.filter(p=>PLANTS[p.sp] && PLANTS[p.sp].ptype==='flower' && Math.hypot(p.x-I.at[0],p.z-I.at[1])<16).length; n+=Math.min(3, Math.floor(fl/4)); if (SY.apiary && SY.apiary.st==='done') n*=2; }   // v1.38 a happy hive
+  if (k==='bees' && I.at){ const fl=S.plants.filter(p=>PLANTS[p.sp] && PLANTS[p.sp].ptype==='flower' && Math.hypot(p.x-I.at[0],p.z-I.at[1])<16).length; n+=Math.min(3, Math.floor(fl/4)); if (SY.apiary && SY.apiary.st==='done') n*=2; n+=IM.honeyPlus(); }   // v1.132 Sprig's bee bed   // v1.38 a happy hive
   if (k==='books') n*=shopsBacked();
   if (k==='boat') n=Math.max(1, Math.round(n*REEF_MULT[reefStage()]));   // v1.37 the crate fills with the reef
   return n; }   // v1.130 Russet: the most fruit a day you can get from him at this tier (orchard-core.js)
@@ -2804,10 +2826,13 @@ function sharesNewDay(now){
   for (const id of SHARE_IDS){ const st=S.shops[id]; if (!st || (st.tier||0)<1) continue;
     if (st.shLast===undefined){ st.shLast=now; continue; }
     const days=Math.min(now-st.shLast, SHARE.days-(st.shDays||0)); st.shLast=Math.max(st.shLast, now);
-    for (let i=0;i<days;i++){ st.shAcc=(st.shAcc||0)+shareRoll(id, now-i)*st.tier; st.shDays=(st.shDays||0)+1; } } }
+    for (let i=0;i<days;i++){ st.shAcc=(st.shAcc||0)+shareRoll(id, now-i)*st.tier; st.shDays=(st.shDays||0)+1; } }
+  // v1.132 Quill's desk: every share goes straight into your clams in the morning
+  if (!VISIT && IM.quillOn()){ let tot=0; for (const id of SHARE_IDS){ const st=S.shops[id]; if (st && st.shAcc){ tot+=st.shAcc; st.shAcc=0; st.shDays=0; } }
+    if (tot>0){ addClams(tot); track('earned', tot); IM.onShareCollect(); setTimeout(()=>{ try { toast(`Quill paid your shop shares: ${fmt(tot)} clams.`, null, 'new'); updateHUD(); } catch(e){} }, 3000); } } }
 const shareWaiting = id => (!VISIT && S.shops[id] && S.shops[id].shAcc) || 0;
 function shareChoices(id, k, back){ const n=shareWaiting(id); if (!n) return [];
-  return [{ label:`Collect my share (${fmt(n)})`, fn:()=>{ const st=S.shops[id], d=st.shDays||1; st.shAcc=0; st.shDays=0; addClams(n); track('earned', n); Snd.coin(); save();
+  return [{ label:`Collect my share (${fmt(n)})`, fn:()=>{ const st=S.shops[id], d=st.shDays||1; st.shAcc=0; st.shDays=0; addClams(n); track('earned', n); IM.onShareCollect(); Snd.coin(); save();
     dialog(k.name, k.voice, [`Your ${st.tier*10}% of the takings${d>1?`, ${d} days' worth`:''}. ${fmt(n)} clams.`, d>=SHARE.days ? 'I kept it safe, but come by more often! Three days is all the till holds.' : 'Pleasure doing business, partner.'], back); } }]; }
 // v1.98 a friend's island you visit counts once a day per friend, for the shop shares
 if (VISIT && BOOT.host && S.stats){ const vk=Time.dayKey(); if (!S.stats.vseen || S.stats.vseen.d!==vk) S.stats.vseen={ d:vk, ids:[] };
@@ -2909,11 +2934,12 @@ function talkIncome(k){
           dialog(nm, v, k==='orchard' ? orchHiredLines() : [`You won't regret it! I'll get started tomorrow.`, `Come by any time. It fills up over about ${INC_DAYS} days, then I'll just hold on to it for you.`], ()=>incMoveOffer(k)); } },
       { label:'Not right now', alt:true, fn:()=>{ I.met=true; save(); dialog(nm, v, ['No worries. You know where to find me.']); } } ]);
     return; }
-  const n=Math.floor(I.acc||0), cap=incPerDay(k)*INC_DAYS, nx=D.tiers[I.tier+1], canUp=nx && (!nx.gate || nx.gate()) && nowD-(I.since||0)>=INC_UPGRADE_WAIT, u=D.unit;
+  const n=Math.floor(I.acc||0), cap=incPerDay(k)*INC_DAYS, nx=D.tiers[I.tier+1], canUp=nx && k!=='orchard' && (!nx.gate || nx.gate()) && nowD-(I.since||0)>=INC_UPGRADE_WAIT, u=D.unit;   // v1.132 Russet's next tier is in his Need a hand? list
   const line = k==='books' ? `Your share is ${fmt(n)} clams so far. It holds up to ${fmt(cap)}.` : k==='orchard' ? orchLine(n) : `I've got ${n} ${n===1?u[0]:u[1]} set aside for you. Room for ${cap}.`;
   const choices=[];
   if (k==='bees') choices.push(...apiaryChoices(back));   // v1.38
-  if (n>0) choices.push({ label: k==='books' ? `Collect ${fmt(n)} clams` : 'Collect', fn:()=>{ const got=incCollect(k); if (k==='orchard' && got) orchMore(); refreshIncome();
+  if (k==='orchard') choices.push(...IM.orchChoices(back));   // v1.132
+  if (n>0 || (k==='orchard' && (I.clams||0)>=1)) choices.push({ label: k==='books' ? `Collect ${fmt(n)} clams` : 'Collect', fn:()=>{ const got=incCollect(k); if (k==='orchard' && got) orchMore(); refreshIncome();
       if (k==='books') dialog(nm, v, [`There you go: ${fmt(got)} clams.`], back);
       else if (got<n) dialog(nm, v, [got ? `Your bag's full after ${got}. I'll hold the rest.` : `Your bag's full! I'll keep them for you.`], back);
       else dialog(nm, v, ['All yours!'], back); } });
@@ -2924,7 +2950,8 @@ function talkIncome(k){
         { label:'Maybe later', alt:true, fn:back } ]); } });
   if (sid) choices.push(sideChat(sid, nm, v, back, incBond(k)));   // v1.129
   choices.push({ label:'Bye!', alt:true, fn:()=>{} });
-  const opener = k==='orchard' && orchOut() && Math.random()<0.6 ? orchBusy() : ((Math.random()<0.75 && hi) || `The ${D.tiers[I.tier].name.toLowerCase()} is working out great.`);
+  const dl = k==='orchard' ? IM.doneLine('orchard') : null;   // v1.132 what was built overnight
+  const opener = dl || (k==='orchard' && orchOut() && Math.random()<0.6 ? orchBusy() : ((Math.random()<0.75 && hi) || `The ${D.tiers[I.tier].name.toLowerCase()} is working out great.`));
   dialog(nm, v, [`${opener} ${line}`], null, choices);
 }
 /* =====================================================================
@@ -2937,12 +2964,18 @@ function talkIncome(k){
    Save: incOf('orchard') gets bask { fruit:n } (whole pieces for you), frac { fruit:part }, plan { d, list, n, used },
    pday (the last day planned) and isl (wild fruit trees seen on each isle, so he can pick them before it's loaded).
    ===================================================================== */
-const orchTier = () => ORC.ORCH.tiers[Math.max(0, incOf('orchard').tier)];
+const orchTier0 = () => ORC.ORCH.tiers[Math.max(0, incOf('orchard').tier)];
+// v1.132 his improvements: more trees a day, a smaller cut, quicker walking
+const orchTier = () => { const b=orchTier0(); return { keep:Math.max(0.2, b.keep-IM.orch.keep()), trees:b.trees+IM.orch.trees() }; };
+const orchOpt = () => ({ walk:IM.orch.walk(), isle:IM.orch.isle() });
 const orchCap = () => Math.round(INC_DAYS*ORC.tierMaxPerDay(orchTier()));
 const orchRegion = (x,z) => { const I=isleAt(x,z); return I ? ISLES.indexOf(I) : -1; };
 const orchUp = r => { const I=ISLES[r]; return I && I.bridge ? [I.from==='main' ? -1 : I.from, I.bridge.b, I.bridge.a] : null; };
-const orchHome = () => { const a=incOf('orchard').at||[0,0]; return { x:a[0], z:a[1], r:orchRegion(a[0],a[1]) }; };
-const orchFruitOk = t => !t.removed && t.fruit && t.fruit!=='coconut' && t.type!=='palm' && t.pos.x<500;
+const orchHome0 = () => { const a=incOf('orchard').at||[0,0]; return { x:a[0], z:a[1], r:orchRegion(a[0],a[1]) }; };
+// v1.132 Island Hopper: he starts the day on whichever island has the most fruit
+const orchHome = d => { const h=orchHome0(); if (!IM.orch.hopper()) return h; const day=d??sday(), by={}; for (const t of orchAll()) if (orchLeft(t.k, day)>0) (by[t.r]=by[t.r]||[]).push(t);
+  const best=Object.entries(by).sort((a,b)=>b[1].length-a[1].length)[0]; if (!best || +best[0]===h.r) return h; const t=best[1][0]; return { x:t.x, z:t.z, r:t.r }; };
+const orchFruitOk = t => !t.removed && t.fruit && ((t.fruit!=='coconut' && t.type!=='palm') || IM.orch.coconut()) && t.pos.x<500;   // v1.132 the coconut hook
 function orchFruitEnts(){ const out=[]; for (const t of trees) if (orchFruitOk(t) && t.stage>=3) out.push(t);
   try { for (const t of plantEnts) if (t instanceof Tree && orchFruitOk(t) && t.stage>=3) out.push(t); } catch(e){} return out; }
 const orchAnyTree = () => { try { return trees.some(t=>orchFruitOk(t)) || plantEnts.some(t=>t instanceof Tree && orchFruitOk(t)); } catch(e){ return trees.some(t=>orchFruitOk(t)); } };   // plantEnts comes later at load
@@ -2968,7 +3001,9 @@ const orchShare = () => 1-orchTier().keep;
 function orchGain(f, n){ const I=incOf('orchard'); I.bask=I.bask||{}; I.frac=I.frac||{};
   let v=(I.frac[f]||0)+n*orchShare(); const w=Math.floor(v+1e-9); v-=w; if (v<1e-6) v=0;
   if (v) I.frac[f]=+v.toFixed(4); else delete I.frac[f];
-  if (w) I.bask[f]=(I.bask[f]||0)+w;
+  if (w){ let p=0; if (IM.orch.perfect() && ITEMS['perfect_'+f]) for (let i=0;i<w;i++) if (Math.random()<1/15) p++;   // v1.132 the sorting table
+    if (w-p) I.bask[f]=(I.bask[f]||0)+w-p; if (p) I.bask['perfect_'+f]=(I.bask['perfect_'+f]||0)+p; }
+  IM.orchPicked({ f }, n, orchTier().keep);
   I.acc=Object.values(I.bask).reduce((a,b)=>a+b,0); return w; }
 // what's still to come off the trees in today's plan, as your share
 const orchPending = P => { let n=0; if (!P) return 0; for (let i=Math.floor(P.n/3); i<P.list.length; i++) n+=i===Math.floor(P.n/3) ? 3-P.n%3 : 3; return n*orchShare(); };
@@ -2979,16 +3014,16 @@ const orchNowM = () => Time.hour()*60;
 function orchMigrate(I){ if (I.bask) return; I.bask={}; I.frac={}; const n=Math.floor(I.acc||0); if (n>0) I.bask[S.nativeFruit||'apple']=n; I.acc=n;
   if (I.pday===undefined) I.pday=I.last!==undefined ? I.last : sday()-1; }
 // a day the game wasn't open: his whole round, from home at 7:00
-function orchSimDay(d){ const I=incOf('orchard'), home=orchHome();
-  const T=orchAll().filter(t=>orchLeft(t.k, d)>0), P=ORC.planPicks(T, home, ORC.ORCH.start, orchTier().trees, orchRoom(null), orchSlot(), orchUp);
-  for (const L of P.list){ (S.fruitPicked=S.fruitPicked||{})[L.k]=d; orchGain(L.f, ORC.ORCH.perTree); } }
+function orchSimDay(d){ const I=incOf('orchard'), home=orchHome(d);
+  const T=orchAll().filter(t=>orchLeft(t.k, d)>0), P=ORC.planPicks(T, home, ORC.ORCH.start, orchTier().trees, orchRoom(null), orchSlot(), orchUp, undefined, orchOpt());
+  for (const L of P.list){ (S.fruitPicked=S.fruitPicked||{})[L.k]=d; orchGain(L.f, ORC.ORCH.perTree); IM.orchTree(L); } }
 // add more trees to today's plan, from where he is (or will be), with the day he has left
 function orchExtend(P, fromM){ const I=incOf('orchard'), last=P.list[P.list.length-1], d=P.d;
   let from, t0;
   if (last && fromM<=last.e){ from=last; t0=last.e; }
   else { const w=orchWhere(fromM, P); from={ x:w.x, z:w.z, r:orchRegion(w.x,w.z) }; t0=Math.max(fromM, ORC.ORCH.start); }
   const have=new Set(P.list.map(L=>L.k)), T=orchAll().filter(t=>!have.has(t.k) && orchLeft(t.k, d)>0);
-  const R=ORC.planPicks(T, from, t0, orchTier().trees-P.used, orchRoom(P), orchSlot(), orchUp);
+  const R=ORC.planPicks(T, from, t0, orchTier().trees-P.used, orchRoom(P), orchSlot(), orchUp, undefined, orchOpt());
   if (!R.list.length) return false; P.list.push(...R.list); P.used=+(P.used+R.used).toFixed(3); return true; }
 const orchEventM = (P, n) => { const L=P.list[Math.floor(n/3)], m=n%3; return L.a+(L.e-L.a)*(m+1)/3; };
 // pick the fruit that's due, up to minute upTo (or all of it, for a day that's gone)
@@ -2996,7 +3031,7 @@ function orchApply(P, upTo, past){ const I=incOf('orchard'), now=sday();
   if (P.n>=P.list.length*3 || (!past && orchEventM(P, P.n)>upTo)) return false;
   const all=new Map(orchAll().map(t=>[t.k,t])); let ch=false;
   while (P.n < P.list.length*3){ if (!past && orchEventM(P, P.n)>upTo) break;
-    const j=Math.floor(P.n/3), m=P.n%3, L=P.list[j], T=all.get(L.k); ch=true;
+    const j=Math.floor(P.n/3), m=P.n%3, L=P.list[j], T=all.get(L.k); ch=true; if (m===0 && T) IM.orchTree(L);
     if (past){ P.n=(j+1)*3;   // a day that's gone: the rest of each tree, unless you shook it bare first
       if (!T || (I.acc||0)>=orchCap() || orchLeft(L.k, P.d)<=0) continue;
       orchGain(L.f, ORC.ORCH.perTree-m); (S.fruitPicked=S.fruitPicked||{})[L.k]=P.d; continue; }
@@ -3015,16 +3050,66 @@ function orchTick(force){
   if (I.plan && I.plan.d<now){ ch=orchApply(I.plan, 1e9, true) || ch; I.plan=null; }
   if (I.pday===undefined) I.pday=now-1;
   for (let d=Math.max(I.pday+1, now-INC_DAYS); d<now; d++){ orchSimDay(d); ch=true; }
-  if (!I.plan || I.plan.d!==now){ I.plan={ d:now, list:[], n:0, used:0 }; I.pday=now; orchExtend(I.plan, ORC.ORCH.start); ch=true; }
+  if (!I.plan || I.plan.d!==now){ IM.orchNight(I, now); I.plan={ d:now, list:[], n:0, used:0 }; I.pday=now; orchExtend(I.plan, ORC.ORCH.start); ch=true; }   // v1.132 the cider shed works overnight
   ch=orchApply(I.plan, orchNowM(), false) || ch;
   if (ch){ const E=incEnts.orchard; if (E && E.props.userData.crate) E.props.userData.crate.visible=(I.acc||0)>0; save(); } }
 // hired, upgraded, or his baskets emptied: he can fit in more today
 function orchStart(){ const I=incOf('orchard'); I.bask={}; I.frac={}; I.acc=0; I.pday=sday(); I.plan={ d:sday(), list:[], n:0, used:0 }; if (I.at) orchExtend(I.plan, orchNowM()); }
 function orchMore(){ const I=incOf('orchard'); orchTick(true); if (I.plan && I.plan.d===sday()) orchExtend(I.plan, orchNowM()); save(); }
 function orchCollect(){ const I=incOf('orchard'); orchMigrate(I); let got=0;
+  if ((I.clams||0)>=1){ const c=Math.floor(I.clams); addClams(c); track('earned', c); I.clams-=c; toast(`Russet hands you ${fmt(c)} clams from the stall and the cart.`); }   // v1.132
   for (const f of Object.keys(I.bask)){ while (I.bask[f]>0){ const r=addItem(f); if (!r) break; I.bask[f]--; got++; if (r==='new') itemToast(f, true, 'Received'); } if (!I.bask[f]) delete I.bask[f]; if (I.bask[f]) break; }
   I.acc=Object.values(I.bask).reduce((a,b)=>a+b,0); if (got) Snd.coin(); save(); updateHUD(); return got; }
 const orchWorking = () => { const m=orchNowM(); return m>=ORC.ORCH.start && m<ORC.ORCH.end-orchSlot(); };
+/* =====================================================================
+   v1.132 BUSINESS IMPROVEMENTS: the bits of main.js that improve.js asks for.
+   ===================================================================== */
+var IM_READY=false;
+const impProps = b => { if (IM_READY) try { IM.refreshProps(b); } catch(e){ console.warn(e); } };
+// where a business's props go: a shop's footprint (from its building's collision boxes), or a ring round Russet's or the farmhand's spot
+function impPlace(biz){
+  if (biz==='orchard'){ const I=incOf('orchard'); return I.tier>=0 && I.at ? { x:I.at[0], z:I.at[1], ring:true } : null; }
+  if (biz==='farm'){ const F=SY.farm; return F && F.tier>=0 && F.at ? { x:F.at[0], z:F.at[1], ring:true } : null; }
+  const E = biz==='general' ? storeEnt : shopEnts[biz]; if (!E || E.removed || !E.model) return null;
+  const u=E.model.userData; if (!u.rects || !u.rects.length) return null;
+  const pl = biz==='general' ? PLACES.shop : PLACES[biz]; if (!pl) return null; const cx=pl[0], cz=pl[1]+(biz!=='general' && shopTier(biz)===0 ? 1.2 : 0);
+  let x0=1e9, z0=1e9, x1=-1e9, z1=-1e9; for (const q of u.rects){ x0=Math.min(x0,q[0]); z0=Math.min(z0,q[1]); x1=Math.max(x1,q[2]); z1=Math.max(z1,q[3]); }
+  if (u.impH===undefined){ E.obj.updateMatrixWorld(true); const bb=new THREE.Box3().setFromObject(E.model); u.impH=Math.max(2.2, bb.max.y-bb.min.y); }
+  return { x:cx, z:cz, b:[x0,z0,x1,z1], h:u.impH }; }
+// the rarest piece in Pemberton's stock today, for his display window
+function impWindowPiece(){ try { const L=shopStock('stall').filter(id=>ITEMS[id] && ITEMS[id].kind==='furniture'); if (!L.length) return null; return L.slice().sort((a,b)=>(ITEMS[a].rarity??8)-(ITEMS[b].rarity??8))[0]; } catch(e){ return null; } }
+// a spot for an improvement prop: not on the plaza, a path (strict), a tree, a building, or something placed or planted
+function impAnchorOk(x,z,strict){ if (!walkable(x,z) || inRects(x,z,0.6) || plazaD(x,z)<PLAZA_R+1.2 || isFishWater(x,z)) return false; if (strict && visPathDist(x,z)<1.3) return false;
+  if (trees.some(t=>!t.removed && Math.hypot(t.pos.x-x,t.pos.z-z)<1.5) || gardenAtXZ(x,z)) return false;
+  return !S.placed.some(q=>q.x<500 && Math.hypot(q.x-x,q.z-z)<1.2) && !S.plants.some(q=>Math.hypot(q.x-x,q.z-z)<1.0) && !ents.some(e=>!e.removed && e.solid && e.pos.x<500 && !(e instanceof Building) && Math.hypot(e.pos.x-x,e.pos.z-z)<e.r+0.8); }
+function impSpotFree(x,z,r){ if (!walkable(x,z) || inRects(x,z,r) || gardenAtXZ(x,z)) return false; for (let i=0;i<8;i++){ const a=i/8*TAU; if (!walkable(x+Math.cos(a)*r, z+Math.sin(a)*r)) return false; }
+  return !S.plants.some(q=>Math.hypot(q.x-x,q.z-z)<r+0.6) && !S.placed.some(q=>q.x<500 && Math.hypot(q.x-x,q.z-z)<r+0.6) && !ents.some(e=>!e.removed && e.solid && e.pos.x<500 && Math.hypot(e.pos.x-x,e.pos.z-z)<r+e.r); }
+// Quill at his desk by the store (his old bookkeeping lines are parked in QUILL)
+const QUILL_DESK = ['Books are balanced. Your shares go straight in your pocket every morning.','Three shops, one ledger. I\'m in heaven.','Pemberton\'s handwriting is a crime. I\'ve started fresh.','Morning! Every clam accounted for.'];
+function impQuill(x,z){ const spec={ name:QUILL.who, voice:QUILL.voice, build:()=>buildAnimal({ look:CH.lookCode(CH.residentLook(S.seed, 'inc:books')), acc:QUILL.acc, accC:QUILL.accC }) };
+  const kp=new Keeper(spec, x, z+0.9, ()=>dialog(QUILL.who, QUILL.voice, [QUILL_DESK[Math.floor(Math.random()*QUILL_DESK.length)]])); kp.rest=Math.PI; return kp; }
+// Russet's next tier, from his Need a hand? list
+function orchUpgrade(){ const D=INCOME.orchard, I=incOf('orchard'), nx=D.tiers[I.tier+1]; if (!nx || !IM.tierReadyFor('orchard')) return;
+  if (S.clams<nx.cost){ dialog(D.who, D.voice, ['Not quite enough clams yet. Next time!']); return; }
+  const line=orchTierLine({ ...nx, keep:Math.max(0.2, nx.keep-IM.orch.keep()), trees:nx.trees+IM.orch.trees() });
+  S.clams-=nx.cost; I.tier++; I.since=dayNum(today()); orchMore(); updateHUD(); save(); Snd.fanfare(); refreshIncome(); IM.refreshProps('orchard');
+  dialog(D.who, D.voice, [`A ${nx.name}! This is going to be great.`, line], ()=>incMoveOffer('orchard')); }
+// Russet's Tree: he plants the fruit you brought beside his spot
+function plantRussetTree(f){ const I=incOf('orchard'); if (!I.at) return false;
+  for (const r of [2.4,3.2,4.0,5.0]) for (let i=0;i<10;i++){ const a=i/10*TAU+0.3, x=I.at[0]+Math.cos(a)*r, z=I.at[1]+Math.sin(a)*r; if (!impSpotFree(x,z,1.0) || trees.some(t=>!t.removed && Math.hypot(t.pos.x-x,t.pos.z-z)<2)) continue;
+    const rec={ id:'p'+Date.now().toString(36)+Math.floor(Math.random()*1e4), sp:'fruittree', x:+x.toFixed(2), z:+z.toFixed(2), stage:1, rot:Math.random()*TAU, lastGrow:today(), fruit:f, russet:true };
+    S.plants.push(rec); try { plantEnts.push(new Tree(rec.id, rec.x, rec.z, 'fruittree', f, rec)); } catch(e){} save(); return true; }
+  return false; }
+// the Grafting Knife: the nearest tree of the island's own fruit to Russet's spot takes the new fruit, for good
+function graftTree(f){ const I=incOf('orchard'); if (!I.at) return false; const nat=S.nativeFruit, list=[...trees, ...plantEnts.filter(e=>e instanceof Tree)].filter(t=>!t.removed && t.fruit===nat && t.pos.x<500 && t.stage>=2);
+  if (!list.length) return false; list.sort((a,b)=>Math.hypot(a.pos.x-I.at[0],a.pos.z-I.at[1])-Math.hypot(b.pos.x-I.at[0],b.pos.z-I.at[1])); const t=list[0];
+  if (t.rec) t.rec.fruit=f; else (SY.graft=SY.graft||{})[t.key]=f; t.fruit=f; t.rebuild(); save(); return true; }
+// Pemberton's delivery cart: what won't fit in your bag goes into a storage chest at home
+function cartChest(id){ if (!IM.has('general','cart') || VISIT || GUEST) return null; const st=ITEMS[id].stack||1;
+  for (const q of S.placed){ const it=ITEMS[q.id]; if (!it || !it.store) continue; const L=q.store=q.store||[]; if (L.some(x=>x.id===id && !x.m && x.n<st) || L.length<CHEST_SLOTS) return q; } return null; }
+const cartRoom = id => !!cartChest(id);
+function addOrCart(id){ if (canAdd(id)) return addItem(id); const q=cartChest(id); if (!q) return null; const L=q.store, st=ITEMS[id].stack||1, x=L.find(e=>e.id===id && !e.m && e.n<st);
+  if (x) x.n++; else L.push({ id, n:1 }); save(); toast(`Your bag's full, so Pemberton's cart took the ${ITEMS[id].name} to your storage chest.`, thumb(id)); return null; }
 const orchHiredLines = () => [`You won't regret it! ${orchWorking() ? 'I\'ll start my round right now.' : 'I\'ll start my round at seven tomorrow morning.'}`,
   `I pick from seven in the morning to seven at night. My baskets hold about ${INC_DAYS} days of fruit for you, so come by before they're full.`];
 function orchLine(n){ const I=incOf('orchard'), P=I.plan, done=P && P.d===sday() ? Math.floor(P.n/3) : 0;
@@ -3115,7 +3200,7 @@ const bayMore = () => BAY_MORE.filter(id=>ITEMS[id] && reefStage()>=(ITEMS[id].r
 const outerOpen = () => reefStage()>=5;
 
 /* ---------- who holds a dream (v1.26 rule: whoever it was written for, else someone who lives here) ---------- */
-const DREAM_FOR = { shop:'bramble' };
+const DREAM_FOR = { shop:'bramble', farm:'marigold' };   // v1.132 the farmhand
 function dreamHolder(key){ const D=SY[key]; if (!D) return null;
   if (D.holder && livesHere(D.holder)) return D.holder;
   if (livesHere(DREAM_FOR[key])){ D.holder=DREAM_FOR[key]; return D.holder; }
@@ -3322,7 +3407,7 @@ const NURSE_COST=300;
 // Sprig gets better with practice: a day where she starts every coral she can lifts her to the next step.
 const NURSE_STEPS=[5,8,12,16,20];
 const nurseBase = () => NURSE_STEPS[Math.min(NURSE_STEPS.length-1, S.reef.nurse.lv|0)];
-const nurseCap = () => nurseBase()+[0,1,2,3][shopTier('garden')]+(helperOf('nursery')?1:0);
+const nurseCap = () => nurseBase()+[0,1,2,3][shopTier('garden')]+(helperOf('nursery')?1:0)+IM.nursePlus();   // v1.132 Sprig's nursery shelf
 function nurseToday(){ const N=S.reef.nurse; if (N.day!==today()){
     if (N.maxed && N.day && (N.lv|0)<NURSE_STEPS.length-1){ N.lv=(N.lv|0)+1; N.brag=true; }
     N.day=today(); N.used=0; N.maxed=false; } return N; }
@@ -4009,7 +4094,8 @@ const BEATS2 = { tea:{
   dreamg:['Mabel always talked about opening a little tea room. Cakes, jam, a window seat.','There\'s honey on the island now, and fruit. I\'ve half a mind to do it myself. I wonder if Clementine would help with the room.'],
   open:['The tea room is open! Come and sit on the terrace any time.','Bring me fruit, honey, anything from the garden. I\'ll pay you more than the shops do. Cakes don\'t bake themselves.'] } };
 const teaOpen = () => !!(SY.tea && SY.tea.st==='open');
-function teaPrice(s){ const it=ITEMS[s.id]; if (!it || !(TEA_KINDS.includes(it.kind) || s.id==='honey' || s.id==='flour')) return null; return Math.round(entryPrice(s)*TEA_RATE); }
+// v1.132 the tea room takes cider, pickles and pies too
+function teaPrice(s){ const it=ITEMS[s.id]; if (!it || !(TEA_KINDS.includes(it.kind) || ['honey','flour','cider','agedcider','pickles','farmpie'].includes(s.id))) return null; return Math.round(entryPrice(s)*TEA_RATE); }
 function refreshTea(){
   const D=SY.tea, key = !D ? '' : D.st==='open' ? 'open' : ['project','building'].includes(D.st) ? 'site' : '';
   if (key===S2B.teaKey) return; S2B.teaKey=key; if (S2B.tea){ S2B.tea.remove(); setRects('tearoom',[]); S2B.tea=null; } if (!key) return;
@@ -5694,7 +5780,8 @@ function beachSpot(r){ for(let k=0;k<40;k++){ const a=r()*TAU, d=(40+r()*16)*SC*
 // v1.13: daily stock is rolled by rarity. Investing in a shop makes rare and very rare pieces more likely.
 const STOCK_W = { 'Common':10, 'Uncommon':5, 'Rare':1.4, 'Very rare':0.06 };   // v1.19: very rare pieces were 0.45
 const TIER_BOOST = [[1,1],[1.3,1.4],[1.7,2],[2.2,3]];   // [rare, very rare] multipliers per investment tier
-function stockWeight(it, t=0){ const r=rarityLabel(it.rarity ?? FR.c); let w=STOCK_W[r]||0; const b=TIER_BOOST[t]||TIER_BOOST[0]; if (r==='Rare') w*=b[0]; else if (r==='Very rare') w*=b[1]; return w; }
+// v1.132 pem: Pemberton's own stock, where his showpiece and sap lamp make rare pieces likelier
+function stockWeight(it, t=0, pem=false){ const r=rarityLabel(it.rarity ?? FR.c); let w=(STOCK_W[r]||0)*(pem ? IM.stockMult(r) : 1); const b=TIER_BOOST[t]||TIER_BOOST[0]; if (r==='Rare') w*=b[0]; else if (r==='Very rare') w*=b[1]; return w; }
 function pickWeighted(r, pool, k, have, wf){ const a=pool.filter(i=>!have.includes(i.id)), out=[];
   while (out.length<k && a.length){ const tot=a.reduce((s,i)=>s+wf(i),0); if (tot<=0) break; let x=r()*tot, j=0; for (;j<a.length-1;j++){ x-=wf(a[j]); if (x<=0) break; } out.push(a.splice(j,1)[0].id); }
   return out; }
@@ -6259,7 +6346,7 @@ function wardrobeOwned(){ const o={ outfits:new Set(), colors:new Set(), acc:{ h
 const wearKind = it => it.wear.t==='outfit' ? 'Outfit' : it.wear.t==='color' ? 'Outfit color' : ({ hat:'Hat', face:'Glasses', neck:'Neckwear', back:'Worn on your back' })[(Object.entries(BY_SLOT).find(([,l])=>l.some(a=>a.id===it.wear.i))||['hat'])[0]];
 // Pemberton's clothes rack: 7 pieces a day, rarer ones turn up less often
 function clothesStock(){ const r=mulberry32(hashStr(S.day.key+':clothes:'+S.seed)), pool=WEAR_IDS.map(id=>ITEMS[id]).filter(i=>i.shop==='clothes'), out=[];
-  for (let k=0;k<4 && pool.length;k++){ const tot=pool.reduce((a,i)=>a+i.rarity,0);   // v1.36: 4 a day (was 7)
+  for (let k=0;k<4+IM.clothesPlus() && pool.length;k++){ const tot=pool.reduce((a,i)=>a+i.rarity,0);   // v1.36: 4 a day (was 7); v1.132 the clothes corner
  let x=r()*tot, j=0; for (;j<pool.length-1;j++){ x-=pool[j].rarity; if (x<=0) break; } out.push(pool.splice(j,1)[0].id); }
   return out; }
 
@@ -7149,8 +7236,9 @@ function rollDay(){
         S.plants.push({ id:'f'+key.replace(/\W/g,'')+have+Math.floor(fr()*1e4), sp, x, z, stage:3, rot:fr()*TAU, lastGrow:key, wild:true, wf:true, color:cols[Math.floor(fr()*cols.length)] }); have++; } } }
   // plants grow overnight (see growPlants). Residents' loads count too; each plant's lastGrow stops a night being counted twice.
   if (CAN_EDIT) growPlants(key);
+  if (CAN_EDIT) try { IM.farmDay(key); } catch(e){ console.warn(e); }   // v1.132 the farmhand tends your gardens
   S.day={ key, fruit:{}, branch:{}, chop:{}, rock:{}, lucky:Math.floor(r()*9), digs, weeds, weather, peddler:merchantDay(key),
-    stock:pickWeighted(r, furnPool, 4, [], i=>stockWeight(i,gt)), sold:{}, garden:[...pickN(seeds,2), ...(r()<0.5?pickN(starts,1):pickN(saps,1))], gsold:{},   // v1.36: thinner daily stock (was 6 furniture, 4 seed packets, a start and a sapling)
+    stock:pickWeighted(r, furnPool, 4, [], i=>stockWeight(i,gt,true)), sold:{}, garden:[...pickN(seeds,2), ...(r()<0.5?pickN(starts,1):pickN(saps,1))], gsold:{},   // v1.36: thinner daily stock (was 6 furniture, 4 seed packets, a start and a sapling)
     pstock:pickWeighted(r, Object.values(ITEMS).filter(i=>i.shop==='rare'), 2, [], i=>stockWeight(i,0)), psold:{}, chat:{}, gift:{} };
   // v1.13 rare things on their own random stream, so they don't shift the rest of the day
   const rr=mulberry32(hashStr(key+':rare:'+S.seed));
@@ -7290,7 +7378,8 @@ function updateBugs(dt){
   if (World.inside) return; bugT-=dt; if(bugT>0) return; bugT=2.5;
   const pool=bugPool(); for(const b of bugs.slice()){ const far=b.pos.distanceTo(player.pos)>38; if(far && (!pool.includes(b.it) || Math.random()<0.15)) b.despawn(); }
   // v1.34: 60% fewer bugs (was up to 8 at once with a 70% chance per roll)
-  if (bugs.length>=BUG_CAP || !pool.length || Math.random()>=BUG_ROLL) return;
+  const fed=IM.bugBoost(player.pos.x, player.pos.z);   // v1.132 Sprig's butterfly feeder
+  if (bugs.length>=BUG_CAP+(fed?1:0) || !pool.length || Math.random()>=(fed?0.45:BUG_ROLL)) return;
   const okPool=pool.filter(allowedFind); if(!okPool.length) return; const sp=tierPick(Math.random,okPool,i=>luckW(i,'bug'),'bug'); const near=[player.pos.x,player.pos.z,22]; let p=null, extra={};
   const isleI = sp.where==='isle' ? isleNear(player.pos.x, player.pos.z, 1.3) : null;
   for (let tries=0; tries<(sp.where==='isle'?4:1) && !p; tries++){ extra={};
@@ -7439,6 +7528,7 @@ function talkTo(res){
   if (mentorMoment(res, end)) return;
   if (holidayGift(res, end)) return;   // v1.113
   const menu=()=>dialog(res.spec.name, res.spec.voice, [], end, [
+    ...IM.residentChoices(res, ()=>menu()),   // v1.132 the farmhand
     ...favorChoices(npcOf(res.spec.id), ()=>menu()),
     ...EN.teachChoices(res.spec.id, ()=>menu(), res.spec),   // v1.40 Pippa's charms
     ...CU.requestChoices(res.spec, ()=>menu()),   // v1.63 furniture requests
@@ -7670,7 +7760,7 @@ const canPlant = it => it.kind==='seed' || it.kind==='sapling' || (it.kind==='fr
 // v1.107: sel can be a Set of picked slots (selling several at once); each gets a tick once more than one is picked
 function invGrid(sel, dim, tip=bagValue){ let h='<div class="grid">'; const N=slotsMax(), many=sel instanceof Set, ticks=many&&sel.size>1, on=i=>many?sel.has(i):sel===i; for(let i=0;i<N;i++){ const s=S.inv[i]; if(!s){ h+='<div class="slot empty"></div>'; continue; } h+=`<div class="slot lab${on(i)?' sel':''}${ticks&&on(i)?' pick':''}" data-i="${i}" data-tip="${escAttr(ITEMS[s.id].name+(s.n>1?' x'+s.n:'')+'|'+tip(s).replace(/<[^>]+>/g,''))}" style="${dim&&dim(s)?'opacity:.35':''}"><img src="${thumb(s.id)}" alt="">${slotLabel(s.id)}${museumMark(s.id)}${s.n>1?`<span class="n">${s.n}</span>`:''}${ticks&&on(i)?'<span class="ck"></span>':''}</div>`; } return h+'</div>'; }
 const escAttr = x => String(x).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
-/* v1.132 every bag and chest slot shows what's in it: a short name under the icon (CSS .slot.lab, two lines at most).
+/* v1.133 every bag and chest slot shows what's in it: a short name under the icon (CSS .slot.lab, two lines at most).
    Plans, scrolls and tickets all share one picture per kind, so their label keeps the part that tells them apart. */
 function slotName(id){ const n=ITEMS[id].name;
   return n.replace(/^Woodworking Plan: /,'Plan: ').replace(/^Enchanting Scroll: /,'Scroll: ').replace(/^Ticket to /,''); }
@@ -8242,26 +8332,27 @@ function sellPrice(s, which){
   const id=shopKey(which), base=entryPrice(s); if (which==='rare') return base;
   const sh=SHOPS[id]; if (!sh) return base; const t=shopTier(id);
   if (!shopTakes(sh, s.id)) return null;
-  return Math.round(base*sh.sell[t]);
+  return Math.round(base*sh.sell[t]*IM.sellMult(id, s.id));   // v1.132 improvements that pay a little more
 }
-const buyPrice = (which, it) => { const sh=SHOPS[shopKey(which)]; return Math.round(it.buy*(1-(sh&&which!=='rare'?sh.discount[shopTier(shopKey(which))]:0))); };
+const buyPrice = (which, it) => { const sh=SHOPS[shopKey(which)]; return Math.round(it.buy*(1-(sh&&which!=='rare'?sh.discount[shopTier(shopKey(which))]:0))*(shopKey(which)==='garden' && it.id===IM.bucketSeed() ? 0.5 : 1)); };   // v1.132 Sprig's flower bucket: one kind of flower seeds at half price
 function addTrade(which, n){ const id=shopKey(which); if (S.shops[id]) S.shops[id].trade+=n; }
 // Today's stock for a shop. Deterministic per day, grows with the investment tier.
 function shopStock(which){
   if (which==='rare') return S.day.pstock;
-  const id=shopKey(which), t=shopTier(id), n=SHOPS[id].slots[t], m=Time.month();
+  const id=shopKey(which), t=shopTier(id), n=SHOPS[id].slots[t]+IM.slotsPlus(id), m=Time.month();   // v1.132 improvements add a slot
   const r=mulberry32(hashStr(S.day.key+':'+id+':'+S.seed));
   const pickN=(pool,k,have=[])=>{ const a=pool.filter(i=>!have.includes(i.id)), o=[]; while(o.length<k && a.length) o.push(a.splice(Math.floor(r()*a.length),1)[0].id); return o; };
   if (id==='general'){ const base=S.day.stock.slice(0,Math.min(4,n)).filter(x=>ITEMS[x]);
-    const out0=[...base, ...pickWeighted(r, generalPool(m), n-base.length, base, i=>stockWeight(i,t)), ...(r()<0.5?['chest']:[]), ...story3Stock(id)];
+    const out0=[...base, ...pickWeighted(r, generalPool(m), n-base.length, base, i=>stockWeight(i,t,true)), ...(r()<0.5?['chest']:[]), ...story3Stock(id)];
     return [...out0, ...holidayShelf(t, out0)]; }   // v1.36: a storage chest is on the shelf about half the days (it was always there)
   const pool=Object.values(ITEMS).filter(i=>i.kind==='furniture' && i.shop===id && (i.tier||0)<=t && !i.special);   // v1.44 specials only come on the rare shelf
   let out=[...pool.filter(i=>(i.tier||0)===t).map(i=>i.id).slice(0,1)]; out=[...out, ...pickN(pool, n-out.length, out)];
-  if (id==='garden'){ const seeds=Object.values(ITEMS).filter(i=>!i.story && (i.kind==='seed'||(i.kind==='sapling'&&i.buy>0&&(t>=1||PLANTS[i.plant].ptype!=='tree')))); out=[...out, ...pickN(seeds, 1+t)]; }
+  if (id==='garden'){ const seeds=Object.values(ITEMS).filter(i=>!i.story && (i.kind==='seed'||(i.kind==='sapling'&&i.buy>0&&(t>=1||PLANTS[i.plant].ptype!=='tree')))); out=[...out, ...pickN(seeds, 1+t)];
+    for (const x of [IM.seedRack(), IM.bucketSeed(), ...IM.glowStock()]) if (x && !out.includes(x)) out.push(x); }   // v1.132 Sprig's seed rack, flower bucket and glow house
   return [...out, ...story3Stock(id), ...SR.extraStock(id)];   // v1.39 wheat, night flowers, bread; v1.44 rare shelf
 }
 const isSold = (which, id, i) => { if (which==='rare') return !!S.day.psold[i]; if (which==='stall') return !!(S.day.sold[i] && i<6 && S.day.stock[i]===id) || !!S.day.sold['id:'+id]; const m=(S.day.ssold=S.day.ssold||{}); return !!(m[which]&&m[which][id]); };
-const markSold = (which, id, i) => { if (which==='rare'){ S.day.psold[i]=true; return; } if (which==='stall'){ S.day.sold['id:'+id]=true; return; } const m=(S.day.ssold=S.day.ssold||{}); (m[which]=m[which]||{})[id]=true; };
+const markSold = (which, id, i) => { if (which==='rare'){ S.day.psold[i]=true; return; } if (which==='stall'){ S.day.sold['id:'+id]=true; IM.onRareBuy(id); return; } const m=(S.day.ssold=S.day.ssold||{}); (m[which]=m[which]||{})[id]=true; };
 
 function talkShop(id){
   const k=KEEPERS[SHOPS[id].keeper], open=shopOpen(id), shop=()=>openShop(id==='general'?'stall':id);
@@ -8271,8 +8362,8 @@ function talkShop(id){
 function talkShopRest(id, k, shop){
   // v1.36: a shopkeeper greets you and asks what you're after, instead of opening the shop straight away
   const story0=m=> id==='garden' ? sprigReefChoices(k, m) : id==='aquarium' ? [...marloReefChoices(k, m), ...lightChoicesMarlo(k, m), ...reefHallMarlo(k, m)] : id==='general' ? [...forgeChoices(k, m), ...EN.keeperChoices(k, m), ...SX.keeperChoices(k, m)] : [];   // v1.37, v1.38, v1.64 sewing machine
-  const story=m=>[...shareChoices(id, k, m), ...story0(m), ...SR.keeperChoices(id, k, m), ...keeper3(id, k, m)];   // v1.98 your share first   // v1.39; v1.44 back room and what's biting
-  keeperMenu(k, { first:[{ label:'Let\'s shop', fn:shop }], story, greet:keeperLine(k.id,'greet') });
+  const story=m=>[...shareChoices(id, k, m), ...(IM.isOpen(id) ? [{ label:'Need a hand?', fn:()=>IM.needHand(id, m) }] : []), ...story0(m), ...SR.keeperChoices(id, k, m), ...keeper3(id, k, m)];   // v1.98 your share first   // v1.39; v1.44 back room and what's biting; v1.132 Need a hand?
+  keeperMenu(k, { first:[{ label:'Let\'s shop', fn:shop }], story, greet:IM.doneLine(id) || keeperLine(k.id,'greet') });
 }
 /* v1.36 shopkeepers chat too (talk.js KEEPER_CHAT / KEEPER_ASK). The first chat each day is worth a little goodwill. */
 const ktfill = l => tfill(l, { catch:'', id:'' });
@@ -8301,14 +8392,15 @@ function investBox(id){
   if (t>=1 && !VISIT){ const [lo,hi]=shareRange(), w=shareWaiting(id);
     h+=`<div class="notice"><b>Your share: ${t*10}% of the takings</b><br><span class="muted">About ${fmt(lo*t)} to ${fmt(hi*t)} clams a day right now${t>1?` (${fmt(lo)} to ${fmt(hi)} per 10%)`:''}. It piles up for 3 days, then waits. ${w?`${fmt(w)} clams waiting: talk to ${k.name} to collect.`:'Nothing waiting yet.'} More friends visited, pen pals from trip islands, islanders, a bigger town hall and a fuller museum bring the shops more orders.</span></div>`; }
   if (t>=3) return h+`<div class="notice">${k.name}'s shop is as grand as it gets. Thank you, partner!</div>`;
-  const cost=INVEST.cost[t+1], houseOk=S.home.built, tradeOk=st.trade>=INVEST.trade;
+  const cost=INVEST.cost[t+1], houseOk=S.home.built, tradeOk=IM.isOpen(id);
   if (!houseOk || !tradeOk) return h+`<div class="notice"><span class="muted">${k.lock}</span></div>`;   // v1.24: no checklist, just a hint
+  if (!IM.tierReadyFor(id)) return h+`<div class="notice"><span class="muted">${k.name} has a few ideas for the place first. Ask if they need a hand.</span></div>`;   // v1.132
   h+=`<div class="notice"><b>Invest in ${sh.tiers[t+1]}</b><br><span class="muted">${sh.perks[t+1]}. Another 10% of the shop's daily takings is yours (${(t+1)*10}% in all). The building grows too.</span><div style="margin-top:6px"><b>${fmt(cost)} clams</b></div>`;
-  h+=`<button class="btn" data-invest="${id}" style="margin-top:8px" ${S.clams<cost?'disabled':''}>Invest ${fmt(cost)}</button>`;
+  h+=`<div class="muted" style="margin-top:6px">${k.name} is ready for it. Ask if they need a hand.</div>`;   // v1.132 the next tier is bought from the Need a hand? list
   return h+'</div>';
 }
-function doInvest(id){ if (noEdit()) return false;
-  const st=S.shops[id], cost=INVEST.cost[st.tier+1]; if (st.tier>=3 || S.clams<cost || !S.home.built || st.trade<INVEST.trade) return false;
+function doInvest(id, fromTalk){ if (noEdit()) return false;
+  const st=S.shops[id], cost=INVEST.cost[st.tier+1]; if (st.tier>=3 || S.clams<cost || !S.home.built || !IM.tierReadyFor(id)) return false;   // v1.132 3 of the 4 improvements first
   S.clams-=cost; st.tier++; if (st.shLast===undefined) st.shLast=dayNum(today()); save(); updateHUD(); Snd.fanfare();   // v1.98 the first share lands tomorrow
   rebuildPlace(id);
   const k=KEEPERS[SHOPS[id].keeper], pk=id==='general'?'shop':id; closePanel(); dialog(k.name, k.voice, [k.invest[st.tier-1]], ()=>offerMove(pk, k, fill(MOVE_OFFER[pk], { c:(FAVOR_THEMES[k.id]||{}).c||'friend' }))); toast(`${SHOPS[id].tiers[st.tier]}!`, null, 'new', SHOPS[id].perks[st.tier]);
@@ -8369,14 +8461,14 @@ function openShop(which, startTab){
       if (pick.size===1){ const i0=[...pick.keys()][0], s=S.inv[i0], it=ITEMS[s.id], pr=sellPrice(s,which); const same=S.inv.filter(x=>x.id===s.id && !x.m).reduce((a,x)=>a+x.n,0);
         if (pr===null) setFoot(`<div class="detail">${itemDetail(s)}<div class="acts muted" style="max-width:220px">${KEEPERS[SHOPS[sid].keeper].refuse}</div></div>`);
         else { setFoot(`<div class="detail">${itemDetail(s, `Sells here for <b>${fmt(pr)}</b> clams${s.n>1?' each':''}${CU.sellNote(s.id)}${SX.sellNote(s.id)}`)}<div class="acts"><button class="btn" id="s1">Sell 1</button>${!s.m&&same>1?`<button class="btn alt" id="sA">Sell all ${fmt(pr*same)}</button>`:''}</div></div>`);
-          pFoot.querySelector('#s1').onclick=()=>{ if(!walletOK(pr)) return; removeAt(i0,1); addClams(pr); addTrade(which,pr); track('sold'); track('earned',pr); CU.sold(s.id); SX.sold(s.id); Snd.coin(); if(!S.inv[i0]||S.inv[i0].id!==s.id) pick.clear(); render(); };
-          const sa=pFoot.querySelector('#sA'); if(sa) sa.onclick=()=>{ if(!walletOK(pr*same)) return; removeItem(s.id,same); addClams(pr*same); addTrade(which,pr*same); CU.sold(s.id); SX.sold(s.id); track('sold',same); track('earned',pr*same); Snd.coin(); pick.clear(); render(); }; }
+          pFoot.querySelector('#s1').onclick=()=>{ if(!walletOK(pr)) return; removeAt(i0,1); addClams(pr); addTrade(which,pr); track('sold'); track('earned',pr); CU.sold(s.id); SX.sold(s.id); IM.sold(which, s.id, 1); Snd.coin(); if(!S.inv[i0]||S.inv[i0].id!==s.id) pick.clear(); render(); };
+          const sa=pFoot.querySelector('#sA'); if(sa) sa.onclick=()=>{ if(!walletOK(pr*same)) return; removeItem(s.id,same); addClams(pr*same); addTrade(which,pr*same); CU.sold(s.id); SX.sold(s.id); IM.sold(which, s.id, same); track('sold',same); track('earned',pr*same); Snd.coin(); pick.clear(); render(); }; }
       } else if (pick.size>1){   // v1.107: several picked, whole stacks, one button
         const P=[...pick.keys()].map(i=>[i,S.inv[i],sellPrice(S.inv[i],which)]), tot=P.reduce((a,[,x,p])=>a+p*x.n,0), cnt=P.reduce((a,[,x])=>a+x.n,0), more=P.length>5?P.length-4:0;
         setFoot(`<div class="detail"><div class="picks">${P.slice(0,more?4:5).map(([,x])=>`<img src="${thumb(x.id)}" alt="">`).join('')}${more?`<span>+${more}</span>`:''}</div><div class="grow"><div class="nm">${P.length} picked · ${fmt(cnt)} thing${cnt>1?'s':''}</div><div class="sub">Sells here for <b>${fmt(tot)}</b> clams in all. Whole stacks go.</div></div><div class="acts"><button class="btn" id="sPick">Sell for ${fmt(tot)}</button><button class="btn alt" id="sClr">Clear</button></div></div>`);
         pFoot.querySelector('#sClr').onclick=()=>{ pick.clear(); Snd.click(); render(); };
         pFoot.querySelector('#sPick').onclick=()=>{ if(!walletOK(tot)) return; let got=0, n=0;
-          for (const i of [...pick.keys()].sort((a,b)=>b-a)){ const x=S.inv[i]; if(!x || x.id!==pick.get(i)) continue; const p=sellPrice(x,which); if(p===null) continue; got+=p*x.n; n+=x.n; CU.sold(x.id); SX.sold(x.id); S.inv.splice(i,1); }
+          for (const i of [...pick.keys()].sort((a,b)=>b-a)){ const x=S.inv[i]; if(!x || x.id!==pick.get(i)) continue; const p=sellPrice(x,which); if(p===null) continue; got+=p*x.n; n+=x.n; CU.sold(x.id); SX.sold(x.id); IM.sold(which, x.id, x.n); S.inv.splice(i,1); }
           pick.clear(); if(!n){ render(); return; } addClams(got); addTrade(which,got); track('sold',n); track('earned',got); Snd.coin(); save(); toast(`Sold ${fmt(n)} thing${n>1?'s':''} for ${fmt(got)} clams`); render(); };
       } else setFoot('');
       // quick sell-everything-they-want button for specialists
@@ -8410,13 +8502,13 @@ function openShop(which, startTab){
       else if ([...pick.keys()].some(j=>S.inv[j] && sellPrice(S.inv[j],which)!==null)){ toast(ITEMS[s.id].noSell?`${ITEMS[s.id].name} can't be sold.`:`${KEEPERS[SHOPS[sid].keeper].name} won't buy that.`); return; }
       else { pick.clear(); pick.set(i,s.id); }
       render(); });
-    const sAll=pBody.querySelector('#sAllShop'); if(sAll) sAll.onclick=()=>{ let tot=0, cnt=0; for(let i=S.inv.length-1;i>=0;i--){ const x=S.inv[i], p=sellAllTakes(SHOPS[sid],x.id)?sellPrice(x,which):null; if(p===null) continue; if(GUEST && S.clams+tot+p*x.n>GUEST_CAP.clams) continue; tot+=p*x.n; cnt+=x.n; CU.sold(x.id); SX.sold(x.id); S.inv.splice(i,1); } addClams(tot); addTrade(which,tot); track('sold',cnt); track('earned',tot); Snd.coin(); save(); pick.clear(); render(); };
+    const sAll=pBody.querySelector('#sAllShop'); if(sAll) sAll.onclick=()=>{ let tot=0, cnt=0; for(let i=S.inv.length-1;i>=0;i--){ const x=S.inv[i], p=sellAllTakes(SHOPS[sid],x.id)?sellPrice(x,which):null; if(p===null) continue; if(GUEST && S.clams+tot+p*x.n>GUEST_CAP.clams) continue; tot+=p*x.n; cnt+=x.n; CU.sold(x.id); SX.sold(x.id); IM.sold(which, x.id, x.n); S.inv.splice(i,1); } addClams(tot); addTrade(which,tot); track('sold',cnt); track('earned',tot); Snd.coin(); save(); pick.clear(); render(); };
     pBody.querySelectorAll('[data-fb]').forEach(b=>b.onclick=()=>{ const [id,k0]=b.dataset.fb.split(':'), k=+k0, price=ITEMS[id].buy*k; if (S.clams<price) return; if (!roomFor([[id,k]])){ toast('Your bag is full.'); return; }
       S.clams-=price; addTrade(which,price); let isNew=false; for (let q=0;q<k;q++) if (addItem(id)==='new') isNew=true; Snd.coin(); updateHUD(); toast(`${isNew?'New! ':''}Bought ${k} ${ITEMS[id].name.toLowerCase()} piece${k>1?'s':''}.`, thumb(id), isNew?'new':''); save(); render(); });
     pBody.querySelectorAll('[data-is]').forEach(b=>b.onclick=()=>{ const [id,k0]=b.dataset.is.split(':'), k=+k0, price=ISLAND_SEED_BUY*k; if (S.clams<price) return; if (!roomFor([[id,k]])){ toast('Your bag is full.'); return; }
       S.clams-=price; addTrade(which,price); let isNew=false; for (let q=0;q<k;q++) if (addItem(id)==='new') isNew=true; Snd.coin(); updateHUD(); toast(`${isNew?'New! ':''}Bought ${k} ${ITEMS[id].name.toLowerCase()}.`, thumb(id), isNew?'new':''); save(); render(); });
     pBody.querySelectorAll('[data-b]').forEach(b=>b.onclick=()=>{ const i=+b.dataset.b; const id=list[i], it=ITEMS[id], price=buyPrice(which,it);
-      if(S.clams<price) return; if(!canAdd(id)){ toast('Your bag is full.'); return; } S.clams-=price; if(tab==='garden') S.day.gsold[i]=true; else markSold(which,id,i); addTrade(which,price); if (which==='rare') track('peddler'); const r=addItem(id); Snd.coin(); updateHUD(); itemToast(id, r==='new', 'Bought'); render(); });
+      if(S.clams<price) return; const cart=which==='stall' && tab!=='garden' && !canAdd(id) && cartRoom(id); if(!canAdd(id) && !cart){ toast('Your bag is full.'); return; } S.clams-=price; if(tab==='garden') S.day.gsold[i]=true; else markSold(which,id,i); addTrade(which,price); if (which==='rare') track('peddler'); const r=cart ? addOrCart(id) : addItem(id); Snd.coin(); updateHUD(); if (r) itemToast(id, r==='new', 'Bought'); render(); });
     pBody.querySelectorAll('[data-tool]').forEach(b=>b.onclick=()=>{ const [t,k]=b.dataset.tool.split(':');
       if (which==='stall' && !VISIT && pitchOnBuy(t,+k)) return;   // v1.26: Pemberton steps in when you reach for the old model
       const w=EN.replaceWarning(t,+k); if (w){ dialog('Pemberton', KEEPERS.pemberton.voice, [w], null, [{ label:'Buy it anyway', fn:()=>{ if (buyTool(t,+k,which)) openShop(which); } }, { label:'Keep mine', alt:true, fn:()=>openShop(which) }]); return; }   // v1.40
@@ -9919,7 +10011,7 @@ function homeStock(){
   if (!S.day || GUEST) return []; if (S.day.home) return S.day.home;   // guests can't build, so no home goods
   const r=mulberry32(hashStr(S.day.key+':home:'+S.seed)), BL=GUEST?GUEST_BUILD:BUILD, pool=[];
   for (const list of Object.keys(STYLE_NAMES)) (BL[list]||[]).forEach(o=>{ const v=Array.isArray(o)?o[0]:o; if (!styleOwned(list,v)) pool.push({ list, v, w:(isColorList(list)?1.3:1)/(1+0.35*Math.max(0,styleIndex(list,v)-freeCount(list))) }); });
-  const n=2+(shopTier('general')>=2?1:0)+(shopTier('general')>=3?1:0), out=[];   // v1.36: one fewer a day
+  const n=2+(shopTier('general')>=2?1:0)+(shopTier('general')>=3?1:0)+IM.homePlus(), out=[];   // v1.36: one fewer a day; v1.132 the home goods shelf
   while (out.length<n && pool.length){ const tot=pool.reduce((a,p)=>a+p.w,0); let x=r()*tot, k=0; for (;k<pool.length-1;k++){ x-=pool[k].w; if (x<=0) break; } const p=pool.splice(k,1)[0]; out.push({ list:p.list, v:p.v }); }
   if (!GUEST && !hasMixer() && r()<0.15) out.push({ list:'mixer', v:null });
   S.day.home=out; save(); return out; }
@@ -11003,8 +11095,8 @@ function frame(now){
   requestAnimationFrame(frame);
   if (now - lastDraw < (menuCovering() ? MENU_MS : FRAME_MS)*0.9) return;
   lastDraw=now;
-  const dt=Math.min(0.05, clock.getDelta()); t+=dt;
-  secT+=dt; if(secT>1){ secT=0; if(rollDay()){ spawnDaily(); ensureFavors(); refreshStoreItems(); applyTown(); toast('A new day on '+(S.island||'the island')+'!'); } refreshStands(); setSledBtn(); updateSky(); updateHUD(); updatePotionHUD(); achTick(); orchTick(); }
+  const dt=Math.min(0.05, clock.getDelta()); t+=dt; IM.update(t);
+  secT+=dt; if(secT>1){ secT=0; if(rollDay()){ spawnDaily(); ensureFavors(); refreshStoreItems(); applyTown(); IM.farmCheck(); IM.newDay(); toast('A new day on '+(S.island||'the island')+'!'); } refreshStands(); setSledBtn(); updateSky(); updateHUD(); updatePotionHUD(); achTick(); orchTick(); }
   saveT+=dt; if(saveT>15){ saveT=0; save(); }
   updateRemotes(dt,t); updateSnow(dt); PARTY.update(dt,t); CATCH.update(dt); PETS.update(); PETS.tickFar(dt,t);   // v1.67 pets
   if (TRIP){ starfallTick(dt); for (let i=FALLING.length-1;i>=0;i--) if (FALLING[i](dt)) FALLING.splice(i,1); }
@@ -11033,6 +11125,7 @@ function applyGfx(){ const on=lowGfx(); renderer.setPixelRatio(pixelRatio()); re
 function setGfx(low){ gfxLow=!!low; try { localStorage.setItem(GFX_KEY, gfxLow?'low':'high'); } catch(e){} applyGfx(); }
 if (lowGfx()) applyGfx();
 updateSky(); updateHUD(); camTarget.copy(player.pos); updateCamera(1); updateHeld(); updateToolBtn(); applyControls();
+try { IM_READY=true; IM.load(); } catch(e){ console.warn('improvements', e); }   // v1.132
 requestAnimationFrame(frame);
 
 
@@ -11483,6 +11576,12 @@ window.__game.v1105 = { refreshBath, placeVents, get S3B(){ return S3B; } };   /
 window.__game.v183 = { pickFor, storyLog, storyLogHTML, favorLog, finishStory, get SY(){ return SY; } };   // v1.83 test hooks
 window.__game.v144 = Object.assign({ SR, shopStock:w=>shopStock(w), talkGill:()=>talkGill(), spawnFish:()=>spawnFish(), baySpawnShadow:()=>baySpawnShadow(), bayPool:()=>bayPool(), fishPool, incOf, fishZones:()=>fishZones(), bayZones:()=>bayZones(), waterSpot:z=>waterSpot(z), get fishes(){ return fishes; } }, SR.dev);   // v1.44 tests   // v1.34 live island sync (online.js)
 // v1.52 test hooks: where the new fish and bugs turn up
+// v1.132 test hooks for the business improvements
+window.__game.v131 = { IM, impSpotFree, CELL, today, rollDay, spawnDaily, rebuildPlace:id=>rebuildPlace(id), incSpot, orchGain, orchStart, orchAll, dreamHolder, plantsNow:()=>S.plants, Tree, get SY(){ return SY; }, impPlace, talkShop, talkIncome, talkTo, shopStock, sellPrice, buyPrice, orchTier, orchOpt, incOf, refreshIncome, clothesStock, homeStock, shopOpen, nurseCap, incPerDay, teaPrice, entryPrice,
+  doInvest, orchCollect, orchTick, cartRoom, addOrCart, recordCatch, sharesNewDay, harvestRec, residents, gardenAtXZ, rebuildGardens:()=>rebuildGardens(), indexGardens:()=>indexGardens(), plantEnts:()=>plantEnts, trees:()=>trees, SR,
+  get dlg(){ return dlgState; }, pick(label){ const d=dlgState; if (!d || !d.choices) return 'no choices: '+(d&&d.lines||[]).join(' | '); const c=d.choices.find(c=>c.label.includes(label)); if (!c) return 'missing '+label+' in '+d.choices.map(c=>c.label).join(' / '); c.fn(); return true; },
+  choices(){ return dlgState && dlgState.choices ? dlgState.choices.map(c=>c.label) : null; }, lines(){ return dlgState ? dlgState.lines.slice() : null; },
+  done(){ const d=dlgState; if (d && d.done){ const f=d.done; d.done=null; f(); return true; } return false; } };
 window.__game.v145 = { fishPool, bugPool, isleNear, isleAt, bayMore, bayTipIds, bayPool:()=>bayPool(), waterType, isleSpot, get trees(){ return trees; }, get bugs(){ return bugs; }, newBug:(id,x,z,e)=>new Bug(id,x,z,e||{}), updateBugs:dt=>{ bugT=0; updateBugs(dt||3); }, spawnFish:()=>spawnFish(), get fishes(){ return fishes; },
   openDonate:()=>openDonate(), museumExpand:()=>museumExpand(), buildMuseumAll:()=>buildMuseumAll(), enterRoom:id=>enterRoom(id), tanks:()=>ents.filter(e=>e instanceof MuseumTank), openTankView:e=>openTankView(e), closeTankView:()=>closeTankView(), get tankView(){ return tankView; } };
 window.__game.custom = CU.dev; window.__game.sew = SX.dev; window.__game.pets = PETS;   // v1.67 pet tests

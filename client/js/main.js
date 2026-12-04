@@ -2881,14 +2881,15 @@ function incCollect(k){
   if (k==='books'){ addClams(n); track('earned',n); I.acc=0; Snd.coin(); updateHUD(); save(); return n; }
   if (k==='orchard') return orchCollect();   // v1.130 the fruit he actually picked
   const m=Time.month(), seaPool=Object.values(ITEMS).filter(i=>i.kind==='fish' && i.where==='sea' && inMonths(m,i.months)).filter(allowedFind);
-  if (k==='boat' && reefStage()>=3) seaPool.push(...baySpecies().map(id=>ITEMS[id]), ...baySpecies().map(id=>ITEMS[id]));   // v1.37 reef fish in the crate from Schooling on
+  // v1.37 reef fish in the crate from Schooling on; v1.131 only kinds you've already shown Gill, so he never buys back his own catch
+  const shownBay = k==='boat' && reefStage()>=3 ? baySpecies().filter(id=>((SY.reef||{}).shown||{})[id]).map(id=>ITEMS[id]) : [];
+  seaPool.push(...shownBay, ...shownBay);
   const fruits=[...new Set(trees.filter(t=>!t.removed && t.fruit).map(t=>t.fruit))]; if (!fruits.length) fruits.push(S.nativeFruit||'apple');
   for (; got<n; got++){ let id, meta;
     if (k==='boat'){ const sp=tierPick(Math.random, seaPool, i=>luckW(i,'fish'), 'fish'); if (!sp) break; id=sp.id; meta=rollStats(id); }
     else if (k==='bees') id='honey';
     else id = Math.random()<0.75 && fruits.includes(S.nativeFruit) ? S.nativeFruit : fruits[Math.floor(Math.random()*fruits.length)];
     const r=addItem(id, meta); if (!r) break;
-    if (k==='boat' && ITEMS[id].where==='bay' && SY.reef) (SY.reef.shown=SY.reef.shown||{})[id]=true;   // v1.131 Gill caught it himself, so it is no first sighting for him
     if (meta){ recordCatch(id, meta); if (r==='new') itemToast(id, true, 'Received'); }
     else if (r==='new') itemToast(id, true, 'Received'); }
   I.acc=Math.max(0,(I.acc||0)-got); Snd.coin(); save(); updateHUD(); return got; }

@@ -42,12 +42,15 @@ export const legLen = (a, b, up) => a.r===b.r ? Math.hypot(b.x-a.x, b.z-a.z) : p
    budget: units of work left today; most: how many more trees his baskets have room for; slot: minutes in one unit.
    He always goes to the nearest tree next, and stops when the next one won't fit in his day.
    Returns { list:[{ k, x, z, r, f, s, a, e }], used } (s: sets off, a: arrives, e: done picking, all minutes). */
-export function planPicks(trees, from, t0, budget, most, slot, up, end=ORCH.end){
+// opt (v1.131 Russet's improvements): walk, metres of walking per unit of work (Trail Map); isle, how much a leg that
+// touches an isle counts (Saddlebags make it half)
+export function planPicks(trees, from, t0, budget, most, slot, up, end=ORCH.end, opt={}){
+  const walk=opt.walk||ORCH.walkCost, isle=opt.isle||1;
   const left=trees.slice(), list=[]; let at=from, t=t0, used=0;
   while (list.length<most && left.length){
     let bi=-1, bd=Infinity;
-    for (let i=0;i<left.length;i++){ const d=legLen(at, left[i], up); if (d<bd){ bd=d; bi=i; } }
-    const cost=1+bd/ORCH.walkCost, e=t+cost*slot;
+    for (let i=0;i<left.length;i++){ let d=legLen(at, left[i], up); if (isle!==1 && (at.r!==-1 || left[i].r!==-1)) d*=isle; if (d<bd){ bd=d; bi=i; } }
+    const cost=1+bd/walk, e=t+cost*slot;
     if (used+cost>budget+1e-9 || e>end+1e-9) break;
     const T=left.splice(bi,1)[0], a=Math.min(e-slot*0.5, t+bd/ORCH.speed/60);
     list.push({ k:T.k, x:T.x, z:T.z, r:T.r, f:T.f, s:+t.toFixed(2), a:+a.toFixed(2), e:+e.toFixed(2) });

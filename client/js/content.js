@@ -87,6 +87,13 @@ def('nookshelves',{name:'Reading Nook Shelves', kind:'material', price:0, stack:
 def('racesign',  {name:'Race Course Sign', kind:'material', price:0, stack:1, noSell:true, noGift:true, story:true, model:{t:'racesign'}, desc:'A painted start-and-finish sign for the island bike race, made at the workshop.'});
 def('candyapple',{name:'Candy Apple',    kind:'food', price:120, buy:300, stack:10, story:true, model:{t:'candyapple'}, desc:'A crisp apple in a shell of red sugar, from a festival stall.'});
 def('festpie',   {name:'Festival Hand Pie', kind:'food', price:200, buy:480, stack:10, story:true, model:{t:'festpie'}, desc:'A warm little pie with fruit inside, from a festival stall.'});
+// v1.131 goods from the business improvements (improve.js): Russet's cider press, the farmhand's crocks and oven
+def('cider',     {name:'Cider',          kind:'food', price:400, stack:10, story:true, model:{t:'furn', b:'imp_cider'}, desc:'Pressed by Russet from your own fruit, three pieces to a bottle. The tea room pays more for it.'});
+def('agedcider', {name:'Aged Cider',     kind:'food', price:800, stack:10, story:true, model:{t:'furn', b:'imp_agedcider'}, desc:'Cider that rested a week in Russet\'s oak barrels.'});
+def('pickles',   {name:'Jar of Pickles', kind:'food', price:450, stack:10, story:true, model:{t:'furn', b:'imp_pickles'}, desc:'Three of your vegetables, pickled in the farmhand\'s crocks.'});
+def('farmpie',   {name:'Farm Pie',       kind:'food', price:1200, stack:10, story:true, model:{t:'furn', b:'imp_farmpie'}, desc:'Baked in the farm oven from six of your crops.'});
+// Perfect fruit from Russet's sorting table: worth twice the fruit it came from (main.js entryPrice)
+for (const f of ['apple','pear','peach','orange','plum','cherry','lemon']) def('perfect_'+f, { name:'Perfect '+f[0].toUpperCase()+f.slice(1), kind:'fruit', perfect:true, of:f, price:200, stack:10, story:true, model:{t:'furn', b:'imp_perfect_'+f}, desc:'Set aside by Russet at his sorting table. Worth twice as much as an ordinary one.' });
 export const CORAL_KINDS = ['brain','staghorn','fan','table'];
 export const CORAL_NAMES = { brain:'Brain', staghorn:'Staghorn', fan:'Sea Fan', table:'Table' };
 for (const k of CORAL_KINDS){
@@ -924,7 +931,7 @@ export const SHOPS = {
     perks:['', 'Bugs and plants sell for 130%, saplings and moth lanterns', 'Bugs and plants sell for 140%, rose arches', 'Bugs and plants sell for 150%, garden fountains'] },
 };
 // Investing opens once you have a real house and you've done this much trade at the shop (buying plus selling).
-export const INVEST = { cost:[0,100000,200000,400000], trade:50000 };   // v1.48: was 300,000 and 800,000
+export const INVEST = { cost:[0,70000,140000,280000], trade:50000, open:20000 };   // v1.131 cheaper tiers: the improvements between them cost clams too (improve-core.js). open: trade before "Need a hand?" starts
 
 export const KEEPERS = {
   pemberton:{ id:'pemberton', acc:['beanie'], accC:0xf0c040, top:'overalls',  name:'Pemberton', species:'bear', ears:'round', fur:0x8a8a92, muzzle:0xf4f0ea, shirt:0x6a8a4a, cheek:0xe0a0a0, voice:300, stripe:true,
@@ -1612,7 +1619,7 @@ furn('chesstable','Marble Chess Table',20000,0.55,{ shop:'backroom', stack:1, ..
 furn('typewriter','Old Typewriter',15000,0.45,{ shop:'backroom', stack:1, ...V });
 furn('hourglass','Grand Hourglass',28000,0.45,{ shop:'backroom', glow:true, stack:1, ...V });
 export const BACKROOM = { ids:['jukebox','sewingmachine','cuckooclock','steamtrunk','pennyfarthing','chesstable','typewriter','hourglass'],
-  minTier:2, planOdds:[0,0,0.25,0.5] };   // chance each week that a rare woodworking plan is in the back room too, by General Store tier
+  minTier:99, planOdds:[0.25,0.25,0.25,0.5] };   // v1.131 the back room opens with Pemberton's Back Room Door improvement, not a tier   // chance each week that a rare woodworking plan is in the back room too, by General Store tier
 // Marlo's rare shelf: one piece a day at Tidepool Aquarium (tier 3 of 4), two a day at the Grand Aquarium Hall
 furn('jellylamp','Jellyfish Lamp',6500,0.4,{ shop:'aquarium', tier:2, special:true, glow:true, ...R });
 furn('seahorsetank','Seahorse Column Tank',8800,0.45,{ shop:'aquarium', tier:2, special:true, ...R });
@@ -1639,7 +1646,7 @@ for (const [id,p] of Object.entries(SPRIG_RARE)){
 }
 export const SPRIG_RARE_IDS = Object.keys(SPRIG_RARE);
 // How many of the special things are on the shelf each day, by shop tier (index = tier 0..3)
-export const RARE_SHELF = { aquarium:[0,0,1,2], garden:[0,0,2,3] };
+export const RARE_SHELF = { aquarium:[0,0,0,1], garden:[0,0,1,2] };   // v1.131 plus the Rare Shelf, Deep Tank, Potting Bench and Rare Seed Table improvements
 // Fishing tip-offs. Marlo's get sharper with Marlo's shop tier, Gill's with his boat (none, Rowboat... up to his best).
 // Each day each of them has a fish tip and a fast tip, each in one named stretch of water (shoprare.js, zones in main.js).
 // swap: chance a new shadow in the fish tip's water becomes the tipped fish while it's biting, by rarity.

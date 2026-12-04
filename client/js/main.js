@@ -1632,7 +1632,7 @@ function bagRoomFor(e){ const st=ITEMS[e.id].stack; if (e.m) return S.inv.length
   let room=S.inv.reduce((a,x)=>a+(x.id===e.id && !x.m ? Math.max(0,st-x.n) : 0),0); room+=(slotsMax()-S.inv.length)*st; return room; }
 function openChest(rec){
   rec.store=rec.store||[];
-  const cell=(s,i,key)=>`<div class="slot" data-${key}="${i}" data-tip="${escAttr(ITEMS[s.id].name+(s.n>1?' x'+s.n:'')+'|'+bagValue(s).replace(/<[^>]+>/g,''))}"><img src="${thumb(s.id)}" alt="">${museumMark(s.id)}${s.n>1?`<span class="n">${s.n}</span>`:''}</div>`;
+  const cell=(s,i,key)=>`<div class="slot lab" data-${key}="${i}" data-tip="${escAttr(ITEMS[s.id].name+(s.n>1?' x'+s.n:'')+'|'+bagValue(s).replace(/<[^>]+>/g,''))}"><img src="${thumb(s.id)}" alt="">${slotLabel(s.id)}${museumMark(s.id)}${s.n>1?`<span class="n">${s.n}</span>`:''}</div>`;
   const render=()=>{
     const bag=S.inv.map((s,i)=>cell(s,i,'put')).join('') + '<div class="slot empty"></div>'.repeat(Math.max(0,slotsMax()-S.inv.length));
     const box=rec.store.map((s,i)=>cell(s,i,'take')).join('') + '<div class="slot empty"></div>'.repeat(Math.min(6, CHEST_SLOTS-rec.store.length));
@@ -7758,8 +7758,13 @@ const canPlant = it => it.kind==='seed' || it.kind==='sapling' || (it.kind==='fr
 /* Bag: tap an item and its actions appear in the bar pinned to the bottom of the panel */
 // tip: what the mouse-hover label says for a slot (v1.51). Defaults to the best price any shop pays today.
 // v1.107: sel can be a Set of picked slots (selling several at once); each gets a tick once more than one is picked
-function invGrid(sel, dim, tip=bagValue){ let h='<div class="grid">'; const N=slotsMax(), many=sel instanceof Set, ticks=many&&sel.size>1, on=i=>many?sel.has(i):sel===i; for(let i=0;i<N;i++){ const s=S.inv[i]; if(!s){ h+='<div class="slot empty"></div>'; continue; } h+=`<div class="slot${on(i)?' sel':''}${ticks&&on(i)?' pick':''}" data-i="${i}" data-tip="${escAttr(ITEMS[s.id].name+(s.n>1?' x'+s.n:'')+'|'+tip(s).replace(/<[^>]+>/g,''))}" style="${dim&&dim(s)?'opacity:.35':''}"><img src="${thumb(s.id)}" alt="">${museumMark(s.id)}${s.n>1?`<span class="n">${s.n}</span>`:''}${ticks&&on(i)?'<span class="ck"></span>':''}</div>`; } return h+'</div>'; }
+function invGrid(sel, dim, tip=bagValue){ let h='<div class="grid">'; const N=slotsMax(), many=sel instanceof Set, ticks=many&&sel.size>1, on=i=>many?sel.has(i):sel===i; for(let i=0;i<N;i++){ const s=S.inv[i]; if(!s){ h+='<div class="slot empty"></div>'; continue; } h+=`<div class="slot lab${on(i)?' sel':''}${ticks&&on(i)?' pick':''}" data-i="${i}" data-tip="${escAttr(ITEMS[s.id].name+(s.n>1?' x'+s.n:'')+'|'+tip(s).replace(/<[^>]+>/g,''))}" style="${dim&&dim(s)?'opacity:.35':''}"><img src="${thumb(s.id)}" alt="">${slotLabel(s.id)}${museumMark(s.id)}${s.n>1?`<span class="n">${s.n}</span>`:''}${ticks&&on(i)?'<span class="ck"></span>':''}</div>`; } return h+'</div>'; }
 const escAttr = x => String(x).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
+/* v1.133 every bag and chest slot shows what's in it: a short name under the icon (CSS .slot.lab, two lines at most).
+   Plans, scrolls and tickets all share one picture per kind, so their label keeps the part that tells them apart. */
+function slotName(id){ const n=ITEMS[id].name;
+  return n.replace(/^Woodworking Plan: /,'Plan: ').replace(/^Enchanting Scroll: /,'Scroll: ').replace(/^Ticket to /,''); }
+const slotLabel = id => `<span class="lb">${escAttr(slotName(id))}</span>`;
 /* v1.51: what a bag entry is worth, using the same prices the shops pay (sellPrice), so it matches what you get.
    Pemberton buys anything; Marlo, Sprig and the tea room pay more for their things, so name them when they pay the most. */
 function bagValue(s){

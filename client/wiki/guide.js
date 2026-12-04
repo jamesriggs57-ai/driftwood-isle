@@ -176,6 +176,7 @@ ${note('Guest mode caps your wallet at 10,000 clams. Make an account to lift it.
 <h3>Storage</h3>
 <p>The <b>Storage Chest</b> holds 40 stacks. Pemberton stocks it about half the days (2,400), or make it at the workbench (8 wood, 2 iron).</p>
 <p>The bag and every chest have a <b>Sort</b> button. It groups things by kind (materials first, then seeds, crops, food, fish, bugs, fossils, furniture and so on), puts them in name order and tops up part stacks of the same thing. Things with their own details, like a bug's size, stay as they are. The Wooden Crate is decoration and holds nothing.</p>
+<p>Every icon in your bag, a storage chest and a shop's Sell tab has the thing's name under it, cut short with ... if it runs past two lines. Plans and scrolls show <b>Plan:</b> or <b>Scroll:</b> and what they're for, and boat tickets show just the island they go to. The full name is in the bottom bar when you tap it, and in the note when you hover or press and hold.</p>
 <p>A chest set right beside a crafting spot feeds it. See <a href="#tables">Crafting tables</a>.</p>
 `},
 

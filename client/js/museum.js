@@ -507,7 +507,7 @@ export function buildTank(group, len, have){
       anims.push((t)=>{ const s=t*A.w+A.ph, x=Math.sin(s)*A.ax, z=Math.sin(s*2+A.bob)*A.az*0.6, dx=Math.cos(s)*A.ax, dz=Math.cos(s*2+A.bob)*A.az*1.2;
         A.m.position.set(x, A.y+(A.bottom?0:Math.sin(t*0.9+A.bob)*0.06), z); A.m.rotation.y=Math.atan2(-dz,dx); const tl=A.m.userData.u.tail; if (tl) tl.rotation.y=Math.sin(t*7+A.ph)*0.35; if (A.m.userData.u.idle) A.m.userData.u.idle(t); }); }
     else { const w=bugMove(it), sz=it.model.w ? (BUG_SIZE[w]||0.2) : bugLen(it)*0.25, m=wrapModel(id, sz); m.userData.live=true; inner.add(m); const fly=['fly','moth','dragon'].includes(w)||(w==='beetle'&&it.model.glow);
-      // v1.140 kept inside the glass: room for the bug turning and flapping (hs) and for how far a flyer drifts
+      // v1.141 kept inside the glass: room for the bug turning and flapping (hs) and for how far a flyer drifts
       const hs=sz*0.6+0.03, mx=len/2-0.04-hs-(fly?0.3:0), z0=-Dp/2+0.04+hs+(fly?0.12:0), z1=Dp/2-0.02-hs-(fly?0.12:0), ytop=hgt-m.userData.h/2-sz*0.5-(fly?0.1:0.02);
       const cl=(v,a,b)=>Math.min(b,Math.max(a,v));
       const px=cl((r()-0.5)*(len-0.5), -mx, mx), pz=cl((r()-0.3)*(Dp-0.4)*0.6, z0, z1); const A={ m, ph:r()*TAU, fly, base:new THREE.Vector3(px, Math.min(ytop, 0.12+m.userData.h/2+(fly?0.35+r()*0.5:0)), pz), rot:r()*TAU };
@@ -598,11 +598,11 @@ function tankProps(P, theme, len, Dp, hgt, r, anims, mode){
     if (theme==='meadow'||theme==='garden'){ const cols=[0xf490b0,0xf8d850,0xffffff,0xb090f0,0xf08a50];
       for (let i=0;i<(mode==='view'?11:4);i++){ const x=(i/(mode==='view'?10:3)-0.5)*(len-0.6*S*5)+(r()-0.5)*0.4*S, z=Math.max(-Dp/2+0.9*S, -Dp*0.1+(r()-0.5)*Dp*0.5); const top=flowerAt(F, x, z, (0.9+r()*1.5)*S*(mode==='view'?0.85:1), S*(mode==='view'?3.6:2.2), cols[i%5], r); perches.push({ p:top.add(new THREE.Vector3(0,F.position.y,0)), kind:'flower' }); } }
     if (theme==='garden'){ const pr=1.1*S*(mode==='view'?1:1.6); const pool=noShadow(mk(new THREE.CircleGeometry(pr, 28), new THREE.MeshStandardMaterial({ color:0x4a8ab8, roughness:0.1, metalness:0.1 }), len*0.28, 0.02, Dp*0.12, F)); pool.rotation.x=-Math.PI/2;
-      for (let k=0;k<14;k++){ const a=k/14*TAU; rock(len*0.28+Math.cos(a)*pr, Dp*0.12+Math.sin(a)*pr, 0.12*S, 0x9a948a).position.y=fy+0.05*S; }   // v1.140 on the floor, not under it
+      for (let k=0;k<14;k++){ const a=k/14*TAU; rock(len*0.28+Math.cos(a)*pr, Dp*0.12+Math.sin(a)*pr, 0.12*S, 0x9a948a).position.y=fy+0.05*S; }   // v1.141 on the floor, not under it
       perches.push({ p:new THREE.Vector3(len*0.28, F.position.y+0.03, Dp*0.12), kind:'pool', r:pr*0.75 }); }
     if (theme==='wood'){ const st=mk(G.cyl(0.55*S,0.65*S,1.2*S,14), M(0x6a4a30,{roughness:1}), len*0.3, 0.6*S, -Dp*0.15, F); mk(G.cyl(0.52*S,0.52*S,0.02,14), M(0xd8b088), len*0.3, 1.21*S, -Dp*0.15, F);
       perches.push({ p:new THREE.Vector3(len*0.3, F.position.y+1.22*S, -Dp*0.15), kind:'stump' }, { p:new THREE.Vector3(len*0.3, F.position.y+0.6*S, -Dp*0.15+0.62*S), kind:'trunk' });
-      // v1.140 an oval patch of sand that fits the tank's depth (it used to be a circle as wide as the tank was deep, so
+      // v1.141 an oval patch of sand that fits the tank's depth (it used to be a circle as wide as the tank was deep, so
       // half of it hung out through the front glass)
       const sx=-len*0.28, sz=Dp*0.1, srx=len*0.16, srz=Dp*0.32;
       const sand=noShadow(mk(new THREE.CircleGeometry(1, 28), M(0xe0c890,{roughness:1}), sx, 0.015, sz, F)); sand.rotation.x=-Math.PI/2; sand.scale.set(srx, srz, 1); sand.receiveShadow=true;
@@ -612,7 +612,7 @@ function tankProps(P, theme, len, Dp, hgt, r, anims, mode){
       perches.push({ p:new THREE.Vector3(len*0.25, F.position.y+2.7*S, -Dp*0.15), kind:'lamp' }); }
     perches.push({ p:new THREE.Vector3(0, F.position.y, 0), kind:'ground', r:len*0.4 });
   }
-  // v1.140 nudge every loose rock, log, coral, bush, weed and leaf back inside the walls and the glass if it pokes out
+  // v1.141 nudge every loose rock, log, coral, bush, weed and leaf back inside the walls and the glass if it pokes out
   // (only sideways and front to back: things half sunk in the floor are meant to be). P has no turn or x/z offset of its own.
   { const m=mode==='view'?0.06:0.03, bx=len/2-m, z0=-Dp/2+(mode==='room'?0.04:0)+m, z1=Dp/2-(mode==='room'?0.02:0)-m, b=new THREE.Box3(), pw=new THREE.Vector3();
     P.updateMatrixWorld(true); P.getWorldPosition(pw);
@@ -675,7 +675,7 @@ export function buildTankView(group, have){
     for (const id of have){ const it=ITEMS[id], L=SIZE_VIEW[it.size]||1.1, m=wrapModel(id, L, 'x'); scene.add(m); m.userData.id=id; if (m.userData.u.bottom) BOTTOM2.add(id);
       const F={ id, m, L, p:new THREE.Vector3((r()-0.5)*(TW-L-1), BOT.has(id)?0.1+m.userData.h/2:0.8+r()*(TH-1.8), (r()-0.5)*(TD-1.6)), v:new THREE.Vector3(r()-0.5,0,r()-0.5).normalize().multiplyScalar(0.4),
         tgt:new THREE.Vector3(), tt:0, sp:(it.size==='XL'?0.55:it.size==='L'?0.7:0.85)*(BOT.has(id)?0.35:HOVER.has(id)?0.3:1), ph:r()*TAU, bottom:BOT.has(id), hover:HOVER.has(id), yaw:0 };
-      F.mz=TD/2-Math.max(0.6, F.L/2+0.15);   // v1.140 a long fish turned toward you keeps its nose behind the glass
+      F.mz=TD/2-Math.max(0.6, F.L/2+0.15);   // v1.141 a long fish turned toward you keeps its nose behind the glass
       F.pick=()=>{ const mx=TW/2-F.L/2-0.3, mz=Math.min(TD/2-0.9, F.mz); F.tgt.set((r()*2-1)*mx, F.bottom?F.p.y:Math.max(0.6+m.userData.h/2, Math.min(TH-0.8, F.p.y+(r()-0.5)*(F.hover?1:2.4))), (r()*2-1)*mz); F.tt=(F.hover?6:3)+r()*5; };
       F.pick(); specs.push(F); }
     anims.push((t,dt)=>{ const des=new THREE.Vector3();
@@ -694,7 +694,7 @@ export function buildTankView(group, have){
     // bugs: flyers drift between flowers and branches and rest with their wings slowly opening; crawlers potter about
     const FLY=new Set(['fly','moth','dragon','bee']);
     const ofKind=k=>perches.filter(p=>p.kind===k), ground=perches.find(p=>p.kind==='ground');
-    // v1.140 a spot on a patch (sand, pool, the ground) is kept clear of the glass and the side walls, so crawlers can't walk out
+    // v1.141 a spot on a patch (sand, pool, the ground) is kept clear of the glass and the side walls, so crawlers can't walk out
     const spot=(P, pad=0.9)=>{ if (P.r){ const a=r()*TAU, d=Math.sqrt(r())*P.r, q=P.p.clone().add(new THREE.Vector3(Math.cos(a)*d, 0, Math.sin(a)*d*0.6));
       q.x=THREE.MathUtils.clamp(q.x, -TW/2+pad, TW/2-pad); q.z=THREE.MathUtils.clamp(q.z, -TD/2+pad, TD/2-pad); return q; } return P.p.clone(); };
     const used=new Map();

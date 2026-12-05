@@ -51,7 +51,9 @@ The game runs at the root of any address the Worker is on and also under `/drift
 The `dw_sess` cookie is set on path `/`, so a sign-in at one path counts at the other.
 
 
-On vinatix.com (and www.vinatix.com) the root `/` is the Vinatix publisher page, `client/home.html`, which lists the games. The Worker serves it for `/` on those hosts only; any other address (like `*.workers.dev`) still opens the game at the root. Old links to the root that carry a query or a hash (invites, `#signedin`, `#dev`) are forwarded by that page to `/driftwood/` with the query and hash kept. `client/robots.txt` and `client/sitemap.xml` point search engines at `/`, `/driftwood/` and `/wiki/`.
+On vinatix.com (and www.vinatix.com) the root `/` is the Vinatix publisher page, `client/home.html`, which lists the games. The Worker serves it for `/` on those hosts only; any other address (like `*.workers.dev`) still opens the game at the root. Old links to the root that carry a query or a hash (invites, `#signedin`, `#dev`) are forwarded by that page to `/driftwood/` with the query and hash kept. `client/robots.txt` and `client/sitemap.xml` point search engines at `/`, `/driftwood/`, `/wiki/` and `/blockdrop/`.
+
+Block Drop, a small falling-block puzzle, is one self-contained page at `client/blockdrop/index.html`. It is a plain static file (no server calls; the best score stays in the browser), served at `/blockdrop/`, and `/blockdrop` redirects there. It reaches vinatix.com the same way `/` does: through a custom domain on the Worker, or a route `vinatix.com/blockdrop*` if the Worker only has `/driftwood*`.
 
 ## How it works
 

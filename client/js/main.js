@@ -1290,11 +1290,18 @@ class Tree extends Ent {
     else if (TOOLS.axe.tiers[tier].nofell && !one) toast('Too flimsy to fell it.');
     else { Snd.timber(); const design=fellDesign(this.pos);   // v1.82 a design found felling comes on its own: no wood or heartwood with it
       if (!design) for (let k=0;k<(one?EN.ONE_SWING_WOOD:out)+(this.big?1:0);k++) dropNear(wd, this.pos, 1.6);   // v1.57 Old Pinewood's big trees give one more
+      this.fellFruit();   // v1.137 the fruit still on it comes down too
       if (this.rec){ S.plants.splice(S.plants.indexOf(this.rec),1); } else S.cut[this.key]='gone';
       const pin=/^x(\d+)_/.exec(this.key), pines=pin && ISLES[+pin[1]] && ISLES[+pin[1]].kind==='pines'; if (pin && ISLES[+pin[1]]) (S.pinesCut=S.pinesCut||{})[this.key]={ x:+this.pos.x.toFixed(2), z:+this.pos.z.toFixed(2), type:this.type, day:today(), ...(this.fruit?{ fruit:this.fruit }:{}) };   // v1.57 every isle's wild trees grow back (Old Pinewood's overnight, the rest in 3 days)
       if (!design) rareRoll('fell', 'heartwood', this.pos); const st={ key:this.key, x:this.pos.x, z:this.pos.z }; S.stumps.push(st); new Stump(st); FX.fell(this.obj, this.pos.clone(), this.type); this.remove(true); if (!pines) onFelled(this.pos.clone()); }
     save();
   }
+  /* v1.137 a fruit tree that falls drops the fruit still on it, the same fruit and the same count a shake would give right then
+     (none while Mossby's toll is on, none if it was shaken in the last 3 days, only what's left if Russet has picked some today).
+     It's counted as picked, the same way a shake counts it, so Russet never counts it again. The garden editor's Take out uses
+     takeFruit too, and puts the fruit in the bag with the tree. */
+  takeFruit(){ const n=this.fruitLeft(); if (n<=0) return 0; S.day.fruit[this.key]=0; if (!VISIT) (S.fruitPicked=S.fruitPicked||{})[this.key]=dayNum(today()); return n; }
+  fellFruit(){ const n=this.takeFruit(); const g=DROP_GRP, p=this.pos.clone(), f=this.fruit; for (let i=0;i<n;i++) setTimeout(()=>dropNear(f, p, 1.6, false, undefined, g), 450+i*120); return n; }
   update(dt,t){ const top=this.obj.userData.top; if(!top) return; top.rotation.z=Math.sin(t*0.9+this.pos.x)*0.012+Math.sin(t*38)*0.07*this.shake; top.rotation.x=Math.cos(t*0.7+this.pos.z)*0.01; if(this.shake>0) this.shake=Math.max(0,this.shake-dt*1.6); }
 }
 class Stump extends Ent {
@@ -1411,6 +1418,12 @@ function harvestRec(rec, bulk){ const P=PLANTS[rec.sp], C=CROPS[P.crop], n=C.n[0
   const e=plantEntOf(rec);
   if (C.regrow){ rec.stage=C.regrowTo||1; if (e) e.rebuild(); } else { S.plants.splice(S.plants.indexOf(rec),1); if (e) e.remove(); }
   S.stats.harvested=(S.stats.harvested||0)+n; track('harvest'); return { n, seeds, isNew, dropped }; }
+// v1.137 what a ripe plant gives when it's picked whole (digging up a ripe wild one): { list:[[id,count]], n, crop }, or null if it isn't ripe
+function ripeYield(rec){ const P=PLANTS[rec.sp]; if (!P || rec.stage!==3) return null;
+  if (P.ptype==='crop'){ const C=CROPS[P.crop], n=C.n[0]+Math.floor(Math.random()*(C.n[1]-C.n[0]+1))+IM.hiveBonus(rec), seeds=1+Math.floor(Math.random()*4);
+    return { list:[[P.crop,n],[P.crop+'_seeds',seeds]], n, crop:true }; }
+  if (P.ptype==='flower'){ const [a,b]=WILDFLOWER_SEEDS, seeds=a+Math.floor(Math.random()*(b-a+1)); return { list:[[rec.sp,1],[rec.sp+'_seeds',seeds]], n:1, crop:false }; }
+  return null; }
 /* ---------- Planted flowers and shrubs ---------- */
 // v1.71 holding the shovel over something you planted
 function mineHint(head){ toast(head||'You planted this one.', null, null, 'The shovel leaves your plants alone. To move it or take it out, use the Garden button or its garden\'s stake.'); }
@@ -1430,6 +1443,14 @@ class Plant extends Ent {
     S.plants.splice(S.plants.indexOf(this.rec),1); this.remove(); S.stats.wildPicked=(S.stats.wildPicked||0)+1; track('harvest');
     Snd.pop(); puff(this.pos.clone().add(new THREE.Vector3(0,0.35,0)), this.rec.color??PLANTS[sp].colors[0], 6, 0.4, 1.4, 0.6, 0.5); save();
     toast(`${r==='new'?'New! ':''}Picked a wild ${PLANTS[sp].name.toLowerCase()} and ${seeds} seed${seeds>1?'s':''}`, thumb(sp), r==='new'?'new':''); if (r==='new') Snd.fanfare(); }
+  /* v1.137 digging up a ripe wild plant drops what picking it would have given (a wild crop: the crop and 1 to 4 seeds; a wild
+     flower clump: the flower and 1 to 3 of its seeds), all on the ground in one bunch. Not ripe yet: just its seed, as before. */
+  dig(){ if(!useTool('shovel')) return; const P=PLANTS[this.rec.sp], rec=this.rec, at=this.pos.clone(); Snd.dig(); FX.hole(at.clone(), 0.32, 1.2);
+    const y=ripeYield(rec); S.plants.splice(S.plants.indexOf(rec),1); this.remove(); S.stats.dug++;
+    if (y){ for (const [id,k] of y.list) for (let j=0;j<k;j++) dropNear(id, at, 0.9);
+      if (y.crop){ S.stats.harvested=(S.stats.harvested||0)+y.n; track('harvest'); } else { S.stats.wildPicked=(S.stats.wildPicked||0)+1; track('harvest'); } }
+    else dropNear(P.ptype==='crop'?P.crop+'_seeds':P.ptype==='flower'?rec.sp+'_seeds':rec.sp+'_start', at, 0.3, true);
+    save(); }
   constructor(rec){ super('plant',rec.x,rec.z,0.3); this.rec=rec; this.reach=1.3; this.attach(this.model()); this.hitSphere(0.4,0.3); this.obj.rotation.y=rec.rot||0; }
   model(){ const P=PLANTS[this.rec.sp]; if (this.rec.wf) return buildWildFlower(this.rec.sp, this.rec.color, hashStr(this.rec.id)); return P.ptype==='crop' ? buildCrop(P.crop, this.rec.stage) : P.ptype==='flower' ? buildFlower(this.rec.sp, this.rec.stage, this.rec.color) : buildShrub(this.rec.sp, this.rec.stage, this.rec.color); }
   rebuild(){ const ry=this.obj.rotation.y; this.swap(this.model()); this.hitSphere(0.4,0.3); this.obj.rotation.y=ry; this.solid = PLANTS[this.rec.sp].ptype==='shrub' && this.rec.stage>=2; this.r = this.solid?0.6:0.3; }
@@ -1446,7 +1467,7 @@ class Plant extends Ent {
     if (lab==='Harvest') return this.harvest();
     if (lab==='Pick' && this.rec.wf) return this.pickWild();
     if (lab==='Pick'){ const r=addItem(this.rec.sp); if(!r){ toast('Your bag is full.'); return; } this.rec.stage=2; Snd.pop(); this.rebuild(); itemToast(this.rec.sp, r==='new', 'Picked'); save(); return; }
-    if (lab==='Dig up'){ if(!useTool('shovel')) return; Snd.dig(); FX.hole(this.pos.clone(), 0.32, 1.2); S.plants.splice(S.plants.indexOf(this.rec),1); this.remove(); dropNear(P.ptype==='crop'?P.crop+'_seeds':P.ptype==='flower'?this.rec.sp+'_seeds':this.rec.sp+'_start', this.pos, 0.3, true); S.stats.dug++; save(); return; }
+    if (lab==='Dig up') return dropGroup('plant:'+this.rec.id, ()=>this.dig());
     const st=(P.ptype==='crop'?['just planted','sprouting','growing','ready to harvest']:['just planted','sprouting','growing','fully grown'])[this.rec.stage];
     if (S.equip==='shovel' && !this.rec.wild){ mineHint(`${P.name}: ${st}.`); return; }
     toast(`${P.name}: ${st}.`);
@@ -11896,4 +11917,5 @@ window.__game.tether = { TQ, matCount, matTake, sortList, cookMax:r=>cookMax(r),
 window.__game.v181 = { moveYaw, followCam, snapNorth, camIn, camOut, get outYaw(){ return outYaw; }, get moveFrame(){ return moveFrame; }, OUT_KEEP };   // v1.81 test hooks
 window.__game.gfx = { low:()=>lowGfx(), set:setGfx, renderer, OUT, World, player, sun, clouds, rainGeo, snowGeo, puff, parts, COVER_CHUNKS, applyCover, streaming:()=>updateStreaming(0,0), precip:dt=>updatePrecip(dt,0) };   // v1.123 graphics Low or High (tests)
 window.__game.v1135 = { onStump, stumpDugOut, STUMP_CLEAR, trees, get ents(){ return ents; } };   // v1.135 no wild tree on a stump (tests)
+window.__game.v1137 = { ripeYield, Plant, Tree, plantEnts, trees, CROPS, PLANTS, get ground(){ return S.ground; } };   // v1.137 chopping and digging drop what was on the plant (tests)
 window.__game.v1130 = { ORC, orchTick, orchAll, orchLeft, orchWhere, orchFrame, orchCollect, orchStart, orchMore, orchSimDay, orchExtend, orchApply, orchCap, orchTier, orchRoom, orchGain, orchMigrate, orchLine, orchFruitEnts, orchAnyTree, incEnts, incOf, talkIncome, refreshIncome, trees, plantEnts, ISLES, Picker, sday, get guest(){ return GUEST; }, get dlg(){ return dlgState; } };   // v1.130 Russet's rounds: tests

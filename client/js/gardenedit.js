@@ -207,7 +207,9 @@ export function createGardenEdit(C){
     if (!E.sel.size && !E.whole && !E.sqOn) return; const s=S(), recs=[...E.sel], sq=E.sqOn ? [...E.squares] : null; let n=0, ground=false;
     for (const rec of recs){ if (!s.plants.includes(rec)) continue; const P=C.PLANTS[rec.sp], at=new THREE.Vector3(rec.x, C.groundY(rec.x, rec.z), rec.z);
       if (C.isRipe(rec)){ if (P.ptype==='crop') C.harvestRec(rec, true); else if (P.ptype==='flower' && C.addItem(rec.sp)) rec.stage=2; }   // ripe ones are picked first
-      if (s.plants.includes(rec)){ s.plants.splice(s.plants.indexOf(rec),1); const e=entOf(rec); if (e) e.remove(); const id=itemBack(rec, P, C.ITEMS); if (id && !C.addItem(id)){ C.dropNear(id, at, 0.3, true); ground=true; } }
+      if (s.plants.includes(rec)){ const e=entOf(rec), fr=e && e.kind==='tree' && e.takeFruit ? e.takeFruit() : 0;   // v1.137 a fruit tree's fruit comes with it
+        s.plants.splice(s.plants.indexOf(rec),1); if (e) e.remove(); const id=itemBack(rec, P, C.ITEMS); if (id && !C.addItem(id)){ C.dropNear(id, at, 0.3, true); ground=true; }
+        for (let k=0;k<fr;k++) if (!C.addItem(e.fruit)){ C.dropNear(e.fruit, at, 0.9); ground=true; } }
       if (n<10) C.puff(at.clone().add(new THREE.Vector3(0,0.2,0)), 0xb08a5a, 4, 0.4, 1.5, 0.7, 0.5); n++; }
     const g=E.whole; if (g && s.gardens.includes(g)) s.gardens.splice(s.gardens.indexOf(g),1);
     if (sq){ const list=cutSquares(s.gardens, sq, newGardenId); s.gardens.splice(0, s.gardens.length, ...list); }

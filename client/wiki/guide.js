@@ -681,7 +681,7 @@ ${note('Stardrift Isle, the legendary trip island, is a different place.')}
 <tr><td>Living Coral Crown</td><td>Coral Atoll</td><td>Hollow Crags, Starfall Isle</td></tr>
 <tr><td>Starglass Shard</td><td>Any rare or legendary island (always, while Wendell wants it); Moonlit Isle</td><td>Starfall Isle</td></tr></table>
 <h3>Finding one</h3>
-<p>Look for a <b>rune stone that hums</b> on a trip island; the relic is buried at its foot (shovel). Chances a trip holds one you still need: 60% on its own kind of island, 15% on another themed island, 5% on a plain one.</p>
+<p>Look for a <b>rune stone that hums</b> on a trip island; the relic is buried at its foot (shovel). Chances a trip holds one you still need: 60% on its own kind of island, 15% on another themed island, 5% on a plain one. Each trip without one adds 20% to that, and you never go more than two trips in a row without one: the third trip since Wendell asked (or since your last relic) always has one, whatever kind of island it is. A trip where you sail home without digging it up counts as a trip without one.</p>
 ${note('Relics can\'t be sold, gifted, mailed or traded. A storage chest holds them.')}
 `},
 
@@ -752,7 +752,7 @@ ${note('Relics can\'t be sold, gifted, mailed or traded. A storage chest holds t
 
 { id:'fennick', group:'away', title:'Fennick\'s cart', html:`
 <p>Fennick is a traveling frog merchant. He only comes once Otis's beacon favor lights the beacon on the Portal Station (3 iron, 10 wood). After that he arrives through the portal every 3 or 4 days and pushes his cart around the island.</p>
-<p>He carries rare goods you can't get elsewhere: beach umbrellas, campfires, wind chimes, telescopes, the Golden Birdcage, now and then a rare woodworking plan (45,000), and about 1 day in 3 a bolt of <b>Sailcloth</b> for Barley's mill.</p>
+<p>He carries rare goods you can't get elsewhere: beach umbrellas, campfires, wind chimes, telescopes, the Golden Birdcage, now and then a rare woodworking plan (45,000), and about 1 visit in 3 a bolt of <b>Sailcloth</b>. While Barley's mill is waiting on sails, he brings as many bolts as you still need (up to 3) every visit.</p>
 <p>About 1 visit in 20 he also has an <b>Enchanting Scroll</b> for one of Wendell's enchantments you don't know yet, at 60% of Wendell's fee (for example 60,000 for Luckiest). It teaches you the enchantment straight away, without Wendell's conditions. Guests don't get them.</p>
 `},
 
@@ -949,6 +949,7 @@ ${FARM_TIERS_WIKI.map(t=>`<tr><td>${t.name}</td><td>${fmtN(t.cost)}</td><td>${t.
 <li>Other islanders <b>gossip</b> about how stories are going. That's where most hints come from.</li>
 <li>The Island Board's <b>Island stories</b> page has one line per open dream, no checklists.</li>
 <li><b>Helpers</b>: islanders at friendship 10+ can be asked "Want to help with something?" for a boost (+1 coral starter a day, +10 planks a day) and +1 friendship a week.</li>
+<li><b>Lucky finds never run dry</b>: a step that waits on a chance find has a bad-luck guarantee. Wendell's relics and Hazel's chart pieces turn up at least every third boat trip, the moonpearls for the lighthouse and Marlo's wreck lens at least every third day, and Fennick always brings the mill's sailcloth.</li>
 <li>If a dream's holder moves away, another islander takes it over. A keeper who moves away <b>sells the business</b> to the next islander; your stake stays.</li>
 <li><b>The mainland</b>: a step that needs planks before Bramble's workshop is open takes <b>4 wood a plank</b> instead, and a step that needs iron fittings before the forge is built takes <b>5 iron a fitting</b>. The keeper sends it to someone on the mainland, so it costs the same. Once the workshop or forge is on the island, those steps ask for planks or fittings. Wood and iron sent this way don't count toward the workshop or forge stakes.</li></ul>
 <h3>Rough order</h3>
@@ -1025,7 +1026,7 @@ ${steps(['Clementine runs the project: <b>150,000 + 40 planks + 20 stone</b>. Op
 ${steps(['Ask Marlo about a lens. He needs the old keepers\' lens: climb the lighthouse to the lamp room and <b>gather up the pieces</b> by the pedestal.',
  'Bring Marlo the pieces, <b>5 sea glass</b> and <b>4,000</b>. The new lens is waiting up the bluff the next day.',
  'Bramble makes a <b>lamp frame</b> (workshop commission: 20 planks + 4 iron).',
- 'Bring <b>3 moonpearls</b> (rare: now and then with a catch, or washed up on the beach).',
+ 'Bring <b>3 moonpearls</b> (rare: now and then with a catch, or washed up on the beach). Until the lamp is lit you never go more than two days without a moonpearl washing up on your beach.',
  'Climb to the lamp room at the top of the lighthouse and fit the lamp there. The beam turns at night.'])}
 <p>Payoff: two night fish in Cay Bay (once Schooling), Wick's weekly night voyage to a Moonlit isle (8,000), and a stake after your first voyage.</p>
 <h3>Inside the lighthouse</h3>
@@ -1057,7 +1058,7 @@ ${steps(['Marlo builds the giant tank: <b>100,000 + 10 iron fittings</b> (50 iro
 
 { id:'mill', group:'stories', title:'Barley\'s Mill', html:`
 <p><b>Starts:</b> a day or three after Clover Meadow rises. Barley wants the old windmill working.</p>
-${steps(['<b>Sails</b>: workshop commission, 15 planks + 3 sailcloth, overnight. Before the workshop is open, ask Barley instead: 60 wood + 3 sailcloth go to a sailmaker on the mainland and the sails are at the windmill the next day. Sailcloth: Fennick about 1 day in 3, or 1 to 2 on a Shipwreck Cove beach. Fit them at the windmill.',
+${steps(['<b>Sails</b>: workshop commission, 15 planks + 3 sailcloth, overnight. Before the workshop is open, ask Barley instead: 60 wood + 3 sailcloth go to a sailmaker on the mainland and the sails are at the windmill the next day. Sailcloth: while the mill waits on sails, Fennick brings what you still need every visit (every 3 or 4 days), and a Shipwreck Cove beach has 1 to 2. Fit them at the windmill.',
  '<b>Millstone</b>: Thistle trades it for <b>3 fossils the museum doesn\'t have yet</b> (3 rare bugs or fish if every fossil is in). Arrives overnight.',
  'Sprig starts selling <b>wheat seeds</b>. The mill grinds 2 wheat into 1 flour overnight, up to 10 a day.',
  'Wendell wakes a stream beside it. Bring him <b>a fish from fresh water</b> (river or pond, any kind), <b>a fish from the sea</b>, <b>3 clay</b> and <b>5,000</b>. The water wheel doubles it to 20 a day.'])}
@@ -1104,8 +1105,8 @@ ${steps(['<b>Portholes</b>: ask Marlo about glass for a diving bell. He wants <b
  '<b>Diving bell</b>: Marlo\'s glass (the portholes + 12,000, on the sand the next day), a frame from the workshop (25 planks), and 6 iron fittings. Before the workshop is open, Marlo sends 100 wood to the mainland for the frame and it reaches the wreck the next day. Before the forge is built, the fittings are 30 iron. Put it together at the wreck.',
  '<b>Deck</b>: open straight away.',
  '<b>Hold</b>: needs Pemberton\'s crowbar (3 iron + 1,500). Before the forge is built he has one from the mainland smith for the same price.',
- '<b>Cabin</b>: needs Marlo\'s lantern lens. Take the <b>Saltwren Lantern</b> hanging in the hold, then bring it to Marlo with <b>a moonpearl</b> and 3,000. Ready the next day.',
- '<b>Vault</b>: needs 4 treasure chart pieces. They wash up on trip beaches once the cabin is open (50% on Shipwreck Cove, 15% on a themed island, 6% on a plain one).'])}
+ '<b>Cabin</b>: needs Marlo\'s lantern lens. Take the <b>Saltwren Lantern</b> hanging in the hold, then bring it to Marlo with <b>a moonpearl</b> and 3,000. Ready the next day. Until then you never go more than two days without a moonpearl washing up on your beach.',
+ '<b>Vault</b>: needs 4 treasure chart pieces. They wash up on trip beaches once the cabin is open (50% on Shipwreck Cove, 15% on a themed island, 6% on a plain one). Each trip without one adds 20%, and the third trip since the cabin opened (or since your last piece) always has one.'])}
 <p>Each part holds two pieces of salvage furniture and pages of the <i>Saltwren</i>'s logbook (12 in all; reread them with Hazel or at the wreck). The day after the vault opens, <b>Hazel's Antiques</b> opens near the museum with three pieces of salvage a day, and offers a stake.</p>
 `},
 

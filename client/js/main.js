@@ -2788,7 +2788,7 @@ function refreshPlazaMid(){
 function talkHall(){
   const k=KEEPERS.clementine, v=k.voice, T=S.town, t=T.hall||0;
   if (T.moveOffer && !VISIT && PLACES.hall){ T.moveOffer=false; save(); dialog(k.name, v, [`The ${HALL_NAMES[t]} is finished! Isn't it something?`], ()=>offerMove('hall', k, MOVE_OFFER.hall, ()=>talkHall())); return; }
-  // v1.138 her own work first, then only what has something to do today. Questions (who's moving in, what the town
+  // v1.139 her own work first, then only what has something to do today. Questions (who's moving in, what the town
   // still needs) are answered under Chat, "How's the town?", and news she has comes up in her hello.
   const menu=()=>dialog(k.name, v, [], null, [
     { label:'Town projects', fn:()=>openHallPanel() },
@@ -2798,24 +2798,24 @@ function talkHall(){
     ...gladeLamp(k, ()=>menu()),   // v1.39
     ...(VISIT||GUEST?[]:[{ label:'Write to pen pals', fn:()=>openContacts() }]),
     { label:'Island news', fn:()=>openBoard() },
-    ...keeperChatChoice(k, ()=>menu(), { shop:hallTownLines }),   // v1.129; v1.138 "How's the town?" gives the real news
+    ...keeperChatChoice(k, ()=>menu(), { shop:hallTownLines }),   // v1.129; v1.139 "How's the town?" gives the real news
     { label:'Bye!', alt:true, fn:()=>{} } ]);
   if (!T.metClerk){ T.metClerk=true; save(); dialog(k.name, v, k.first, menu); return; }
   dialog(k.name, v, [hallNews() || keeperLine('clementine','greet')], menu);
 }
-// v1.138 who's moving in, in Clementine's words
+// v1.139 who's moving in, in Clementine's words
 function hallNeighborLine(){ const T=S.town, t=T.hall||0, nxt=T.next && RESIDENTS.find(R=>R.id===T.next.id);
   return nxt ? `${nxt.name} is moving in ${dayNum(T.next.day)<=dayNum(today())?'today':'tomorrow'}! The boxes are already on the plot.`
     : T.res.length>=TOWN_MAX ? `${TOWN_MAX} islanders! Every plot on the island is taken. What a town we have!`
     : T.res.length>=townCap() ? (t===0 ? 'Nobody moves to an island whose town hall is a tent, dear. Fix the place up a bit. Folks hear about that sort of thing.'
         : 'Nobody new is looking at us right now. Every big town project makes the island a little more tempting to newcomers.')
     : 'Word is getting around about this island. Someone new should turn up in the next few days.'; }
-// v1.138 Chat, "How's the town?": who's moving in, and what she'd want to see before a charter
+// v1.139 Chat, "How's the town?": who's moving in, and what she'd want to see before a charter
 function hallTownLines(){ const L=[hallNeighborLine()];
   if (!VISIT && !GUEST && !TRIP && !SY.charter && (S.town.hall||0)>=1 && !charterReady()){ const miss=charterReqs().filter(r=>!r[1]).map(r=>r[0]);
     L.push(`One day I'd like us to have a proper charter. Make it official. I'd want to see ${andList(miss)} first.`); }
   return L; }
-// v1.138 news she tells you as you walk up, each piece once a day, instead of a hello
+// v1.139 news she tells you as you walk up, each piece once a day, instead of a hello
 function hallNews(){ if (VISIT || !S.day) return null; const T=S.town, t=T.hall||0, said=(S.day.hnews=S.day.hnews||[]);
   const tell=(key, line)=>{ if (said.includes(key)) return null; said.push(key); save(); return line; };
   if (T.next && RESIDENTS.some(R=>R.id===T.next.id)) { const l=tell('n:'+T.next.id, hallNeighborLine()); if (l) return l; }
@@ -4042,12 +4042,45 @@ function bindStake(k, render){
    ===================================================================== */
 const sday2 = () => dayNum(today());
 
+/* ---------- v1.138 bad-luck guarantee for story finds ----------
+   A story step that waits on a lucky find never leaves you waiting long. SY.luck[key] = { n, have }: n is how many tries
+   (boat trips, or days for moonpearls) have gone by since you last found one while the story wanted it, and have is how many
+   you held at the last try. Each empty try adds LUCK[key].step to the odds, and once n reaches LUCK[key].max the next try
+   always has one. A try that came up but you sailed home without it still counts as empty, so missing a find never loses it.
+   n goes back to 0 as soon as the bag shows one more than last time, and the whole entry is dropped once nothing is wanted. */
+const LUCK = { relic:{ step:0.2, max:2 }, chart:{ step:0.2, max:2 }, pearl:{ step:0.35, max:2 } };
+const luckSt = () => SY ? SY.luck || (SY.luck={}) : {};
+// start counting from now (a fresh ask). An entry that was never started belongs to a save from before the guarantee,
+// where the player may have been looking for a while, so its first try is a sure one.
+function luckStart(key, have){ const L=luckSt(); if (!L[key]) L[key]={ n:0, have }; }
+function luckRoll(key, base, have){ const L=luckSt(), C=LUCK[key]; let o=L[key];
+  if (!o) o=L[key]={ n:C.max, have };
+  if (have>o.have) o.n=0; o.have=have;
+  const hit = o.n>=C.max || Math.random() < base + o.n*C.step;
+  o.n++; return hit; }
+const luckDone = key => { if (VISIT || GUEST || TRIP || !SY || !SY.luck) return; delete SY.luck[key]; };
+// moonpearls the story is waiting on: three for the lighthouse lamp, and one for Marlo's lens while the wreck's cabin is dark
+function pearlsWanted(){ const L=SY && SY.light, W0=SY && SY.wreck; let n=0;
+  if (L && L.st!=='lit') n+=3;
+  if (W0 && wreckOpen('hold') && !wreckOpen('cabin') && !countItem('wrecklens') && W0.lens!==1 && W0.lens!==2) n+=1;
+  return n; }
+const pearlHave = () => countItem('moonpearl')+S.ground.filter(g=>g.id==='moonpearl').length;
+// once a day (rollDay): a moonpearl on the beach if the guarantee says so. True if one washed up.
+function pearlLuck(key){ if (VISIT || TRIP || GUEST) return false; const want=pearlsWanted(); if (!want){ luckDone('pearl'); return false; }
+  const have=pearlHave(); if (have>=want || !luckRoll('pearl', 0, have)) return false;
+  const p=beachSpot(mulberry32(hashStr(key+':pearlluck:'+S.seed))); if (!p) return false;
+  S.ground.push({ id:'moonpearl', x:p[0], z:p[1], beach:true }); return true; }
+// Barley's mill wants 3 bolts of sailcloth for its sails: how many you still need (0 once the sails are made or on their way)
+function sailclothWanted(){ const M0=SY && SY.mill; if (!M0 || M0.st!=='sails' || M0.mainDay!=null || countItem('millsails') || (SY.shop && SY.shop.comm && SY.shop.comm.id==='millsails')) return 0;
+  return Math.max(0, 3-countItem('sailcloth')); }
+const relicHave = () => Object.keys(RELIC_THEME).reduce((a,id)=>a+countItem(id), 0);
+
 /* ---------- relics ---------- */
 const RELIC_THEME = { relic_acorn:'orchard', relic_leystone:'shipwreck', relic_frostpine:'frost', relic_amber:'fossil', relic_moonsap:'moonlit', relic_coralcrown:'coral', relic_starglass:'moonlit' };
 const relicSt = () => { const R=SY.relic || (SY.relic={}); R.att=R.att||{}; R.free=R.free||{}; return R; };
 const andList = L => L.length>1 ? L.slice(0,-1).join(', ')+' and '+L[L.length-1] : (L[0]||'');
 const relicMissing = q => (q.Qd.relics||[]).filter(id=>countItem(id)<1);
-function relicAttune(q){ const R=relicSt(), fresh=[]; for (const id of relicMissing(q)){ R.att[id]=true; if (!R.free[id]){ R.free[id]=true; fresh.push(id); } } return fresh; }
+function relicAttune(q){ const R=relicSt(), fresh=[]; for (const id of relicMissing(q)){ R.att[id]=true; if (!R.free[id]){ R.free[id]=true; fresh.push(id); } } if (fresh.length) luckStart('relic', relicHave()); return fresh; }
 function relicLines(miss, fresh){ if (!miss.length) return [];
   const L=[`The old land sleeps deep. To wake it I need things that remember it: ${andList(miss.map(id=>'a '+ITEMS[id].name))}. Such things wash up on the far isles, if one has patient eyes.`];
   if (fresh.length) L.push(fresh.length>1 ? 'Here. Tickets from Skipper Wick. He owes me a favor, and those are the isles I\'d start with.' : 'Here. A ticket from Skipper Wick. He owes me a favor, and that\'s the isle I\'d start with.');
@@ -4055,13 +4088,13 @@ function relicLines(miss, fresh){ if (!miss.length) return [];
 function relicGifts(fresh, done){ for (const id of fresh){ const t='ticket_'+RELIC_THEME[id]; if (!ITEMS[t]) continue; const r=addItem(t); if (r) itemToast(t, r==='new', 'Received'); else dropNear(t, player.pos, 1.2); } save(); if (done) done(); }
 // the relics you're looking for right now (Wendell has asked, you don't have them yet)
 function wantedRelics(){ if (VISIT || GUEST || TRIP || !S.magic || !S.magic.tower) return []; const q=isleQuest(); if (!q || !q.asked) return []; const R=relicSt(); return (q.Qd.relics||[]).filter(id=>R.att[id] && countItem(id)<1); }
-// is one buried on the island you're about to sail to? Its own kind of isle 60%, another themed isle 15%, a plain one 5%
-function rollTripRelic(theme){ const want=wantedRelics(); if (!want.length) return null; const own=want.filter(id=>RELIC_THEME[id]===theme), r=Math.random(), any=()=>want[Math.floor(Math.random()*want.length)];
-  if (want.includes('relic_starglass') && VY.SPECIAL[theme]) return 'relic_starglass';   // v1.41 starglass falls on every rare and legendary isle while Wendell wants it
-  if (own.length>1) return r<0.6 ? own[Math.floor(Math.random()*own.length)] : null;
-  if (own.length) return r<0.6 ? own[0] : null;
-  if (theme && theme!=='plain') return r<0.15 ? any() : null;
-  return r<0.05 ? any() : null; }
+// is one buried on the island you're about to sail to? Its own kind of isle 60%, another themed isle 15%, a plain one 5%,
+// plus the bad-luck guarantee (LUCK.relic): 20% more for each trip since your last find, and the third such trip always has one
+function rollTripRelic(theme){ const want=wantedRelics(); if (!want.length){ luckDone('relic'); return null; }
+  const own=want.filter(id=>RELIC_THEME[id]===theme), pick=L=>L[Math.floor(Math.random()*L.length)], have=relicHave();
+  if (want.includes('relic_starglass') && VY.SPECIAL[theme]){ luckRoll('relic', 1, have); return 'relic_starglass'; }   // v1.41 starglass falls on every rare and legendary isle while Wendell wants it
+  const base = own.length ? 0.6 : theme && theme!=='plain' ? 0.15 : 0.05;
+  return luckRoll('relic', base, have) ? pick(own.length ? own : want) : null; }
 // on the trip island: a rune stone, and the relic buried at its foot
 function setupRelic(){
   const id=BOOT.trip && BOOT.trip.relic; if (!id || !ITEMS[id] || !id.startsWith('relic_')) return;
@@ -4869,7 +4902,7 @@ function makeWreckRoom(){
     new Thing('wgate', ox, oz+bz[k]+0.6, 0.5, new THREE.Group(), ()=>wreckOpen(k)?null:'Look', ()=>{
       if (wreckOpen(k)) return; const have=countItem(id)>=n;
       dialog('The wreck', 420, [txt, ...(k==='vault' && countItem(id) && !have ? [`You have ${countItem(id)} of the four pieces.`] : [])], null, have ? [
-        { label:lab, fn:()=>{ if (noEdit() || countItem(id)<n) return; removeItem(id, n); (SY.wreck.layers=SY.wreck.layers||{})[k]=true; save(); wreckGates(); Snd.fanfare(); toast(k==='vault'?'The vault is open!':`The ${k} is open!`, null, 'new', k==='vault'?'There\'s a strongbox at the back.':'Look around for salvage and pages.');
+        { label:lab, fn:()=>{ if (noEdit() || countItem(id)<n) return; removeItem(id, n); (SY.wreck.layers=SY.wreck.layers||{})[k]=true; if (k==='cabin') luckStart('chart', countItem('chartpiece')); if (k==='hold') luckStart('pearl', pearlHave()); save(); wreckGates(); Snd.fanfare(); toast(k==='vault'?'The vault is open!':`The ${k} is open!`, null, 'new', k==='vault'?'There\'s a strongbox at the back.':'Look around for salvage and pages.');
             if (k==='vault'){ SY.antiq=SY.antiq||{ st:'pending', day:sday2() }; save(); } } },
         { label:'Not yet', alt:true, fn:()=>{} } ] : null); }, { solid:false, reach:1.6 }); }
   // salvage and logbook pages
@@ -4930,9 +4963,11 @@ function wreckPemberton(k, menu){
     { label:`${fg?'Make it':'Buy it'} (${fmt(CROW.clams)})`, fn:()=>{ if (noEdit()) return; if (countItem('iron')<CROW.iron || S.clams<CROW.clams){ dialog(nm, v, [countItem('iron')<CROW.iron?'Need the iron first.':'Bit short on clams.'], menu); return; } if (!canAdd('crowbar')){ toast('Your bag is full.'); return; }
         removeItem('iron', CROW.iron); S.clams-=CROW.clams; addItem('crowbar'); updateHUD(); save(); Snd.thunk(); itemToast('crowbar', true, fg?'Made':'Received'); dialog(nm, v, ['There. Mind your toes.'], menu); } },
     { label:'Not yet', alt:true, fn:menu } ]) }]; }
-// chart pieces wash up on trip islands once the cabin is open: Shipwreck Cove half the time, a themed isle 15%, a plain one 6%
-function rollTripChart(theme){ const W0=SY.wreck; if (VISIT || GUEST || !W0 || !wreckOpen('cabin') || wreckOpen('vault') || countItem('chartpiece')>=CHARTS) return false; const r=Math.random();
-  return theme==='shipwreck' ? r<0.5 : theme && theme!=='plain' ? r<0.15 : r<0.06; }
+// chart pieces wash up on trip islands once the cabin is open: Shipwreck Cove half the time, a themed isle 15%, a plain one 6%,
+// plus the bad-luck guarantee (LUCK.chart): 20% more for each trip since your last piece, and the third such trip always has one
+function rollTripChart(theme){ const W0=SY.wreck; if (VISIT || GUEST) return false;
+  if (!W0 || !wreckOpen('cabin') || wreckOpen('vault') || countItem('chartpiece')>=CHARTS){ luckDone('chart'); return false; }
+  return luckRoll('chart', theme==='shipwreck' ? 0.5 : theme && theme!=='plain' ? 0.15 : 0.06, countItem('chartpiece')); }
 function setupTrip3(){
   const T=BOOT.trip||{}; if (!TRIP) return;
   const place=(tag, fn)=>{ const r=tripRand(tag); for (let k=0;k<300;k++){ const a=r()*TAU, d=islandR(a)*(0.84+r()*0.12), x=Math.cos(a)*d, z=Math.sin(a)*d; if (!isBeach(x,z) || !walkable(x,z) || Math.hypot(x-DOCK.x0,z-DOCK.z)<12 || blocked(x,z,0.8)) continue; return fn(x,z); } };
@@ -5224,7 +5259,7 @@ const charterReady = () => charterReqs().every(r=>r[1]);
 function hall4Choices(k, menu){ if (VISIT || GUEST || TRIP) return []; const v=k.voice, C=SY.charter;
   if (!C && charterReady()) return [{ label:'You look pleased with yourself', fn:()=>{ if (noEdit()) return; SY.charter={ st:'project', since:sday2() }; save(); Snd.jingle();
       dialog(k.name, v, ['I was going through the town books last night, dear, and I had a little cry.','A trawler in the bay. A workshop. Tea on the terrace, a light on the bluff, a forge in the crags. And ten of us!','I think we\'ve become a real town. A charter would make it official.','Half a million clams, fifty planks, twenty iron fittings and ten jars of honey for the seal. It\'s in the town projects whenever you\'re ready.'], menu); } }];
-  // v1.138 "What's next for the town?" moved under Chat, "How's the town?" (hallTownLines)
+  // v1.139 "What's next for the town?" moved under Chat, "How's the town?" (hallTownLines)
   if (C && C.st==='done' && !C.plaque){ return [{ label:'The charter', fn:()=>{ if (noEdit()) return; if (!canAdd('charterplaque')){ dialog(k.name, v, ['Make a little room in your bag, dear. I have something for you.'], menu); return; }
       C.plaque=true; giveItem('charterplaque'); dialog(k.name, v, ['A copy of the charter, on brass. Everyone on the island signed it. Look, there\'s your name, at the top.'], menu); } }]; }
   return []; }
@@ -7527,12 +7562,16 @@ function rollDay(){
     for (let k=1;k<nRare;k++){ if (rr()<RARE_ODDS.beachPearl){ const p=beachSpot(rr); if (p) S.ground.push({ id:'moonpearl', x:p[0], z:p[1], beach:true }); }
       const pl=randomPlan(rr); if (pl && rr()<RARE_ODDS.bottlePlan){ const p=beachSpot(rr); if (p) S.ground.push({ id:pl, x:p[0], z:p[1], beach:true, bottle:true }); } }
     if (S.day.peddler && plan && c<RARE_ODDS.peddlerPlan) S.day.pplan=randomPlan(rr);
-    if (S.day.peddler && !TRIP && rr()<SAILCLOTH_ODDS) S.day.pstock=[...S.day.pstock, 'sailcloth'];   // v1.39 a bolt of sailcloth about 1 visit in 3
+    if (S.day.peddler && !TRIP){ const lucky=rr()<SAILCLOTH_ODDS, need=VISIT ? 0 : sailclothWanted();   // v1.39 a bolt of sailcloth about 1 visit in 3
+      if (lucky || need) S.day.pstock=[...S.day.pstock, ...Array(Math.max(1, need)).fill('sailcloth')]; }   // v1.138 every visit, as many bolts as the mill still needs, while it wants sails
     { const sc=EN.dailyScroll(rr); if (sc){ const p=beachSpot(rr); if (p) S.ground.push({ id:sc, x:p[0], z:p[1], beach:true, bottle:true }); } }   // v1.40 a scroll in a bottle
     if (S.day.peddler){ const ps=EN.peddlerScroll(rr); if (ps) S.day.pscroll=ps; }
     // once Marlo asks for the Saltwren's portholes, one washes up on the beach each day until you have three
     { const W0=S.story && S.story.wreck; if (!VISIT && !TRIP && W0 && W0.portAsk && !W0.glass && !W0.bell){ const have=countItem('porthole')+S.ground.filter(g=>g.id==='porthole').length;
         if (have<PORTHOLES){ const p=beachSpot(mulberry32(hashStr(key+':porthole:'+S.seed))); if (p) S.ground.push({ id:'porthole', x:p[0], z:p[1], beach:true }); } } }
+    // v1.138 bad-luck guarantee for moonpearls the story is waiting on (LUCK.pearl): 35% more each day since your last one,
+    // and the third such day one always washes up. Its own stream, so nothing else shifts.
+    pearlLuck(key);
     // a yarn colour pack in a bottle, now and then, once you have a sewing machine (its own stream, so nothing else shifts)
     if (!VISIT && !TRIP && S.craft){ const yr=mulberry32(hashStr(key+':yarn:'+S.seed)), left=SX.packsToFind(), owns=countItem('sewmachine')>0 || S.placed.some(p=>p.id==='sewmachine');
       if (left.length && owns && !S.ground.some(g=>String(g.id).startsWith('yarnpack_')) && yr()<YARN_BOTTLE_ODDS){ const p=beachSpot(yr); if (p) S.ground.push({ id:'yarnpack_'+left[Math.floor(yr()*left.length)], x:p[0], z:p[1], beach:true, bottle:true }); } } }   // v1.40 now and then Fennick has an enchanting scroll (rolled last, so nothing above shifts)
@@ -8658,7 +8697,7 @@ function keeperChat(k, back){
   const l=voicePick('kc:'+k.id, L, talkCtx({ bond:keeperBond(k.id) })) ?? stripTags(L[0]);
   seen.push(1); save(); dialog(k.name, k.voice, [ktfill(l)], back); }
 // v1.129 Clementine, Thistle and Wendell answer questions too; their middle question fits their work
-// v1.138 o.shop: a function giving the live answer to their work question (Clementine's town news)
+// v1.139 o.shop: a function giving the live answer to their work question (Clementine's town news)
 function keeperChatChoice(k, back, o={}){ const V=VO.KEEPER_VOICE[k.id]||{}, C=(TALK.KEEPER_CHAT[k.id]||V.chat) ? true : false, A0=TALK.KEEPER_ASK[k.id]||V.ask; if (!C && !A0) return [];
   const A=A0 && o.shop ? { ...A0, get shop(){ return o.shop(); } } : A0;
   const menu=()=>{ const say=lines=>dialog(k.name, k.voice, lines.map(ktfill), menu);
@@ -8989,7 +9028,7 @@ function talkSkipperHome(){
       try { if (BOOT.flush) await BOOT.flush(); } catch(e){}
       setTimeout(()=>location.reload(), 600); });
   };
-  if (ISLE_K.includes('bluff') && !SY.light && CAN_EDIT && !VISIT && !GUEST){ SY.light={ st:'parts', lens:0, d:sday() }; save();   // v1.38 Wick's dream
+  if (ISLE_K.includes('bluff') && !SY.light && CAN_EDIT && !VISIT && !GUEST){ SY.light={ st:'parts', lens:0, d:sday() }; luckStart('pearl', pearlHave()); save();   // v1.38 Wick's dream
     dialog(nm, v, ['See that old lighthouse up on the bluff? I\'ve been staring at it all week.','A lit lighthouse and I could take folks out after dark. The far isles look different at night.',`It'd want a new lens. Marlo knows glass. ${holderName('shop')} could build a frame. And the old keepers burned moonpearls, three at a time.`], ()=>talkSkipperHome()); return; }
   dialog(nm, v, [sideSay('wick', 'greet') || 'Ahoy! Fancy a trip? I know a lot of little islands out there.', `Somewhere new costs ${fmt(TRIP_FEE)} clams. Got a ticket? I\'ll take you right where it says.`], null, [
     { label:`Somewhere new (${fmt(TRIP_FEE)})`, fn:()=>go(null, null) },
@@ -11931,6 +11970,7 @@ window.__game.tether = { TQ, matCount, matTake, sortList, cookMax:r=>cookMax(r),
 window.__game.v181 = { moveYaw, followCam, snapNorth, camIn, camOut, get outYaw(){ return outYaw; }, get moveFrame(){ return moveFrame; }, OUT_KEEP };   // v1.81 test hooks
 window.__game.gfx = { low:()=>lowGfx(), set:setGfx, renderer, OUT, World, player, sun, clouds, rainGeo, snowGeo, puff, parts, COVER_CHUNKS, applyCover, streaming:()=>updateStreaming(0,0), precip:dt=>updatePrecip(dt,0) };   // v1.123 graphics Low or High (tests)
 window.__game.v1135 = { onStump, stumpDugOut, STUMP_CLEAR, trees, get ents(){ return ents; } };   // v1.135 no wild tree on a stump (tests)
+window.__game.v1138 = { LUCK, addItem, countItem, luckRoll, luckStart, luckDone, get luck(){ return SY.luck; }, relicHave, relicAttune, rollTripRelic, rollTripChart, pearlsWanted, pearlHave, pearlLuck, sailclothWanted, wantedRelics, isleQuest, RELIC_THEME };   // v1.138 bad-luck guarantee
 window.__game.v1137 = { ripeYield, Plant, Tree, plantEnts, trees, CROPS, PLANTS, get ground(){ return S.ground; } };   // v1.137 chopping and digging drop what was on the plant (tests)
-window.__game.v1138 = { talkHall, hallNews, hallTownLines, hallNeighborLine, HALL_COST, HALL_NAMES, dayKeyOf, today, dayNum, RESIDENTS, charterReqs, get GUEST(){ return GUEST; }, get dlg(){ return dlgState; } };   // v1.138 Clementine's quicker talk (tests)
+window.__game.v1139 = { talkHall, hallNews, hallTownLines, hallNeighborLine, HALL_COST, HALL_NAMES, dayKeyOf, today, dayNum, RESIDENTS, charterReqs, get GUEST(){ return GUEST; }, get dlg(){ return dlgState; } };   // v1.139 Clementine's quicker talk (tests)
 window.__game.v1130 = { ORC, orchTick, orchAll, orchLeft, orchWhere, orchFrame, orchCollect, orchStart, orchMore, orchSimDay, orchExtend, orchApply, orchCap, orchTier, orchRoom, orchGain, orchMigrate, orchLine, orchFruitEnts, orchAnyTree, incEnts, incOf, talkIncome, refreshIncome, trees, plantEnts, ISLES, Picker, sday, get guest(){ return GUEST; }, get dlg(){ return dlgState; } };   // v1.130 Russet's rounds: tests

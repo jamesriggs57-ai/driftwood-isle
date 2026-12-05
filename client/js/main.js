@@ -2682,7 +2682,7 @@ const KEEPER_GAP=3;   // v1.58 a keeper (Gill, Hollis, Russet, Quill) turns up a
 const STORY_ORDER=['barley','wren','tobin','hazel','marigold'];
 const lastNewDay = () => { const T=S.town; return Math.max(T.lastNew ?? -1e9, T.last ? dayNum(T.last) : -1e9); };
 const townCap = () => (S.town.hall||0)>=1 ? TOWN_MAX : Math.max(START_RES.length, Math.min(TOWN_MAX, S.town.res.length));
-/* v1.141 where a newcomer's house can stand. Picking a plot used to look at the shops, paths, gardens and anything solid,
+/* v1.140 where a newcomer's house can stand. Picking a plot used to look at the shops, paths, gardens and anything solid,
    but not at the story places (the hot spring pool has no walls, so a house could go half on it), the people you fund,
    fences, bridges to the isles, new land's water or the room kept free around buildings that grow. Now every one of those is
    checked. homeProblem(x, z, id, true) is the full check used when a plot is picked; homeProblem(..., false) only looks for
@@ -6793,7 +6793,7 @@ function moveProblem(x, z, key, B=moveBody(key)){
     if (!hasR && bodyDist(B,x,z,e.pos.x,e.pos.z) < (e.kind==='rhome'?3.2:e.kind==='plot'?2.6:e.r+0.6)+BLD_GAP) return no(`Too close to ${bldName(e.kind, e)}.`, e.pos.x, e.pos.z);
     const d = e.kind==='rhome' ? doorOf(e) : e.doorPt; if (d && bodyDist(B,x,z,d[0],d[1])<1.4) return no(`That would block the door of ${bldName(e.kind, e)}.`, d[0], d[1]); }
   for (const k of INC_IDS){ const at=S.income[k] && S.income[k].at; if (!at || 'inc:'+k===key) continue; if (bodyDist(B,x,z,at[0],at[1])<2.4) return no('Too close to '+INCOME[k].who+'.', at[0], at[1]); }
-  // v1.141 the hot spring, the steaming ground, the glade's stones and the coral tank have no walls, so they're checked here; an islander's
+  // v1.140 the hot spring, the steaming ground, the glade's stones and the coral tank have no walls, so they're checked here; an islander's
   // house also keeps clear of the room each story place needs (one that isn't built yet would go up on top of it)
   for (const [sx,sz,r,nm] of (RESIDENTS.some(R=>R.id===key) ? storyRooms() : siteSpots())) if (bodyDist(B,x,z,sx,sz)<r+0.5) return no('Too close to '+nm+'.', sx, sz);
   // the new front door has to open onto ground you can walk on
@@ -9070,7 +9070,7 @@ function anonDonation(r){
 // The museum grows overnight once the collection outgrows it
 function museumGrowCheck(){ if ((museumNeeds().length || museumTierNow()>(S.museum.tier||0)) && !S.museum.grow){ S.museum.grow=1; save(); return true; } return false; }
 if (!TRIP){ initTownBuildings(); applyTown();
-  // v1.141 a house or plot that ended up on something (the hot spring, a garden, another house...) moves to the nearest spot that fits
+  // v1.140 a house or plot that ended up on something (the hot spring, a garden, another house...) moves to the nearest spot that fits
   const shifted=fixHomeSpots(); HOMES_SHIFTED.push(...shifted); if (shifted.length) setTimeout(()=>toast(shifted.length===1 ? `${shifted[0].name}'s house was too close to ${shifted[0].why}, so it moved a little way over.` : `${shifted.map(m=>m.name).join(', ')} had houses too close to other things, so they moved a little way over.`, null, 'new'), 3200); }
 /* v1.113 December on the island (holiday.js): lights on roofs and trees, a little snow on some roofs, more every day till Christmas.
    Your own house is lit as soon as an islander gives you holiday lights. */
@@ -12031,7 +12031,7 @@ window.__game.sewMachine = { open:()=>SX.open(), choices:()=>SX.keeperChoices({ 
 // v1.26 test hooks
 window.__game.v198 = { sharesNewDay, shareRoll, shareRange, townGrowth, shareWaiting, shareChoices, investBox, doInvest, talkShop };
 window.__game.v1104 = { mainland, mainlandSay, mainlandNote, forgeUp, workshopUp, shortOf, boatNeed, bathMarlo, reefHallMarlo, wreckMarlo, wreckPemberton, wreckAct, millAct, story3Choices, PIPE, REEF_TANK, TEA_PROJECT, POST_PROJECT, BATH_PROJECT, BATH_UP, proj3HTML, teaProjectHTML, addItem, countItem, dreamHolder, sday2, wreckMarloFn:wreckMarlo, get dlg(){ return dlgState; }, get SY(){ return SY; } };
-window.__game.v1141 = { HOMES_SHIFTED, homeProblem, homeCrowded, homeGround, homeFits, findHomeSpot, nearHomeSpot, moveHome, readyHome, fixHomeSpots, storyRooms, siteSpots, STORY_ROOM, HOME_FOOT, get SY(){ return SY; }, RESIDENTS, PLACES, KEEPOUT, RECTS, moveProblem, storySpot, claimSpot, placeVents, refreshStory3, refreshStory2, refreshStory4, get residents(){ return residents; }, residentHomes, plotEnts, get ents(){ return ents; }, livesHere, townNewDay, applyTown };
+window.__game.v1140 = { HOMES_SHIFTED, homeProblem, homeCrowded, homeGround, homeFits, findHomeSpot, nearHomeSpot, moveHome, readyHome, fixHomeSpots, storyRooms, siteSpots, STORY_ROOM, HOME_FOOT, get SY(){ return SY; }, RESIDENTS, PLACES, KEEPOUT, RECTS, moveProblem, storySpot, claimSpot, placeVents, refreshStory3, refreshStory2, refreshStory4, get residents(){ return residents; }, residentHomes, plotEnts, get ents(){ return ents; }, livesHere, townNewDay, applyTown };
 window.__game.v126 = { townNewDay, applyTown, findHomeSpot, claimHomeSpot, townCap, incomeNewDay, refreshIncome, talkIncome, incCollect, incOf, INCOME, incEnts, openMap, talkSkipperHome, talkSkipperTrip, tripGoHome, tripRecap, storyWho, askToLeave, canAskToLeave, pitchOnBuy, merchantDay, get peddler(){ return peddler; }, get skipper(){ return skipper; }, newSquares, LOAN_MAX_SQ, TRIP, TRIP_THEME, residents, residentHomes, plotEnts, KEEPOUT, Q, PATHS, camTarget, updateCamera, set camDist(v){ camDist=v; }, get camDist(){ return camDist; }, set camYaw(v){ camYaw=v; } };
 window.__game.LETTERS = LETTERS;
 window.__game.v147 = { makeTowerRooms, towerFloor, towerRoof, get balcony(){ return TB; }, towerHello, openEyepiece, refreshTowerLook, outdoors, get towerL(){ return towerL; }, get topL(){ return topL; }, get wizard(){ return wizard; }, get tower(){ return towerEnt; }, TW };   // v1.47 test hooks

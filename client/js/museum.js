@@ -506,8 +506,11 @@ export function buildTank(group, len, have){
       const A={ m, ph:r()*TAU, w:0.25+r()*0.25, ax:len/2-0.25-(SIZE_ROOM[it.size]||0.28)/2, az:Dp/2-0.22, y: bottom?0.12+m.userData.h/2+0.04:0.3+r()*(hgt-0.7), bob:r()*TAU, bottom };
       anims.push((t)=>{ const s=t*A.w+A.ph, x=Math.sin(s)*A.ax, z=Math.sin(s*2+A.bob)*A.az*0.6, dx=Math.cos(s)*A.ax, dz=Math.cos(s*2+A.bob)*A.az*1.2;
         A.m.position.set(x, A.y+(A.bottom?0:Math.sin(t*0.9+A.bob)*0.06), z); A.m.rotation.y=Math.atan2(-dz,dx); const tl=A.m.userData.u.tail; if (tl) tl.rotation.y=Math.sin(t*7+A.ph)*0.35; if (A.m.userData.u.idle) A.m.userData.u.idle(t); }); }
-    else { const w=bugMove(it), m=wrapModel(id, it.model.w ? (BUG_SIZE[w]||0.2) : bugLen(it)*0.25); m.userData.live=true; inner.add(m); const fly=['fly','moth','dragon'].includes(w)||(w==='beetle'&&it.model.glow);
-      const px=(r()-0.5)*(len-0.5), pz=(r()-0.3)*(Dp-0.4)*0.6; const A={ m, ph:r()*TAU, fly, base:new THREE.Vector3(px, 0.12+m.userData.h/2+(fly?0.35+r()*0.5:0), pz), rot:r()*TAU };
+    else { const w=bugMove(it), sz=it.model.w ? (BUG_SIZE[w]||0.2) : bugLen(it)*0.25, m=wrapModel(id, sz); m.userData.live=true; inner.add(m); const fly=['fly','moth','dragon'].includes(w)||(w==='beetle'&&it.model.glow);
+      // v1.140 kept inside the glass: room for the bug turning and flapping (hs) and for how far a flyer drifts
+      const hs=sz*0.6+0.03, mx=len/2-0.04-hs-(fly?0.3:0), z0=-Dp/2+0.04+hs+(fly?0.12:0), z1=Dp/2-0.02-hs-(fly?0.12:0), ytop=hgt-m.userData.h/2-sz*0.5-(fly?0.1:0.02);
+      const cl=(v,a,b)=>Math.min(b,Math.max(a,v));
+      const px=cl((r()-0.5)*(len-0.5), -mx, mx), pz=cl((r()-0.3)*(Dp-0.4)*0.6, z0, z1); const A={ m, ph:r()*TAU, fly, base:new THREE.Vector3(px, Math.min(ytop, 0.12+m.userData.h/2+(fly?0.35+r()*0.5:0)), pz), rot:r()*TAU };
       m.position.copy(A.base); m.rotation.y=A.rot;
       anims.push((t)=>{ const wings=A.m.userData.u.wings||[];
         if (A.fly){ A.m.position.set(A.base.x+Math.sin(t*0.5+A.ph)*0.3, A.base.y+Math.sin(t*1.3+A.ph)*0.08, A.base.z+Math.sin(t*0.8+A.ph)*0.12); A.m.rotation.y=A.rot+Math.sin(t*0.5+A.ph)*0.8;
@@ -545,7 +548,7 @@ export function freeTank(root){ for (const g of root.userData.merged||[]) g.disp
    Sizes are given for the room tank and multiplied up for the big view. */
 function ribbon(parent, h, w, color, x, z, anims, ph, segs=10, sway=0.08){
   const geo=new THREE.PlaneGeometry(w, h, 1, segs); geo.translate(0,h/2,0); const base=geo.attributes.position.array.slice();
-  const m=new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, side:THREE.DoubleSide, roughness:0.7 })); m.position.set(x,0,z); m.rotation.y=ph; m.castShadow=true; m.userData.live=true; parent.add(m);
+  const m=new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, side:THREE.DoubleSide, roughness:0.7 })); m.position.set(x,0,z); m.rotation.y=ph; m.castShadow=true; m.userData.live=true; m.userData.sway=sway*h; parent.add(m);
   anims.push((t)=>{ const p=geo.attributes.position.array; for (let i=0;i<p.length;i+=3){ const y=base[i+1], k=Math.max(0,y/h)**1.4; p[i]=base[i]+Math.sin(t*0.9+y*1.6/h*3+ph)*sway*k*h; p[i+2]=base[i+2]+Math.cos(t*0.7+y*2/h+ph)*sway*0.5*k*h; } geo.attributes.position.needsUpdate=true; });
   return m; }
 function flowerAt(parent, x, z, h, s, color, r){ const st=mk(G.cyl(0.012*s,0.016*s,h,5), M(0x4f8a3a), x,h/2,z,parent);
@@ -554,9 +557,9 @@ function flowerAt(parent, x, z, h, s, color, r){ const st=mk(G.cyl(0.012*s,0.016
   return head.position.clone().add(new THREE.Vector3(0,0.02*s,0)); }
 function tankProps(P, theme, len, Dp, hgt, r, anims, mode){
   const S = mode==='view' ? 1 : 0.2;   // the view's tank is 12 wide; the hall's is ~2-3
-  const perches=[]; const X=()=> (r()-0.5)*(len-0.3*S*5), Z=()=> -Dp/2+0.15+r()*(Dp*0.45);
-  const rock=(x,z,s,c=0x8a8a84)=>{ const m=mk(G.dod(s), MF(c), x,s*0.45,z,P); m.scale.set(1.2,0.7+r()*0.4,1); m.rotation.y=r()*TAU; return m; };
-  const pebble=(x,z,s,c)=>{ const m=mk(G.sph(s,10,8), M(c,{roughness:0.5}), x,s*0.4+0.12*(mode==='room'?1:0),z,P); m.scale.set(1.2,0.55,1); m.rotation.y=r()*TAU; return m; };
+  const perches=[], loose=[], keep=o=>{ loose.push(o); return o; }; const X=()=> (r()-0.5)*(len-0.3*S*5), Z=()=> -Dp/2+0.15+r()*(Dp*0.45);
+  const rock=(x,z,s,c=0x8a8a84)=>{ const m=mk(G.dod(s), MF(c), x,s*0.45,z,P); m.scale.set(1.2,0.7+r()*0.4,1); m.rotation.y=r()*TAU; return keep(m); };
+  const pebble=(x,z,s,c)=>{ const m=mk(G.sph(s,10,8), M(c,{roughness:0.5}), x,s*0.4+0.12*(mode==='room'?1:0),z,P); m.scale.set(1.2,0.55,1); m.rotation.y=r()*TAU; return keep(m); };
   const fy = mode==='room' ? 0.12 : 0;   // floor height
   const grpAt=(y)=>{ const q=new THREE.Group(); q.position.y=y; P.add(q); return q; };
   const F=grpAt(fy);
@@ -564,27 +567,27 @@ function tankProps(P, theme, len, Dp, hgt, r, anims, mode){
     const nr=mode==='view'?9:4; for (let i=0;i<nr;i++) rock.call(null, X(), Z(), (0.25+r()*0.45)*S*(theme==='ocean'?1.2:1), theme==='ocean'?0x6a6a7a:0x8a8478).position.y+=fy;
     if (theme==='river'||theme==='pond') for (let i=0;i<(mode==='view'?40:12);i++){ const m=pebble(X(), (r()-0.5)*Dp*0.8, (0.06+r()*0.1)*S*1.5, [0x9a948a,0x7a7468,0xb0a898,0x6a6050][i%4]); m.position.y+= (mode==='room'?0:0); }
     const nPl = mode==='view'?14:6;
-    if (theme==='coast') for (let i=0;i<nPl;i++) ribbon(F, (2.4+r()*2.6)*S, 0.3*S, [0x6a7a2a,0x8a7a2a,0x5a6a28][i%3], X(), Z(), anims, r()*TAU, 10, 0.06);
-    if (theme==='river') for (let i=0;i<nPl;i++) ribbon(F, (1.4+r()*2.4)*S, 0.12*S, [0x4a8a3a,0x5a9a4a][i%2], X(), Z(), anims, r()*TAU, 8, 0.12);
+    if (theme==='coast') for (let i=0;i<nPl;i++) keep(ribbon(F, (2.4+r()*2.6)*S, 0.3*S, [0x6a7a2a,0x8a7a2a,0x5a6a28][i%3], X(), Z(), anims, r()*TAU, 10, 0.06));
+    if (theme==='river') for (let i=0;i<nPl;i++) keep(ribbon(F, (1.4+r()*2.4)*S, 0.12*S, [0x4a8a3a,0x5a9a4a][i%2], X(), Z(), anims, r()*TAU, 8, 0.12));
     if (theme==='pond'){ for (let i=0;i<nPl;i++){ const x=X(), z=Z(), h=(3.5+r()*1.8)*S; mk(G.cyl(0.03*S,0.05*S,h,5), M(0x5a7a34), x,h/2,z,F); if (i%2) mk(G.cap(0.09*S,0.4*S,4,8), M(0x5a3a22), x,h*0.82,z,F); }
-      for (let i=0;i<(mode==='view'?9:4);i++){ const pad=noShadow(mk(new THREE.CircleGeometry((0.45+r()*0.4)*S, 20, 0.3, TAU-0.5), new THREE.MeshStandardMaterial({ color:0x4a8a3a, side:THREE.DoubleSide, roughness:0.6 }), X(), hgt-(mode==='room'?0.1:0.06), (r()-0.5)*Dp*0.8, P)); pad.rotation.x=-Math.PI/2; pad.rotation.z=r()*TAU;
+      for (let i=0;i<(mode==='view'?9:4);i++){ const pad=noShadow(mk(new THREE.CircleGeometry((0.45+r()*0.4)*S, 20, 0.3, TAU-0.5), new THREE.MeshStandardMaterial({ color:0x4a8a3a, side:THREE.DoubleSide, roughness:0.6 }), X(), hgt-(mode==='room'?0.1:0.18), (r()-0.5)*Dp*0.8, P)); pad.rotation.x=-Math.PI/2; pad.rotation.z=r()*TAU;
         if (i%3===0){ const f=new THREE.Group(); f.position.copy(pad.position).add(new THREE.Vector3(0,0.02,0)); P.add(f); for (let k=0;k<8;k++){ const a=k/8*TAU, p=mk(G.sph(0.09*S,8,6), M(k%2?0xf6c0d8:0xfff0f4), Math.cos(a)*0.08*S,0.05*S,Math.sin(a)*0.08*S,f); p.scale.set(1.4,0.6,0.6); p.rotation.y=-a; p.rotation.z=0.5; } } }
-      const lg=mk(G.cyl(0.18*S,0.22*S,len*0.35,10), M(0x4a3422), X(), 0.18*S, Z(), F); lg.rotation.z=Math.PI/2; lg.rotation.y=r(); }
+      const lg=mk(G.cyl(0.18*S,0.22*S,len*0.35,10), M(0x4a3422), X(), 0.18*S, Z(), F); lg.rotation.z=Math.PI/2; lg.rotation.y=r(); keep(lg); }
     if (theme==='ocean'){ const cc=[0xf06a7a,0xf0a040,0xb86ad0,0xf2e0a0,0x60c0b0];
-      for (let i=0;i<(mode==='view'?10:4);i++){ const x=X(), z=Z(), c=cc[i%5]; const co=new THREE.Group(); co.position.set(x,0,z); F.add(co); const br=(p,d,l,rx,rz)=>{ const m=mk(G.cyl(0.04*S*(3-d)/2,0.06*S*(3-d)/2,l*S,6), M(c), 0,0,0,p); m.geometry=m.geometry.clone(); m.geometry.translate(0,l*S/2,0); m.rotation.set(rx,0,rz); if (d<2) for (let k=0;k<2;k++){ const q=new THREE.Group(); q.position.y=l*S; m.add(q); br(q,d+1,l*0.75,(r()-0.5)*1.2,(r()-0.5)*1.2); } else mk(G.sph(0.06*S,6,5), M(c), 0,l*S,0,m); };
+      for (let i=0;i<(mode==='view'?10:4);i++){ const x=X(), z=Z(), c=cc[i%5]; const co=keep(new THREE.Group()); co.position.set(x,0,z); F.add(co); const br=(p,d,l,rx,rz)=>{ const m=mk(G.cyl(0.04*S*(3-d)/2,0.06*S*(3-d)/2,l*S,6), M(c), 0,0,0,p); m.geometry=m.geometry.clone(); m.geometry.translate(0,l*S/2,0); m.rotation.set(rx,0,rz); if (d<2) for (let k=0;k<2;k++){ const q=new THREE.Group(); q.position.y=l*S; m.add(q); br(q,d+1,l*0.75,(r()-0.5)*1.2,(r()-0.5)*1.2); } else mk(G.sph(0.06*S,6,5), M(c), 0,l*S,0,m); };
         if (i%3===2){ const bc=mk(G.sph(0.4*S,16,12), M(c,{roughness:0.9}), 0,0.2*S,0,co); bc.scale.y=0.7; } else if (i%3===1){ const fan=noShadow(mk(new THREE.CircleGeometry(0.7*S,18,0,Math.PI), new THREE.MeshStandardMaterial({ color:c, side:THREE.DoubleSide, roughness:0.8, transparent:true, opacity:0.9 }), 0,0.05,0,co)); fan.rotation.y=r()*TAU; } else br(co,0,0.7,0,0); }
-      for (let i=0;i<(mode==='view'?5:2);i++){ const an=new THREE.Group(); an.position.set(X(),0,Z()); F.add(an); for (let k=0;k<10;k++){ ribbon(an, 0.5*S, 0.05*S, 0xf8a0c0, Math.cos(k)*0.08*S, Math.sin(k)*0.08*S, anims, k, 4, 0.12); } } }
-    if (theme==='coast'){ for (const id of ['starfish','scallop','sanddollar']) if (ITEMS[id]){ const m=wrapModel(id, 0.45*S*2); m.position.set(X(), m.userData.h/2, Z()+Dp*0.25); F.add(m); } }
+      for (let i=0;i<(mode==='view'?5:2);i++){ const an=keep(new THREE.Group()); an.position.set(X(),0,Z()); F.add(an); for (let k=0;k<10;k++){ ribbon(an, 0.5*S, 0.05*S, 0xf8a0c0, Math.cos(k)*0.08*S, Math.sin(k)*0.08*S, anims, k, 4, 0.12); } } }
+    if (theme==='coast'){ for (const id of ['starfish','scallop','sanddollar']) if (ITEMS[id]){ const m=wrapModel(id, 0.45*S*2); m.position.set(X(), m.userData.h/2, Z()+Dp*0.25); F.add(keep(m)); } }
   } else {
     // terrariums
     const grass=(x,z,h,c)=>{ for (let k=0;k<5;k++){ const b=mk(G.cone(0.03*S,h,4), M(c), x+(r()-0.5)*0.15*S, h/2, z+(r()-0.5)*0.15*S, F); b.rotation.set((r()-0.5)*0.5,0,(r()-0.5)*0.5); } };
-    const mound=(x,z,s,c)=>{ const m=mk(G.sph(s,12,8), M(c,{roughness:1}), x,0,z,F); m.scale.y=0.45; };
+    const mound=(x,z,s,c)=>{ const m=mk(G.sph(s,12,8), M(c,{roughness:1}), x,0,z,F); m.scale.y=0.45; keep(m); };
     const n=mode==='view'?1:0.4;
     for (let i=0;i<18*n;i++) grass(X(), (r()-0.5)*Dp*0.8, (0.4+r()*0.7)*S, theme==='night'?0x3a5a3a:[0x5a9a3a,0x7aaa44][i%2]);
     for (let i=0;i<8*n;i++) mound(X(), (r()-0.5)*Dp*0.7, (0.3+r()*0.4)*S, theme==='night'?0x34502e:0x5f8a3a);
-    for (let i=0;i<22*n;i++){ const lf=mk(G.sph(0.1*S,6,4), M([0xc87a3a,0xa8642a,0xd8a040,0x8a6a2a][i%4]), X(), 0.01, (r()-0.5)*Dp*0.85, F); lf.scale.set(1.5,0.15,0.8); lf.rotation.y=r()*TAU; }
+    for (let i=0;i<22*n;i++){ const lf=mk(G.sph(0.1*S,6,4), M([0xc87a3a,0xa8642a,0xd8a040,0x8a6a2a][i%4]), X(), 0.01, (r()-0.5)*Dp*0.85, F); lf.scale.set(1.5,0.15,0.8); lf.rotation.y=r()*TAU; keep(lf); }
     if (mode==='view'){ const bc = theme==='night'?[0x24402c,0x2e4a30,0x1e3626]:[0x4a8a3a,0x5a9a44,0x3e7a34,0x6aaa4a];
-      for (let i=0;i<9;i++){ const bx=-len/2+0.6+i*(len-1.2)/8+(r()-0.5)*0.5, bz=-Dp/2+0.55+r()*0.5, bs=0.5+r()*0.45; const bu=new THREE.Group(); bu.position.set(bx,0,bz); F.add(bu);
+      for (let i=0;i<9;i++){ const bx=-len/2+0.6+i*(len-1.2)/8+(r()-0.5)*0.5, bz=-Dp/2+0.55+r()*0.5, bs=0.5+r()*0.45; const bu=keep(new THREE.Group()); bu.position.set(bx,0,bz); F.add(bu);
         for (let k=0;k<9;k++){ const a=r()*TAU, rr=r()*bs*0.8, lf=mk(G.sph(0.32*bs+0.1,10,8), M(bc[(i+k)%bc.length],{roughness:0.85}), Math.cos(a)*rr, 0.25+r()*bs*1.3, Math.sin(a)*rr*0.6, bu); lf.scale.set(1.3,0.7,0.9); lf.rotation.set(r(),r()*TAU,r()); } }
       for (let i=0;i<6;i++){ const fx=(r()-0.5)*(len-1), fz=-Dp*0.05+(r()-0.5)*Dp*0.5; for (let k=0;k<7;k++) ribbon(F, 0.6+r()*0.5, 0.12, theme==='night'?0x2e5034:0x4f8f3a, fx+Math.cos(k)*0.05, fz+Math.sin(k)*0.05, anims, k*0.9+r(), 6, 0.05); } }
     // a branch across the tank
@@ -593,19 +596,29 @@ function tankProps(P, theme, len, Dp, hgt, r, anims, mode){
     for (let i=1;i<=4;i++){ const p=cv.getPoint(i/4); perches.push({ p:p.clone().add(new THREE.Vector3(0,0.09*S+F.position.y,0)), kind:'branch' }); }
     for (let i=0;i<10*n;i++){ const p=cv.getPoint(0.3+r()*0.7); const lf=mk(G.sph(0.14*S,8,6), M(0x5a9a3a), p.x+(r()-0.5)*0.3*S, p.y+0.1*S, p.z+(r()-0.5)*0.3*S, F); lf.scale.set(1.6,0.25,0.8); lf.rotation.set(r()-0.5, r()*TAU, r()-0.5); }
     if (theme==='meadow'||theme==='garden'){ const cols=[0xf490b0,0xf8d850,0xffffff,0xb090f0,0xf08a50];
-      for (let i=0;i<(mode==='view'?11:4);i++){ const x=(i/(mode==='view'?10:3)-0.5)*(len-0.6*S*3)+(r()-0.5)*0.4*S, z=-Dp*0.1+(r()-0.5)*Dp*0.5; const top=flowerAt(F, x, z, (0.9+r()*1.5)*S*(mode==='view'?0.85:1), S*(mode==='view'?3.6:2.2), cols[i%5], r); perches.push({ p:top.add(new THREE.Vector3(0,F.position.y,0)), kind:'flower' }); } }
+      for (let i=0;i<(mode==='view'?11:4);i++){ const x=(i/(mode==='view'?10:3)-0.5)*(len-0.6*S*5)+(r()-0.5)*0.4*S, z=Math.max(-Dp/2+0.9*S, -Dp*0.1+(r()-0.5)*Dp*0.5); const top=flowerAt(F, x, z, (0.9+r()*1.5)*S*(mode==='view'?0.85:1), S*(mode==='view'?3.6:2.2), cols[i%5], r); perches.push({ p:top.add(new THREE.Vector3(0,F.position.y,0)), kind:'flower' }); } }
     if (theme==='garden'){ const pr=1.1*S*(mode==='view'?1:1.6); const pool=noShadow(mk(new THREE.CircleGeometry(pr, 28), new THREE.MeshStandardMaterial({ color:0x4a8ab8, roughness:0.1, metalness:0.1 }), len*0.28, 0.02, Dp*0.12, F)); pool.rotation.x=-Math.PI/2;
-      for (let k=0;k<14;k++){ const a=k/14*TAU; rock(len*0.28+Math.cos(a)*pr, Dp*0.12+Math.sin(a)*pr, 0.12*S, 0x9a948a).position.y=0.05*S; }
+      for (let k=0;k<14;k++){ const a=k/14*TAU; rock(len*0.28+Math.cos(a)*pr, Dp*0.12+Math.sin(a)*pr, 0.12*S, 0x9a948a).position.y=fy+0.05*S; }   // v1.140 on the floor, not under it
       perches.push({ p:new THREE.Vector3(len*0.28, F.position.y+0.03, Dp*0.12), kind:'pool', r:pr*0.75 }); }
     if (theme==='wood'){ const st=mk(G.cyl(0.55*S,0.65*S,1.2*S,14), M(0x6a4a30,{roughness:1}), len*0.3, 0.6*S, -Dp*0.15, F); mk(G.cyl(0.52*S,0.52*S,0.02,14), M(0xd8b088), len*0.3, 1.21*S, -Dp*0.15, F);
       perches.push({ p:new THREE.Vector3(len*0.3, F.position.y+1.22*S, -Dp*0.15), kind:'stump' }, { p:new THREE.Vector3(len*0.3, F.position.y+0.6*S, -Dp*0.15+0.62*S), kind:'trunk' });
-      const sand=noShadow(mk(new THREE.CircleGeometry(len*0.2, 24), M(0xe0c890,{roughness:1}), -len*0.3, 0.015, Dp*0.15, F)); sand.rotation.x=-Math.PI/2; sand.receiveShadow=true;
-      perches.push({ p:new THREE.Vector3(-len*0.3, F.position.y+0.02, Dp*0.15), kind:'sand', r:len*0.16 }); }
+      // v1.140 an oval patch of sand that fits the tank's depth (it used to be a circle as wide as the tank was deep, so
+      // half of it hung out through the front glass)
+      const sx=-len*0.28, sz=Dp*0.1, srx=len*0.16, srz=Dp*0.32;
+      const sand=noShadow(mk(new THREE.CircleGeometry(1, 28), M(0xe0c890,{roughness:1}), sx, 0.015, sz, F)); sand.rotation.x=-Math.PI/2; sand.scale.set(srx, srz, 1); sand.receiveShadow=true;
+      perches.push({ p:new THREE.Vector3(sx, F.position.y+0.02, sz), kind:'sand', r:srx*0.75 }); }
     if (theme==='night'){ const lp=new THREE.Group(); lp.position.set(len*0.25, 0, -Dp*0.15); F.add(lp); mk(G.cyl(0.03*S,0.04*S,2.6*S,6), M(0x3a3028), 0,1.3*S,0,lp);
       mk(G.sph(0.2*S,14,10), new THREE.MeshStandardMaterial({ color:0xfff4c0, emissive:0xffd070, emissiveIntensity:2, toneMapped:false }), 0,2.7*S,0,lp); glowBall(lp, 0,2.7*S,0, 1.6*S*(mode==='view'?2:1.2), 0xffd080, 0.6);
       perches.push({ p:new THREE.Vector3(len*0.25, F.position.y+2.7*S, -Dp*0.15), kind:'lamp' }); }
     perches.push({ p:new THREE.Vector3(0, F.position.y, 0), kind:'ground', r:len*0.4 });
   }
+  // v1.140 nudge every loose rock, log, coral, bush, weed and leaf back inside the walls and the glass if it pokes out
+  // (only sideways and front to back: things half sunk in the floor are meant to be). P has no turn or x/z offset of its own.
+  { const m=mode==='view'?0.06:0.03, bx=len/2-m, z0=-Dp/2+(mode==='room'?0.04:0)+m, z1=Dp/2-(mode==='room'?0.02:0)-m, b=new THREE.Box3(), pw=new THREE.Vector3();
+    P.updateMatrixWorld(true); P.getWorldPosition(pw);
+    for (const o of loose){ b.setFromObject(o, true); const sw=o.userData.sway||0, x0=b.min.x-pw.x-sw, x1=b.max.x-pw.x+sw, zz0=b.min.z-pw.z-sw, zz1=b.max.z-pw.z+sw;
+      const dx = x1-x0>2*bx ? -(x0+x1)/2 : x0<-bx ? -bx-x0 : x1>bx ? bx-x1 : 0, dz = zz1-zz0>z1-z0 ? (z0+z1)/2-(zz0+zz1)/2 : zz0<z0 ? z0-zz0 : zz1>z1 ? z1-zz1 : 0;
+      if (dx||dz){ o.position.x+=dx; o.position.z+=dz; o.updateMatrixWorld(true); } } }
   return perches;
 }
 
@@ -662,7 +675,8 @@ export function buildTankView(group, have){
     for (const id of have){ const it=ITEMS[id], L=SIZE_VIEW[it.size]||1.1, m=wrapModel(id, L, 'x'); scene.add(m); m.userData.id=id; if (m.userData.u.bottom) BOTTOM2.add(id);
       const F={ id, m, L, p:new THREE.Vector3((r()-0.5)*(TW-L-1), BOT.has(id)?0.1+m.userData.h/2:0.8+r()*(TH-1.8), (r()-0.5)*(TD-1.6)), v:new THREE.Vector3(r()-0.5,0,r()-0.5).normalize().multiplyScalar(0.4),
         tgt:new THREE.Vector3(), tt:0, sp:(it.size==='XL'?0.55:it.size==='L'?0.7:0.85)*(BOT.has(id)?0.35:HOVER.has(id)?0.3:1), ph:r()*TAU, bottom:BOT.has(id), hover:HOVER.has(id), yaw:0 };
-      F.pick=()=>{ const mx=TW/2-F.L/2-0.3, mz=TD/2-0.9; F.tgt.set((r()*2-1)*mx, F.bottom?F.p.y:Math.max(0.6+m.userData.h/2, Math.min(TH-0.8, F.p.y+(r()-0.5)*(F.hover?1:2.4))), (r()*2-1)*mz); F.tt=(F.hover?6:3)+r()*5; };
+      F.mz=TD/2-Math.max(0.6, F.L/2+0.15);   // v1.140 a long fish turned toward you keeps its nose behind the glass
+      F.pick=()=>{ const mx=TW/2-F.L/2-0.3, mz=Math.min(TD/2-0.9, F.mz); F.tgt.set((r()*2-1)*mx, F.bottom?F.p.y:Math.max(0.6+m.userData.h/2, Math.min(TH-0.8, F.p.y+(r()-0.5)*(F.hover?1:2.4))), (r()*2-1)*mz); F.tt=(F.hover?6:3)+r()*5; };
       F.pick(); specs.push(F); }
     anims.push((t,dt)=>{ const des=new THREE.Vector3();
       for (const F of specs){ F.tt-=dt; if (F.tt<=0 || F.p.distanceTo(F.tgt)<0.4) F.pick();
@@ -670,7 +684,7 @@ export function buildTankView(group, have){
         // keep a little space from the others
         for (const o of specs){ if (o===F) continue; const dx=F.p.x-o.p.x, dy=F.p.y-o.p.y, dz=F.p.z-o.p.z, dd=Math.hypot(dx,dy,dz), md=(F.L+o.L)*0.45; if (dd<md && dd>0.001){ des.x+=dx/dd*0.5; des.y+=dy/dd*0.25; des.z+=dz/dd*0.5; } }
         F.v.lerp(des, Math.min(1, dt*(F.hover?0.6:1.1))); F.p.addScaledVector(F.v, dt);
-        F.p.x=THREE.MathUtils.clamp(F.p.x,-TW/2+F.L/2+0.2,TW/2-F.L/2-0.2); F.p.z=THREE.MathUtils.clamp(F.p.z,-TD/2+0.6,TD/2-0.6); F.p.y=THREE.MathUtils.clamp(F.p.y,0.15,TH-0.5);
+        F.p.x=THREE.MathUtils.clamp(F.p.x,-TW/2+F.L/2+0.2,TW/2-F.L/2-0.2); F.p.z=THREE.MathUtils.clamp(F.p.z,-F.mz,F.mz); F.p.y=THREE.MathUtils.clamp(F.p.y,0.15,Math.min(TH-0.5, TH-0.15-F.m.userData.h/2));
         const sp=Math.hypot(F.v.x,F.v.z); if (sp>0.03 && !F.hover){ const want=Math.atan2(-F.v.z, F.v.x); let df=want-F.yaw; df=Math.atan2(Math.sin(df),Math.cos(df)); F.yaw+=df*Math.min(1,dt*2.5); }
         else if (F.hover){ const want=F.v.x>=0?0:Math.PI; let df=want-F.yaw; df=Math.atan2(Math.sin(df),Math.cos(df)); F.yaw+=df*Math.min(1,dt*0.8); }
         F.m.position.set(F.p.x, F.p.y+(F.bottom?0:Math.sin(t*1.1+F.ph)*0.05), F.p.z); F.m.rotation.set(0, F.yaw, F.bottom?0:THREE.MathUtils.clamp(F.v.y*0.6,-0.4,0.4), 'YZX');
@@ -680,15 +694,17 @@ export function buildTankView(group, have){
     // bugs: flyers drift between flowers and branches and rest with their wings slowly opening; crawlers potter about
     const FLY=new Set(['fly','moth','dragon','bee']);
     const ofKind=k=>perches.filter(p=>p.kind===k), ground=perches.find(p=>p.kind==='ground');
-    const spot=(P)=>{ if (P.r){ const a=r()*TAU, d=Math.sqrt(r())*P.r; return P.p.clone().add(new THREE.Vector3(Math.cos(a)*d, 0, Math.sin(a)*d*0.6)); } return P.p.clone(); };
+    // v1.140 a spot on a patch (sand, pool, the ground) is kept clear of the glass and the side walls, so crawlers can't walk out
+    const spot=(P, pad=0.9)=>{ if (P.r){ const a=r()*TAU, d=Math.sqrt(r())*P.r, q=P.p.clone().add(new THREE.Vector3(Math.cos(a)*d, 0, Math.sin(a)*d*0.6));
+      q.x=THREE.MathUtils.clamp(q.x, -TW/2+pad, TW/2-pad); q.z=THREE.MathUtils.clamp(q.z, -TD/2+pad, TD/2-pad); return q; } return P.p.clone(); };
     const used=new Map();
     for (const id of have){ const it=ITEMS[id], w=bugMove(it), L=it.model.w ? (BUG_VIEW[w]||0.6) : bugLen(it), m=wrapModel(id, L); scene.add(m); m.userData.id=id; const fly=FLY.has(w)||(w==='beetle'&&!!it.model.glow);
       let home; const wh=it.move||it.where;
       const pools = wh==='pond' ? ofKind('pool') : wh==='beach' ? ofKind('sand') : wh==='trunk' ? [...ofKind('branch'),...ofKind('stump'),...ofKind('trunk')] : wh==='flower' ? (ofKind('flower').length?ofKind('flower'):ofKind('branch')) : wh==='ground' ? [ground] : [...ofKind('flower'),...ofKind('branch'),...ofKind('stump'),...ofKind('lamp')];
       const list=pools.filter(Boolean).length?pools.filter(Boolean):[ground];
       const pickPerch=()=>{ let best=null, bn=1e9; for (const P of list){ const n=(used.get(P)||0)+r()*0.8; if (n<bn){ bn=n; best=P; } } used.set(best,(used.get(best)||0)+1); return best; };
-      const B={ id, m, L, fly, w, h:m.userData.h, perch:pickPerch(), state:'rest', tt:2+r()*5, ph:r()*TAU, from:new THREE.Vector3(), to:new THREE.Vector3(), ctl:new THREE.Vector3(), k:0, yaw:r()*TAU, walk:null, lampy:group.theme==='night' };
-      const sit=(P)=>{ const p=spot(P); p.y+=B.h*0.5; if (P.kind==='flower'||P.kind==='branch'||P.kind==='lamp') p.y+=0.02; return p; };
+      const B={ id, m, L, fly, w, h:m.userData.h, perch:pickPerch(), state:'rest', tt:2+r()*5, ph:r()*TAU, from:new THREE.Vector3(), to:new THREE.Vector3(), ctl:new THREE.Vector3(), k:0, yaw:r()*TAU, walk:null, lampy:group.theme==='night' }; B.pad=0.3+L*0.7;
+      const sit=(P)=>{ const p=spot(P, B.pad); p.y+=B.h*0.5; if (P.kind==='flower'||P.kind==='branch'||P.kind==='lamp') p.y+=0.02; return p; };
       B.at=sit(B.perch); m.position.copy(B.at); if (fly) B.yaw=(r()<0.5?1:-1)*Math.PI/2;
       B.go=()=>{ used.set(B.perch, Math.max(0,(used.get(B.perch)||1)-1)); B.perch=pickPerch(); B.from.copy(B.m.position); B.to.copy(sit(B.perch)); B.ctl.copy(B.from).lerp(B.to,0.5); B.ctl.y=Math.max(B.from.y,B.to.y)+1.2+r()*1.2; B.k=0; B.state='fly'; B.dur=Math.max(1.6, B.from.distanceTo(B.to)/1.3); };
       specs.push(B); }
@@ -708,7 +724,7 @@ export function buildTankView(group, have){
         const o=0.5+0.5*Math.sin(t*0.8+B.ph); for (const wg of wings) wg.rotation.z=wg.userData.side*(B.w==='fly'?0.55+o*0.75:0.05+o*0.12);
         if (B.tt<=0) B.go(); continue; }
       // crawlers: turn, take a few steps, hop now and then
-      if (!B.walk && B.tt<=0){ const P=B.perch; if (P.r || P.kind==='ground'){ const to=spot(P); to.y=B.m.position.y; B.walk={ to, hop:B.w==='hopper' }; } else B.tt=3+r()*5; }
+      if (!B.walk && B.tt<=0){ const P=B.perch; if (P.r || P.kind==='ground'){ const to=spot(P, B.pad); to.y=B.m.position.y; B.walk={ to, hop:B.w==='hopper' }; } else B.tt=3+r()*5; }
       if (B.walk){ _b.subVectors(B.walk.to, B.m.position); _b.y=0; const d=_b.length(); const want=Math.atan2(_b.x,_b.z); let df=want-B.yaw; df=Math.atan2(Math.sin(df),Math.cos(df)); B.yaw+=df*Math.min(1,dt*3);
         const sp=B.walk.hop?1.6:B.w==='snail'?0.08:B.w==='skater'?0.5:0.25;
         if (Math.abs(df)<0.5){ const st=Math.min(d, sp*dt); B.m.position.addScaledVector(_b.normalize(), st); if (B.walk.hop){ B.walk.k=(B.walk.k||0)+st; B.m.position.y=B.at.y+Math.sin(Math.min(1,B.walk.k/Math.max(0.01,d+B.walk.k))*Math.PI)*0.5; } }

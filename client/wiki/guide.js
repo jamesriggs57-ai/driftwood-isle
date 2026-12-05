@@ -194,6 +194,11 @@ ${note('Guest mode caps your wallet at 10,000 clams. Make an account to lift it.
 <li>Ask someone to leave with Chat, "Ever think about moving?", "You, off the island". They pack overnight. At least 5 always stay, and anyone who left won't come back for 30 days.</li>
 <li>Good pen pals from trip towns can be invited to move in (see Pen pals).</li></ul>
 <p>Clementine also runs every big building project in the island stories (the workshop, tea room, post office, bathhouse).</p>
+<h3>Talking to Clementine</h3>
+<ul><li><b>Town projects</b> is always first: chip in, hand over materials and start the builders for the hall and every story project.</li>
+<li>Below it, only what has something to do today: a favor, <b>A house?</b> before you have one, <b>Pay my loan</b> (with what's left) while you owe her, the charter once it's ready, the lamps by the glade, pen pals and Island news.</li>
+<li>When someone is moving in, or the money for the next hall is all in and the island is ready for it, she tells you as you walk up, once a day.</li>
+<li><b>Chat</b>, "How's the town?" says who's moving in next, and once the Town Hall is up, what she'd want to see before a charter.</li></ul>
 <h3>Inside the town hall</h3>
 <p>The tent has no inside, so Clementine works out front. Once the Town Hall is built you walk in and find her at her desk (the same goes for the Charter Hall). Inside:</p>
 <ul><li><b>Island Records</b> board: islanders, museum donations, shops backed, things found, achievements and best friends. Read it for the island stories so far and a shortcut to Town projects.</li>
@@ -1167,7 +1172,7 @@ ${steps(['Talk to them and pick <b>Come and meet people</b>. They follow you for
 `},
 
 { id:'charter', group:'stories', title:'The Island Charter and the Driftwood Festival', html:`
-<p><b>Starts:</b> Clementine brings it up ("You look pleased with yourself") once all of these are in place: Gill's Trawler, the workshop on Old Pinewood, the tea room, the lighthouse lit, the forge and 10 islanders. Before that, ask her "What's next for the town?" and she says what's still missing.</p>
+<p><b>Starts:</b> Clementine brings it up ("You look pleased with yourself") once all of these are in place: Gill's Trawler, the workshop on Old Pinewood, the tea room, the lighthouse lit, the forge and 10 islanders. Before that, ask her in Chat, "How's the town?", and she says what's still missing.</p>
 <p><b>Cost:</b> 500,000 clams (chip in at the town projects, any amount), 50 planks, 20 iron fittings and 10 honey. Sign it, the whole town signs overnight, and the next day it's official.</p>
 <ul><li>The hall becomes the <b>Charter Hall</b>, with flags and bunting at the door. Ask Clementine about the charter for a brass copy to hang up.</li>
 <li>The day after, Wendell writes his last letter. That opens Starfall Isle (see <a href="#isles">Wendell's isles</a>).</li></ul>

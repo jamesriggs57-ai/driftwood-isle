@@ -2682,27 +2682,123 @@ const KEEPER_GAP=3;   // v1.58 a keeper (Gill, Hollis, Russet, Quill) turns up a
 const STORY_ORDER=['barley','wren','tobin','hazel','marigold'];
 const lastNewDay = () => { const T=S.town; return Math.max(T.lastNew ?? -1e9, T.last ? dayNum(T.last) : -1e9); };
 const townCap = () => (S.town.hall||0)>=1 ? TOWN_MAX : Math.max(START_RES.length, Math.min(TOWN_MAX, S.town.res.length));
-// A spot for a newcomer's house: dry, fairly flat, clear of buildings, paths, gardens and anything you planted or placed
-function findHomeSpot(id){
-  const r=mulberry32(hashStr(id+':home:'+S.seed)), FOOT=3.6;
-  for (let k=0;k<3000;k++){ const a=r()*TAU, d=(12+r()*30)*Math.min(SC,1.3)+k*0.004, x=Math.cos(a)*d, z=Math.sin(a)*d;
-    if (Math.hypot(x,z)/islandR0(a)>0.74 || polyDist(x,z,RIVER)<8 || Math.hypot(x-POND.x,z-POND.z)<POND.r+7 || nearFall(x,z,5)) continue;   // v1.58 newcomers live on the old island, never out on the far shore
-    if (x>DOCK.x0-12 && Math.abs(z-DOCK.z)<10) continue;
-    if (Math.abs(x-LOT.x)<BUILD.LW*BUILD.EC/2+6 && Math.abs(z-LOT.z)<BUILD.LD*BUILD.EC/2+7) continue;
-    if (Object.entries(PLACES).some(([kk,p])=>p && kk!=='board' && Math.hypot(x-p[0],z-p[1]) < (kk==='plaza'?10:kk==='museum'?10.5:kk==='hall'?HALL_FOOT+5.5:8.5))) continue;
-    if (visPathDist(x,z)<2.2 || visPathDist(x,z+3.2)<1.2) continue;
-    let bad=false, lo=99, hi=-99; for (let i=0;i<=12;i++){ const aa=i/12*TAU, rr=i===12?0:FOOT, px=x+Math.cos(aa)*rr, pz=z+Math.sin(aa)*rr, h=rawHeight(px,pz);
-      if (h<0.65 || !walkable(px,pz) || gardenAtXZ(px,pz) || inRects(px,pz,0.2)){ bad=true; break; } lo=Math.min(lo,h); hi=Math.max(hi,h); }
-    if (bad || hi-lo>1.1 || !walkable(x,z+FOOT+1.5)) continue;
-    if (S.plants.some(q=>!q.wild && Math.hypot(q.x-x,q.z-z)<FOOT+1.2) || S.placed.some(q=>q.x<500 && Math.hypot(q.x-x,q.z-z)<FOOT+1.2)) continue;
-    if (ents.some(e=>!e.removed && e.solid && (e instanceof Building || e instanceof Resident || e instanceof Keeper) && Math.hypot(e.pos.x-x,e.pos.z-z)<FOOT+3)) continue;
-    return [+x.toFixed(1), +z.toFixed(1)]; }
+/* v1.140 where a newcomer's house can stand. Picking a plot used to look at the shops, paths, gardens and anything solid,
+   but not at the story places (the hot spring pool has no walls, so a house could go half on it), the people you fund,
+   fences, bridges to the isles, new land's water or the room kept free around buildings that grow. Now every one of those is
+   checked. homeProblem(x, z, id, true) is the full check used when a plot is picked; homeProblem(..., false) only looks for
+   what a house standing there now would really overlap, and is run on every house when the island loads (fixHomeSpots). */
+const HOME_FOOT=3.6, HOME_CORE=2.6, HOME_GAP=1.0;
+// story places and the room each keeps around it (as storySpot claims it; the tea room's middle sits 1.4 m back from its spot)
+const STORY_ROOM={ tea:[5.6,1.4,'the tea room'], reefhall:[4.8,0,'the Reef Hall'], post:[4.4,0,'the post office'], bath:[6.2,0,'the hot spring'], glade:[5.0,0,'the firefly glade'],
+  antiq:[3.8,0,'the antiques shop'], nook:[3.4,0,'the reading room'], race:[2.6,0,'the race arch'], show:[1.6,0,'the flower show table'] };
+// circles around each story place's whole site, and the people you fund (for picking a plot)
+function storyRooms(){ const L=[];
+  for (const [k,[r,zo,nm]] of Object.entries(STORY_ROOM)){ const D=SY[k]; if (D && Array.isArray(D.at)) L.push([D.at[0], D.at[1]+zo, r, nm]); }
+  for (const k of INC_IDS){ const I=S.income && S.income[k]; if (I && Array.isArray(I.at)) L.push([I.at[0], I.at[1], k==='boat'?3.5:2.6, INCOME[k].who]); }
+  return L.concat(siteSpots()); }
+// things on the ground that have no walls for inRects to find: the hot spring pool, the steaming ground, the glade's stones, the coral tank
+function siteSpots(){ const L=[], B=SY.bath;
+  if (B && Array.isArray(B.at)){ if (B.st==='vents'){ for (const v of B.vents||[]) if (!v.dug) L.push([v.x, v.z, 1.0, 'the steaming ground']); }
+    else if (['found','pipes','pool','building','open'].includes(B.st)) L.push([B.at[0], B.at[1]+1.2, 3.0, 'the hot spring']); }
+  if (SY.glade && Array.isArray(SY.glade.at) && SY.glade.st) L.push([SY.glade.at[0], SY.glade.at[1], 3.0, 'the firefly glade']);
+  if (SY.reef && Array.isArray(SY.reef.tankAt)) L.push([SY.reef.tankAt[0], SY.reef.tankAt[1], nurseryEnt && !nurseryEnt.removed ? nurseryEnt.r : 1.8, 'the coral tank']);   // it grows as Sprig starts more coral
+  return L; }
+// walls and solid things, leaving out the festival's ring and stalls (they're only up for the day)
+const HOME_RECT_NAMES={ racearch:'the race arch', showtable:'the flower show table', nook:'the reading room' };
+const homeRect = (x, z, r) => { if (x>500) return null; for (const q of RECTS){ if (q[4]==='festring' || q[4]==='feststall') continue; if (x>q[0]-r && x<q[2]+r && z>q[1]-r && z<q[3]+r) return q; } return null; };
+// where to look: in a full check a ring round the whole plot, otherwise only under the cottage's own walls and roof (about 4.6 by 3.8 m)
+const HOME_BOX=[];
+for (const u of [-2.3,-1.15,0,1.15,2.3]) for (const v of [-1.9,-0.95,0,0.95,1.9]) HOME_BOX.push([u,v]);
+function homePts(x, z, strict){ if (!strict) return HOME_BOX.map(([u,v])=>[x+u, z+v]);
+  const L=[[x,z]]; for (let i=0;i<24;i++){ const a=i/24*TAU*2, rr=i%2?HOME_FOOT:HOME_FOOT*0.5; L.push([x+Math.cos(a)*rr, z+Math.sin(a)*rr]); } return L; }
+const ownKeep = (q, R) => R && R.home && q[2]===4.4 && Math.abs(q[0]-R.home[0])<0.05 && Math.abs(q[1]-R.home[1]-0.6)<0.05;
+// null if a house for islander id can stand at x,z, else what's in the way
+function homeProblem(x, z, id, strict=true){
+  const R=RESIDENTS.find(q=>q.id===id), F=strict?HOME_FOOT:HOME_CORE, gap=strict?HOME_GAP:0;
+  // the ground under it: dry, on the main island, no bridge, dock, garden or building
+  for (const [px,pz] of homePts(x,z,strict)){
+    if (rawHeight(px,pz)<(strict?0.65:0.1) || (TERRA_ANY && terraWet(px,pz)>(strict?0:0.5)) || ((XW.length||POOLS.length) && xWaterNear(px,pz,strict?0.6:0)) || (FALLS.length && inFallPool(px,pz))) return 'water';
+    if (onBridge(px,pz) || onDock(px,pz)) return 'a bridge';
+    if (isleAt(px,pz)) return 'an isle';
+    if (gardenAtXZ(px,pz)) return 'a garden';
+    const q=homeRect(px,pz,strict?0.4:0); if (q) return q[4]==='home' ? 'your house' : (BLD_NAMES[q[4]] || HOME_RECT_NAMES[q[4]] || 'a building'); }
+  if (FENCE_SEGS.length && fenceHit(x,z,strict?F+0.4:F-0.6)) return 'a fence';
+  // other houses and plots, booked or empty
+  for (const R2 of RESIDENTS){ if (R2.id===id || !R2.home) continue; if (Math.hypot(x-R2.home[0], z-R2.home[1]) < (strict?HOME_FOOT*2+gap:HOME_CORE*2)) return R2.name+'\'s house'; }
+  // things on the ground with no walls, and in a full check the whole site of each story place and each person you fund
+  for (const [sx,sz,r,nm] of (strict?storyRooms():siteSpots())) if (Math.hypot(x-sx,z-sz) < r+F+gap) return nm;
+  if (!strict) return null;
+  if (XBR.some(b=>Math.hypot(x-b.a[0],z-b.a[1])<3.5+F || Math.hypot(x-b.b[0],z-b.b[1])<3.5+F)) return 'a bridge to the isles';
+  if (inLotZone(x,z,F+gap)) return 'your house';
+  if (polyDist(x,z,RIVER)<(LAY.riverW||1.7)+F+gap || Math.hypot(x-POND.x,z-POND.z)<POND.r+F+gap) return 'water';
+  for (const [k,p] of Object.entries(PLACES)){ if (!p || k==='board' || k===id || RESIDENTS.some(q=>q.id===k)) continue;
+    if (Math.hypot(x-p[0],z-p[1]) < (k==='plaza'?6.4:footOf(k))+F+gap) return BLD_NAMES[k] || 'the plaza'; }
+  for (const k of GROWS){ const pk=PLACES[k], G0=pk && grownRects(k); if (!G0) continue;   // a shop, the museum or the hall at its biggest
+    for (const q of G0){ const dx=Math.max(q[0]+pk[0]-x, 0, x-(q[2]+pk[0])), dz=Math.max(q[1]+pk[1]-z, 0, z-(q[3]+pk[1])); if (Math.hypot(dx,dz)<F+gap) return BLD_NAMES[k]; } }
+  for (const q of KEEPOUT){ if (ownKeep(q,R)) continue; if (Math.hypot(x-q[0],z-q[1]) < q[2]+F) return 'room kept for a building'; }
+  // the front door opens onto ground you can walk on
+  if (!walkable(x,z+F+1.5) || homeRect(x,z+F+1.5,0.3)) return 'no way to the door';
   return null; }
+// what's standing about right now (only when picking): islanders and keepers, things on the ground, your furniture and plants
+function homeCrowded(x, z, id, movers=true){ const F=HOME_FOOT, R=RESIDENTS.find(q=>q.id===id), own=e=>e===plotEnts[id] || (R && R.home && e.kind==='rhome' && Math.hypot(e.pos.x-R.home[0], e.pos.z-R.home[1])<0.5);
+  if (S.plants.some(q=>!q.wild && Math.hypot(q.x-x,q.z-z)<F+1.2) || S.placed.some(q=>q.x<500 && Math.hypot(q.x-x,q.z-z)<F+1.2)) return 'your things';
+  for (const e of ents){ if (e.removed || e.pos.x>500 || own(e)) continue; const d=Math.hypot(e.pos.x-x,e.pos.z-z);
+    if (e.solid && (e instanceof Building || (movers && (e instanceof Resident || e instanceof Keeper))) && d<F+3) return 'someone in the way';
+    if (e instanceof Thing && d<e.r+F+0.5) return 'something in the way'; }
+  return null; }
+// a spot for a newcomer's house: dry, fairly flat, out in the old island, clear of everything above.
+// near: a house that's already standing and only has to shift, so it can stay out where it was and closer to the shops
+function homeGround(x, z, near=false){ const a=Math.atan2(z,x), FOOT=HOME_FOOT;
+  if (!near && (Math.hypot(x,z)/islandR0(a)>0.74 || polyDist(x,z,RIVER)<8 || Math.hypot(x-POND.x,z-POND.z)<POND.r+7)) return false;   // v1.58 newcomers live on the old island, never out on the far shore
+  if (nearFall(x,z,5) || (x>DOCK.x0-12 && Math.abs(z-DOCK.z)<10)) return false;
+  if (!near && Math.abs(x-LOT.x)<BUILD.LW*BUILD.EC/2+6 && Math.abs(z-LOT.z)<BUILD.LD*BUILD.EC/2+7) return false;
+  if (!near && Object.entries(PLACES).some(([kk,p])=>p && kk!=='board' && !RESIDENTS.some(q=>q.id===kk) && Math.hypot(x-p[0],z-p[1]) < (kk==='plaza'?10:kk==='museum'?10.5:kk==='hall'?HALL_FOOT+5.5:8.5))) return false;
+  if (visPathDist(x,z)<2.2 || visPathDist(x,z+3.2)<1.2) return false;
+  let lo=99, hi=-99; for (let i=0;i<=12;i++){ const aa=i/12*TAU, rr=i===12?0:FOOT, px=x+Math.cos(aa)*rr, pz=z+Math.sin(aa)*rr, h=rawHeight(px,pz);
+    if (h<0.65 || !walkable(px,pz)) return false; lo=Math.min(lo,h); hi=Math.max(hi,h); }
+  return hi-lo<=1.1; }
+const homeFits = (x, z, id, near=false) => homeGround(x,z,near) && !homeProblem(x,z,id,true) && !homeCrowded(x,z,id,!near);
+function findHomeSpot(id){
+  const r=mulberry32(hashStr(id+':home:'+S.seed));
+  for (let k=0;k<3000;k++){ const a=r()*TAU, d=(12+r()*30)*Math.min(SC,1.3)+k*0.004, x=Math.cos(a)*d, z=Math.sin(a)*d;
+    if (homeFits(x,z,id)) return [+x.toFixed(1), +z.toFixed(1)]; }
+  return null; }
+// the closest spot to x,z that fits (for a house that has to shift), else anywhere that fits
+function nearHomeSpot(id, x, z, maxR=24){
+  for (let d=1; d<=maxR; d+=0.8){ const n=Math.max(8, Math.round(d*4)), a0=hashStr(id)%360/360*TAU;
+    for (let k=0;k<n;k++){ const a=a0+k/n*TAU, px=x+Math.cos(a)*d, pz=z+Math.sin(a)*d; if (homeFits(px,pz,id,true)) return [+px.toFixed(1), +pz.toFixed(1)]; } }
+  return findHomeSpot(id); }
 // Give a newcomer their spot: clear wild trees and rocks off it and mark it so nothing grows back there
 function claimHomeSpot(R, spot){
   R.home=spot.slice(); PLACES[R.id]=spot.slice(); S.town.homes[R.id]=spot.slice(); KEEPOUT.push([spot[0], spot[1]+0.6, 4.4]);
   for (const e of ents.slice()){ if (e.removed) continue; const d=Math.hypot(e.pos.x-spot[0], e.pos.z-spot[1]);
     if (d<4.6 && ((e instanceof Tree && !e.rec) || e instanceof Rock || e instanceof Weed || e instanceof Stump)) e.remove(); } }
+// a house (or an empty plot) that has to shift: its old spot is let go, and it goes up again at the new one
+function moveHome(R, spot){
+  const old=R.home; if (old){ const ki=KEEPOUT.findIndex(q=>ownKeep(q,R)); if (ki>=0) KEEPOUT.splice(ki,1);
+    const ri=residents.findIndex(r=>r.spec.id===R.id); if (ri>=0){ residents[ri].remove(); residents.splice(ri,1); }
+    for (let i=residentHomes.length-1;i>=0;i--){ const b=residentHomes[i]; if (!b.removed && Math.hypot(b.pos.x-old[0], b.pos.z-old[1])<0.5){ b.remove(); residentHomes.splice(i,1); } } }
+  if (plotEnts[R.id]){ plotEnts[R.id].remove(); delete plotEnts[R.id]; }
+  claimHomeSpot(R, spot);
+  // the first islanders' spots come with the island, and a house you moved with magic is kept in S.terra.moved: those follow along
+  if (isOrig(R.id)){ delete S.town.homes[R.id]; (S.terra.moved=S.terra.moved||{})[R.id]=spot.slice(); }
+  else if (S.terra.moved && S.terra.moved[R.id]) S.terra.moved[R.id]=spot.slice();
+  if (TRIP) return;
+  if (livesHere(R.id)){ buildResidentHome(R); residents.push(new Resident(R)); } else buildPlotEnt(R); }
+// Before someone books a plot or moves onto it: a plot kept from before (they lived here once) is checked again, since the island
+// may have changed around it, and shifts to the nearest spot that fits. Someone new gets a fresh spot. False if nowhere fits.
+function readyHome(R){
+  if (!R.home){ const sp=findHomeSpot(R.id); if (!sp) return false; claimHomeSpot(R, sp); return true; }
+  if (!homeProblem(R.home[0], R.home[1], R.id, true) && !homeCrowded(R.home[0], R.home[1], R.id, false)) return true;
+  const sp=nearHomeSpot(R.id, R.home[0], R.home[1]); if (!sp) return false; moveHome(R, sp); return true; }
+// On load: any house or plot that sits on something (a hot spring, a garden, another house, water...) shifts to the nearest spot that fits
+const HOMES_SHIFTED=[];   // what fixHomeSpots moved when the island loaded (for tests)
+function fixHomeSpots(){ if (VISIT || TRIP) return [];
+  const out=[];
+  for (const R of RESIDENTS){ if (!R.home) continue; const why=homeProblem(R.home[0], R.home[1], R.id, false); if (!why) continue;
+    const sp=nearHomeSpot(R.id, R.home[0], R.home[1]); if (!sp) continue;
+    out.push({ id:R.id, name:R.name, why, from:R.home.slice(), to:sp }); moveHome(R, sp); }
+  if (out.length) save(); return out; }
 const dayKeyOf = n => { const d=new Date(n*864e5); return d.getUTCFullYear()+'-'+String(d.getUTCMonth()+1).padStart(2,'0')+'-'+String(d.getUTCDate()).padStart(2,'0'); };
 const daysHere = () => S.town.day0 ? dayNum(today())-dayNum(S.town.day0) : 0;
 function hallReqs(t){ const q=HALL_NEED[t]; if (!q) return []; const out=[];
@@ -2714,7 +2810,7 @@ function hallReqs(t){ const q=HALL_NEED[t]; if (!q) return []; const out=[];
 // Called once a day (and when the island loads): neighbors move in, the town hall and museum finish building
 function townNewDay(key){
   if (VISIT || TRIP) return; const T=S.town; if (!T.day0) T.day0=key; const now=dayNum(key);
-  if (T.next && now>=dayNum(T.next.day)){ const id=T.next.id; if (!T.res.includes(id)) T.res.push(id); T.met[id]=false; T.last=key; T.lastNew=Math.max(T.lastNew ?? -1e9, now); T.next=null; T.arrived=id; }
+  if (T.next && now>=dayNum(T.next.day)){ const id=T.next.id, RN=RESIDENTS.find(x=>x.id===id); if (RN && RN.home) readyHome(RN); if (!T.res.includes(id)) T.res.push(id); T.met[id]=false; T.last=key; T.lastNew=Math.max(T.lastNew ?? -1e9, now); T.next=null; T.arrived=id; }
   if (T.leaving && now>=dayNum(T.leaving.day)){ const id=T.leaving.id; storyOnLeave(id); T.res=T.res.filter(x=>x!==id); T.left[id]=now; T.leaving=null; T.departed=id; T.last=T.last||key;
     Q.active=Q.active.filter(f=>f.who!==id && f.to!==id); delete Q.offers[id]; }
   if (T.hallPend){ T.hall=Math.min(2,(T.hall||0)+1); T.hallPend=false; T.fund=0; T.hallNews=true; T.moveOffer=true; }
@@ -2729,7 +2825,7 @@ function townNewDay(key){
     const others=RESIDENTS.map(R=>R.id).filter(x=>free(x) && !MOVE_ORDER.includes(x) && !STORY_ORDER.includes(x));
     let id=MOVE_ORDER.find(free) || story[0] || (others.length ? others[hashStr(key+':who:'+S.seed)%others.length] : null);
     if (id){ const R=RESIDENTS.find(x=>x.id===id);
-      if (!R.home){ const spot=findHomeSpot(id); if (spot) claimHomeSpot(R, spot); else id=null; }   // no room anywhere: try again another day
+      if (!readyHome(R)) id=null;   // no room anywhere: try again another day
       if (id) T.next={ id, day:dayKeyOf(now+1) }; } }
   anonDonation(mulberry32(hashStr(key+':anon:'+S.seed))); museumGrowCheck(); incomeNewDay(now); sharesNewDay(now); storyNewDay();
 }
@@ -6697,6 +6793,9 @@ function moveProblem(x, z, key, B=moveBody(key)){
     if (!hasR && bodyDist(B,x,z,e.pos.x,e.pos.z) < (e.kind==='rhome'?3.2:e.kind==='plot'?2.6:e.r+0.6)+BLD_GAP) return no(`Too close to ${bldName(e.kind, e)}.`, e.pos.x, e.pos.z);
     const d = e.kind==='rhome' ? doorOf(e) : e.doorPt; if (d && bodyDist(B,x,z,d[0],d[1])<1.4) return no(`That would block the door of ${bldName(e.kind, e)}.`, d[0], d[1]); }
   for (const k of INC_IDS){ const at=S.income[k] && S.income[k].at; if (!at || 'inc:'+k===key) continue; if (bodyDist(B,x,z,at[0],at[1])<2.4) return no('Too close to '+INCOME[k].who+'.', at[0], at[1]); }
+  // v1.140 the hot spring, the steaming ground, the glade's stones and the coral tank have no walls, so they're checked here; an islander's
+  // house also keeps clear of the room each story place needs (one that isn't built yet would go up on top of it)
+  for (const [sx,sz,r,nm] of (RESIDENTS.some(R=>R.id===key) ? storyRooms() : siteSpots())) if (bodyDist(B,x,z,sx,sz)<r+0.5) return no('Too close to '+nm+'.', sx, sz);
   // the new front door has to open onto ground you can walk on
   const dx=x+B.door[0], dz=z+B.door[1]+1.2;
   if (!walkable(dx,dz) || (TERRA_ANY && terraWet(dx,dz)>0)) return no('The front door would open onto water or a cliff.', dx, dz);
@@ -8970,7 +9069,9 @@ function anonDonation(r){
 }
 // The museum grows overnight once the collection outgrows it
 function museumGrowCheck(){ if ((museumNeeds().length || museumTierNow()>(S.museum.tier||0)) && !S.museum.grow){ S.museum.grow=1; save(); return true; } return false; }
-if (!TRIP){ initTownBuildings(); applyTown(); }
+if (!TRIP){ initTownBuildings(); applyTown();
+  // v1.140 a house or plot that ended up on something (the hot spring, a garden, another house...) moves to the nearest spot that fits
+  const shifted=fixHomeSpots(); HOMES_SHIFTED.push(...shifted); if (shifted.length) setTimeout(()=>toast(shifted.length===1 ? `${shifted[0].name}'s house was too close to ${shifted[0].why}, so it moved a little way over.` : `${shifted.map(m=>m.name).join(', ')} had houses too close to other things, so they moved a little way over.`, null, 'new'), 3200); }
 /* v1.113 December on the island (holiday.js): lights on roofs and trees, a little snow on some roofs, more every day till Christmas.
    Your own house is lit as soon as an islander gives you holiday lights. */
 function holSeasonYear(){ const d=Time.now(); return d.getMonth()===0 ? d.getFullYear()-1 : d.getFullYear(); }
@@ -9109,7 +9210,7 @@ function tripRecap(){
   openPanel(`Back from ${R.name||'your trip'}`);
   pBody.innerHTML = rows ? `<div class="muted" style="margin-bottom:8px">What you brought home:</div>${rows}` : '<div class="notice">You came home empty-handed this time. The sea air was nice, though.</div>';
   if (R.invite){ const RS=RESIDENTS.find(x=>x.id===R.invite), T=S.town;
-    if (RS && !T.res.includes(RS.id) && !T.next && (T.hall||0)>=1 && T.res.length<TOWN_MAX){ if (!RS.home){ const sp=findHomeSpot(RS.id); if (sp) claimHomeSpot(RS, sp); }
+    if (RS && !T.res.includes(RS.id) && !T.next && (T.hall||0)>=1 && T.res.length<TOWN_MAX){ readyHome(RS);
       if (RS.home){ T.next={ id:RS.id, day:dayKeyOf(dayNum(today())+1) }; save(); applyTown(); pBody.insertAdjacentHTML('beforeend', `<div class="notice" style="margin-top:10px"><b>${RS.name} is moving in tomorrow!</b><br><span class="muted">They followed you home from ${R.name}.</span></div>`); } }
     else if (RS) pBody.insertAdjacentHTML('beforeend', `<div class="notice" style="margin-top:10px">${RS.name} wanted to move here, but there's no room right now${(T.hall||0)<1?' (the town hall needs building first)':''}.</div>`); }
 }
@@ -11930,6 +12031,7 @@ window.__game.sewMachine = { open:()=>SX.open(), choices:()=>SX.keeperChoices({ 
 // v1.26 test hooks
 window.__game.v198 = { sharesNewDay, shareRoll, shareRange, townGrowth, shareWaiting, shareChoices, investBox, doInvest, talkShop };
 window.__game.v1104 = { mainland, mainlandSay, mainlandNote, forgeUp, workshopUp, shortOf, boatNeed, bathMarlo, reefHallMarlo, wreckMarlo, wreckPemberton, wreckAct, millAct, story3Choices, PIPE, REEF_TANK, TEA_PROJECT, POST_PROJECT, BATH_PROJECT, BATH_UP, proj3HTML, teaProjectHTML, addItem, countItem, dreamHolder, sday2, wreckMarloFn:wreckMarlo, get dlg(){ return dlgState; }, get SY(){ return SY; } };
+window.__game.v1140 = { HOMES_SHIFTED, homeProblem, homeCrowded, homeGround, homeFits, findHomeSpot, nearHomeSpot, moveHome, readyHome, fixHomeSpots, storyRooms, siteSpots, STORY_ROOM, HOME_FOOT, get SY(){ return SY; }, RESIDENTS, PLACES, KEEPOUT, RECTS, moveProblem, storySpot, claimSpot, placeVents, refreshStory3, refreshStory2, refreshStory4, get residents(){ return residents; }, residentHomes, plotEnts, get ents(){ return ents; }, livesHere, townNewDay, applyTown };
 window.__game.v126 = { townNewDay, applyTown, findHomeSpot, claimHomeSpot, townCap, incomeNewDay, refreshIncome, talkIncome, incCollect, incOf, INCOME, incEnts, openMap, talkSkipperHome, talkSkipperTrip, tripGoHome, tripRecap, storyWho, askToLeave, canAskToLeave, pitchOnBuy, merchantDay, get peddler(){ return peddler; }, get skipper(){ return skipper; }, newSquares, LOAN_MAX_SQ, TRIP, TRIP_THEME, residents, residentHomes, plotEnts, KEEPOUT, Q, PATHS, camTarget, updateCamera, set camDist(v){ camDist=v; }, get camDist(){ return camDist; }, set camYaw(v){ camYaw=v; } };
 window.__game.LETTERS = LETTERS;
 window.__game.v147 = { makeTowerRooms, towerFloor, towerRoof, get balcony(){ return TB; }, towerHello, openEyepiece, refreshTowerLook, outdoors, get towerL(){ return towerL; }, get topL(){ return topL; }, get wizard(){ return wizard; }, get tower(){ return towerEnt; }, TW };   // v1.47 test hooks

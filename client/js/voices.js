@@ -838,7 +838,7 @@ export const KEEPER_VOICE = {
       shopLabel: "How's the town?",
       self: ["Clementine! Hedgehog, town clerk, loan officer, mail sorter, and keeper of the island's paperwork. Mostly the paperwork.", "I came here when the island was just a dock and a dream. The dock was very small. The dream was very big."],
       shop: ["Busy busy! Every big town project makes the island more tempting to newcomers. More neighbors, more mail, more everything.", "And the hall grows with every big project you chip in for. Tent first, then something with walls, then something with a roof that doesn't flap."],
-      tip: ["Building a house? I lend for floor squares, one loan at a time. Pay the last one off and I'll write you the next.", "And if you're wondering who's moving in next, ask me 'New neighbors?'. I always know first. It's my favorite part."],
+      tip: ["Building a house? I lend for floor squares, one loan at a time. Pay the last one off and I'll write you the next.", "And if someone's moving in, I'll tell you the minute you walk in. I always know first. It's my favorite part."],
     },
   },
   thistle: {

@@ -2788,26 +2788,39 @@ function refreshPlazaMid(){
 function talkHall(){
   const k=KEEPERS.clementine, v=k.voice, T=S.town, t=T.hall||0;
   if (T.moveOffer && !VISIT && PLACES.hall){ T.moveOffer=false; save(); dialog(k.name, v, [`The ${HALL_NAMES[t]} is finished! Isn't it something?`], ()=>offerMove('hall', k, MOVE_OFFER.hall, ()=>talkHall())); return; }
+  // v1.138 her own work first, then only what has something to do today. Questions (who's moving in, what the town
+  // still needs) are answered under Chat, "How's the town?", and news she has comes up in her hello.
   const menu=()=>dialog(k.name, v, [], null, [
-    ...favorChoices(npcOf('clementine'), ()=>menu()),
     { label:'Town projects', fn:()=>openHallPanel() },
-    ...gladeLamp(k, ()=>menu()),   // v1.39
+    ...favorChoices(npcOf('clementine'), ()=>menu()),
+    ...(VISIT ? [] : !S.home.built ? [{ label:'A house?', fn:()=>talkLoan(menu) }] : loanOpen() ? [{ label:`Pay my loan (${fmt(S.loan.owed)} left)`, fn:()=>openLoanPanel() }] : []),
     ...hall4Choices(k, ()=>menu()),   // v1.41 the Island Charter
+    ...gladeLamp(k, ()=>menu()),   // v1.39
     ...(VISIT||GUEST?[]:[{ label:'Write to pen pals', fn:()=>openContacts() }]),
-    ...(VISIT?[]:[{ label: !S.home.built ? 'A house?' : loanOpen() ? 'Pay my loan' : 'Home loan', fn:()=>talkLoan(menu) }]),
-    { label:'New neighbors?', fn:()=>{ const nxt=T.next && RESIDENTS.find(R=>R.id===T.next.id), cap=townCap();
-        const lines = nxt ? [`${nxt.name} is moving in ${dayNum(T.next.day)<=dayNum(today())?'today':'tomorrow'}! The boxes are already on the plot.`]
-          : T.res.length>=TOWN_MAX ? [`${TOWN_MAX} islanders! Every plot on the island is taken. What a town we have!`]
-          : T.res.length>=cap ? (t===0 ? ['Nobody moves to an island whose town hall is a tent, dear.','Fix the place up a bit. Folks hear about that sort of thing.']
-              : [`Nobody new is looking at us right now. Every big town project makes the island a little more tempting to newcomers.`])
-          : ['Word is getting around about this island. Someone new should turn up in the next few days.'];
-        dialog(k.name, v, lines, menu); } },
     { label:'Island news', fn:()=>openBoard() },
-    ...keeperChatChoice(k, ()=>menu()),   // v1.129
+    ...keeperChatChoice(k, ()=>menu(), { shop:hallTownLines }),   // v1.129; v1.138 "How's the town?" gives the real news
     { label:'Bye!', alt:true, fn:()=>{} } ]);
   if (!T.metClerk){ T.metClerk=true; save(); dialog(k.name, v, k.first, menu); return; }
-  dialog(k.name, v, [keeperLine('clementine','greet')], menu);
+  dialog(k.name, v, [hallNews() || keeperLine('clementine','greet')], menu);
 }
+// v1.138 who's moving in, in Clementine's words
+function hallNeighborLine(){ const T=S.town, t=T.hall||0, nxt=T.next && RESIDENTS.find(R=>R.id===T.next.id);
+  return nxt ? `${nxt.name} is moving in ${dayNum(T.next.day)<=dayNum(today())?'today':'tomorrow'}! The boxes are already on the plot.`
+    : T.res.length>=TOWN_MAX ? `${TOWN_MAX} islanders! Every plot on the island is taken. What a town we have!`
+    : T.res.length>=townCap() ? (t===0 ? 'Nobody moves to an island whose town hall is a tent, dear. Fix the place up a bit. Folks hear about that sort of thing.'
+        : 'Nobody new is looking at us right now. Every big town project makes the island a little more tempting to newcomers.')
+    : 'Word is getting around about this island. Someone new should turn up in the next few days.'; }
+// v1.138 Chat, "How's the town?": who's moving in, and what she'd want to see before a charter
+function hallTownLines(){ const L=[hallNeighborLine()];
+  if (!VISIT && !GUEST && !TRIP && !SY.charter && (S.town.hall||0)>=1 && !charterReady()){ const miss=charterReqs().filter(r=>!r[1]).map(r=>r[0]);
+    L.push(`One day I'd like us to have a proper charter. Make it official. I'd want to see ${andList(miss)} first.`); }
+  return L; }
+// v1.138 news she tells you as you walk up, each piece once a day, instead of a hello
+function hallNews(){ if (VISIT || !S.day) return null; const T=S.town, t=T.hall||0, said=(S.day.hnews=S.day.hnews||[]);
+  const tell=(key, line)=>{ if (said.includes(key)) return null; said.push(key); save(); return line; };
+  if (T.next && RESIDENTS.some(R=>R.id===T.next.id)) { const l=tell('n:'+T.next.id, hallNeighborLine()); if (l) return l; }
+  if (t<2 && !T.hallPend && (T.fund||0)>=HALL_COST[t+1] && hallReqs(t+1).every(r=>r[1])) { const l=tell('h:'+t, `The money for the ${HALL_NAMES[t+1]} is all in! Say the word in Town projects and the builders start tonight.`); if (l) return l; }
+  return null; }
 function openHallPanel(){
   const render=()=>{ const T=S.town, t=T.hall||0; let h=`<div class="notice"><b>${HALL_NAMES[t]}</b><br><span class="muted">${T.res.length} islanders live here.</span></div>`;
     if (T.hallPend) h+=`<div class="notice"><b>Building the ${HALL_NAMES[t+1]}</b><br>The builders work overnight. Check back tomorrow!</div>`;
@@ -5211,8 +5224,7 @@ const charterReady = () => charterReqs().every(r=>r[1]);
 function hall4Choices(k, menu){ if (VISIT || GUEST || TRIP) return []; const v=k.voice, C=SY.charter;
   if (!C && charterReady()) return [{ label:'You look pleased with yourself', fn:()=>{ if (noEdit()) return; SY.charter={ st:'project', since:sday2() }; save(); Snd.jingle();
       dialog(k.name, v, ['I was going through the town books last night, dear, and I had a little cry.','A trawler in the bay. A workshop. Tea on the terrace, a light on the bluff, a forge in the crags. And ten of us!','I think we\'ve become a real town. A charter would make it official.','Half a million clams, fifty planks, twenty iron fittings and ten jars of honey for the seal. It\'s in the town projects whenever you\'re ready.'], menu); } }];
-  if (!C && (S.town.hall||0)>=1) return [{ label:'What\'s next for the town?', fn:()=>{ const miss=charterReqs().filter(r=>!r[1]).map(r=>r[0]);
-      dialog(k.name, v, ['One day I\'d like us to have a proper charter. Make it official.', `Not yet, though. I'd want to see ${andList(miss)} first.`], menu); } }];
+  // v1.138 "What's next for the town?" moved under Chat, "How's the town?" (hallTownLines)
   if (C && C.st==='done' && !C.plaque){ return [{ label:'The charter', fn:()=>{ if (noEdit()) return; if (!canAdd('charterplaque')){ dialog(k.name, v, ['Make a little room in your bag, dear. I have something for you.'], menu); return; }
       C.plaque=true; giveItem('charterplaque'); dialog(k.name, v, ['A copy of the charter, on brass. Everyone on the island signed it. Look, there\'s your name, at the top.'], menu); } }]; }
   return []; }
@@ -8646,7 +8658,9 @@ function keeperChat(k, back){
   const l=voicePick('kc:'+k.id, L, talkCtx({ bond:keeperBond(k.id) })) ?? stripTags(L[0]);
   seen.push(1); save(); dialog(k.name, k.voice, [ktfill(l)], back); }
 // v1.129 Clementine, Thistle and Wendell answer questions too; their middle question fits their work
-function keeperChatChoice(k, back){ const V=VO.KEEPER_VOICE[k.id]||{}, C=(TALK.KEEPER_CHAT[k.id]||V.chat) ? true : false, A=TALK.KEEPER_ASK[k.id]||V.ask; if (!C && !A) return [];
+// v1.138 o.shop: a function giving the live answer to their work question (Clementine's town news)
+function keeperChatChoice(k, back, o={}){ const V=VO.KEEPER_VOICE[k.id]||{}, C=(TALK.KEEPER_CHAT[k.id]||V.chat) ? true : false, A0=TALK.KEEPER_ASK[k.id]||V.ask; if (!C && !A0) return [];
+  const A=A0 && o.shop ? { ...A0, get shop(){ return o.shop(); } } : A0;
   const menu=()=>{ const say=lines=>dialog(k.name, k.voice, lines.map(ktfill), menu);
     dialog(k.name, k.voice, ['What\'s on your mind?'], null, [
       ...(C ? [{ label:'How\'s it going?', fn:()=>keeperChat(k, menu) }] : []),
@@ -11918,4 +11932,5 @@ window.__game.v181 = { moveYaw, followCam, snapNorth, camIn, camOut, get outYaw(
 window.__game.gfx = { low:()=>lowGfx(), set:setGfx, renderer, OUT, World, player, sun, clouds, rainGeo, snowGeo, puff, parts, COVER_CHUNKS, applyCover, streaming:()=>updateStreaming(0,0), precip:dt=>updatePrecip(dt,0) };   // v1.123 graphics Low or High (tests)
 window.__game.v1135 = { onStump, stumpDugOut, STUMP_CLEAR, trees, get ents(){ return ents; } };   // v1.135 no wild tree on a stump (tests)
 window.__game.v1137 = { ripeYield, Plant, Tree, plantEnts, trees, CROPS, PLANTS, get ground(){ return S.ground; } };   // v1.137 chopping and digging drop what was on the plant (tests)
+window.__game.v1138 = { talkHall, hallNews, hallTownLines, hallNeighborLine, HALL_COST, HALL_NAMES, dayKeyOf, today, dayNum, RESIDENTS, charterReqs, get GUEST(){ return GUEST; }, get dlg(){ return dlgState; } };   // v1.138 Clementine's quicker talk (tests)
 window.__game.v1130 = { ORC, orchTick, orchAll, orchLeft, orchWhere, orchFrame, orchCollect, orchStart, orchMore, orchSimDay, orchExtend, orchApply, orchCap, orchTier, orchRoom, orchGain, orchMigrate, orchLine, orchFruitEnts, orchAnyTree, incEnts, incOf, talkIncome, refreshIncome, trees, plantEnts, ISLES, Picker, sday, get guest(){ return GUEST; }, get dlg(){ return dlgState; } };   // v1.130 Russet's rounds: tests

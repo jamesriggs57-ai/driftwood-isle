@@ -48,7 +48,7 @@ import { registerRug } from './textile-models.js';   // v1.64 sewing (rugs and t
 import { createPets, registerPetModels } from './pets.js';   // v1.67 pets
 import * as PETS_CORE from './pets-core.js';
 import { createGardenEdit } from './gardenedit.js';   // v1.71 the garden editor
-import { tidyGardens, outsideEdges } from './gardenedit-core.js';   // v1.85 one fence per side, only on the outside edge
+import { tidyGardens, outsideEdges, itemBack, cutSquares } from './gardenedit-core.js';   // v1.85 one fence per side, only on the outside edge
 import { segOf, keyAt, postKey, postsOf, runOf, blockedWhy, tidyFences, migrateFences, dirOf, isDiag, STYLES as FENCE_STYLES } from './fences-core.js';   // v1.116 one fence system on the garden grid
 import { fencePiece } from './models.js';
 import { buildBike, MODEL, M, mk, G, outline, windowMat, glowMats, glowMat, glowSprites, addGlow, textSprite, PALETTE, buildItemModel, thumb, hasThumb, toolThumb, FURN_BUILDERS, MF,
@@ -501,6 +501,16 @@ function terraLow(x,z){ if(!TERRA_ANY) return 0; let s=0; for(const [ox,oz] of S
 function terraLand(x,z){ if(!TERRA_ANY) return 0; const fx=x/TC-0.5, fz=z/TC-0.5, i=Math.floor(fx), j=Math.floor(fz), u=fx-i, v=fz-j; const L=(a,b)=>{ const c=TV[a+','+b]; return c&&c.L?1:0; };
   return (L(i,j)*(1-u)+L(i+1,j)*u)*(1-v) + (L(i,j+1)*(1-u)+L(i+1,j+1)*u)*v; }
 function terraWet(x,z){ if(!TERRA_ANY) return 0; let s=0; for(const [ox,oz] of SOFT){ const c=TV[terraKey(x+ox,z+oz)]; if(c&&c.w) s++; } return s/9; }
+/* v1.145 raised water: a pond or river dug on high ground stays up there, its surface just under the terrace it was dug in
+   (wl: that terrace). Where it meets lower ground or lower water it spills over as a waterfall. */
+const wlTop = k => TIER.off+TIER.step*k-0.12;
+const wlAt = (x,z) => { if (!TERRA_ANY) return 0; const c=TV[terraKey(x,z)]; return c && c.w && c.wl ? c.wl : 0; };
+// how deep dug water round here goes: -1.25 (under the sea's level) for water at sea level, or the bed of raised water
+function terraWetBed(x,z){ let lo=1e9; for(const [ox,oz] of SOFT){ const c=TV[terraKey(x+ox,z+oz)]; if (!c || !c.w) continue; if (!c.wl) return -1.25; lo=Math.min(lo, wlTop(c.wl)-0.85); } return lo; }
+/* v1.145 stilts: where Wendell's water runs under a building (the ground it stands on, its front door, your lot), the
+   building stands on a plank deck at the height its ground would have had, held up by posts in the water. */
+let DECKS=[], RECTS_ON=false;   // [{ k, x0,z0,x1,z1, y }]; RECTS_ON once the buildings' rectangles exist
+const deckAt = (x,z) => { if (!DECKS.length || x>500) return null; for (const d of DECKS) if (x>=d.x0 && x<=d.x1 && z>=d.z0 && z<=d.z1) return d; return null; };
 // Waterfalls: a high pool on a little plateau spills over a sheer face into the river's source
 const FALLS = [];
 if (LAY.falls){ const s=RIVER[0], nx=RIVER[1], L=Math.hypot(s[0]-nx[0],s[1]-nx[1]); let dx=(s[0]-nx[0])/L, dz=(s[1]-nx[1])/L; if (LAY.falls.dir){ dx=LAY.falls.dir[0]; dz=LAY.falls.dir[1]; }
@@ -515,9 +525,9 @@ const roomOrigin = i => [700 + i*60, 700];
 function roomAt(x,z){ for(const id in ROOMS){ const R=ROOMS[id]; if (Math.abs(x-R.ox)<R.w/2+1 && Math.abs(z-R.oz)<R.d/2+1.5) return R; } return null; }
 const roomWalk = (R,x,z) => R.walk ? R.walk(x,z) : (Math.abs(x-R.ox)<R.w/2-0.4 && z>R.oz-R.d/2+0.4 && z<R.oz+R.d/2-0.05);
 
-function groundY(x,z){ if (x>500) return 0; const b=onBridge(x,z); if(b) return bridgeY(b,x,z); if (onDock(x,z)) return DOCK.y; return Math.max(rawHeight(x,z), -0.2); }
+function groundY(x,z){ if (x>500) return 0; const b=onBridge(x,z); if(b) return bridgeY(b,x,z); if (onDock(x,z)) return DOCK.y; const dk=DECKS.length && deckAt(x,z); if (dk) return Math.max(dk.y, rawHeight(x,z)); return Math.max(rawHeight(x,z), -0.2); }
 const onWall = (x,z) => { if (!HG.wall) return false; const i=Math.round((x-HG.x0)/HG.step), j=Math.round((z-HG.z0)/HG.step); return i>=0&&j>=0&&i<HG.nx&&j<HG.nz && HG.wall[j*HG.nx+i]===1; };   // sheer bluff edges
-function walkable(x,z){ if (x>500){ const R=roomAt(x,z); return !!R && roomWalk(R,x,z); } return onDock(x,z) || !!onBridge(x,z) || (rawHeight(x,z) > 0.1 && hillSlope(x,z) < MAX_SLOPE && !(FALLS.length && inFallPool(x,z)) && !onWall(x,z) && !isleWet(x,z) && !(LAY.bar && !lowTide() && onBar(x,z) && !(_plr && onBar(_plr.pos.x,_plr.pos.z)))); }
+function walkable(x,z){ if (x>500){ const R=roomAt(x,z); return !!R && roomWalk(R,x,z); } return onDock(x,z) || !!onBridge(x,z) || (DECKS.length && !!deckAt(x,z)) || (rawHeight(x,z) > 0.1 && !wlAt(x,z) && hillSlope(x,z) < MAX_SLOPE && !(FALLS.length && inFallPool(x,z)) && !onWall(x,z) && !isleWet(x,z) && !(LAY.bar && !lowTide() && onBar(x,z) && !(_plr && onBar(_plr.pos.x,_plr.pos.z)))); }
 function isFishWater(x,z){ return x<500 && !walkable(x,z) && rawHeight(x,z) < -0.15; }
 function waterType(x,z){ if (Math.hypot(x-POND.x,z-POND.z)<POND.r+1.5) return 'pond'; if (ISLES.length){ const I=isleAt(x,z); const w=I && ISL.fxWater(I,x,z); if (w) return w; }   /* v1.57 the isles' ponds, brook and sunken pool */ { const xt=(XW.length||POOLS.length) && xWaterNear(x,z,1.5); if (xt) return xt; } const c=TERRA_ANY && terraAt(x,z); if (c && c.w) return c.w===2?'river':'pond'; const t=islandT(x,z); if (polyDist(x,z,RIVER)<(LAY.riverW||1.7)+1.5 && t<1.0) return LAY.riverType||'river'; return 'sea'; }
 const isBeach = (x,z) => { const h=rawHeight(x,z); if (ISLES.length){ const I=isleAt(x,z); if (I) return h>0.15 && (h<SAND_H || (I.sand && h<4.5)); }   /* v1.57 the dunes are sand from end to end */ const t=islandT(x,z); return h>0.15 && h<SAND_H && t>0.88; };
@@ -730,7 +740,7 @@ const newPathDist = (x,z) => { let m=1e9; for(const p of PATHS_NEW) m=Math.min(m
       for(const [px,pz,r] of pads){ const d=Math.hypot(x-px,z-pz); if(d<r+5) pw=Math.max(pw,smooth(r+5,r,d)); }
       const ld=lotDist(x,z); if(ld<5) pw=Math.max(pw,smooth(5,1.2,ld));
       const ed=terraDelta(x,z), wt=terraWet(x,z), lm=terraLand(x,z), lb=terraLow(x,z);
-      if(nm<=0 && pw<=0 && !ed && !wt && !lm && !lb && !(TERRA_ANY && (terraLand(x+1.7,z)||terraLand(x-1.7,z)||terraLand(x,z+1.7)||terraLand(x,z-1.7)))) return null;
+      if(nm<=0 && pw<=0 && !ed && !wt && !lm && !lb && !(TERRA_ANY && (terraLand(x+1.7,z)||terraLand(x-1.7,z)||terraLand(x,z+1.7)||terraLand(x,z-1.7)))){ cellDry=0; return null; }
       const b=baseHeight(x,z); let v=b+lift(x,z)*nm; if (B && bluffWall && nm>0.5 && k>=0) (HG.wall||(HG.wall=new Uint8Array(n*nz)))[k]=1;
       for(const [px,pz,r,pv] of pads){ const d=Math.hypot(x-px,z-pz); if(d<r+5) v=lerp(v,pv,smooth(r+5,r,d)); }
       if(ld<5) v=lerp(v,lotV,smooth(5,1.2,ld));
@@ -741,15 +751,17 @@ const newPathDist = (x,z) => { let m=1e9; for(const p of PATHS_NEW) m=Math.min(m
         const ls=(lm*2+terraLand(x+1.7,z)+terraLand(x-1.7,z)+terraLand(x,z+1.7)+terraLand(x,z-1.7))/6, top=quant(Math.max(off+0.06, off+0.06+ed*step));
         const tgt = lerp(0.3, top, smooth(0.5,0.85,ls)); fin=lerp(fin, Math.max(fin,tgt), smooth(0.0,0.5,ls)); }
       if (lb) fin=lerp(fin, Math.min(fin, LOW_H), smooth(0.05,0.6,lb));   // v1.136 low ground, one level under the lowest terrace
-      if (wt) fin=lerp(fin,-1.25,smooth(0,0.6,wt));   // dug ponds and rivers
+      cellDry=fin-b;   // v1.145 the ground as it would be without the water (stilts stand on it)
+      if (wt){ const bed=terraWetBed(x,z); fin=lerp(fin, bed===-1.25 ? -1.25 : Math.min(fin,bed), smooth(0,0.6,wt)); }   // dug ponds and rivers (v1.145 raised water only digs a little way down)
       return fin-b; };
-    for(let j=0;j<nz;j++) for(let i=0;i<n;i++){ const v=cell(HG.x0+i*HG.step, HG.z0+j*HG.step, j*n+i); if (v!==null) h[j*n+i]=v; }
+    let cellDry=0; HG.dry=new Float32Array(n*nz);
+    for(let j=0;j<nz;j++) for(let i=0;i<n;i++){ const v=cell(HG.x0+i*HG.step, HG.z0+j*HG.step, j*n+i); if (v!==null) h[j*n+i]=v; HG.dry[j*n+i]=cellDry; }
     /* v1.136 Wendell's editor works the ground out again for one patch (from TV: the plan, or the save when it puts things back).
        The same sums as above, so putting the save back gives exactly the ground the island loaded with. Waterfalls are left as built. */
     HG.regen=(x0,z0,x1,z1)=>{ const H=HG.h||h, S2=HG.s, I=x=>Math.round((x-HG.x0)/HG.step), J=z=>Math.round((z-HG.z0)/HG.step);
       const i0=Math.max(1,I(x0)), i1=Math.min(n-2,I(x1)), j0=Math.max(1,J(z0)), j1=Math.min(nz-2,J(z1)); if (i0>i1 || j0>j1) return;
       const keep=(x,z)=>FALLS.some(F=>Math.hypot(x-F.cx,z-F.cz)<F.Rp+7.5);
-      for(let j=j0;j<=j1;j++) for(let i=i0;i<=i1;i++){ const x=HG.x0+i*HG.step, z=HG.z0+j*HG.step; if (keep(x,z)) continue; const k=j*n+i; if (HG.wall) HG.wall[k]=0; const v=cell(x,z,k); H[k]=v===null?0:v; }
+      for(let j=j0;j<=j1;j++) for(let i=i0;i<=i1;i++){ const x=HG.x0+i*HG.step, z=HG.z0+j*HG.step; if (keep(x,z)) continue; const k=j*n+i; if (HG.wall) HG.wall[k]=0; const v=cell(x,z,k); H[k]=v===null?0:v; HG.dry[k]=cellDry; }
       if (S2){ const Hh=(i,j)=>baseHeight(HG.x0+i*HG.step, HG.z0+j*HG.step)+H[j*n+i];
         for(let j=Math.max(1,j0-1);j<=Math.min(nz-2,j1+1);j++) for(let i=Math.max(1,i0-1);i<=Math.min(n-2,i1+1);i++){ const k=j*n+i; if (keep(HG.x0+i*HG.step, HG.z0+j*HG.step)) continue;
           S2[k] = (!H[k]&&!H[k+1]&&!H[k-1]&&!H[k+n]&&!H[k-n]) ? 0 : Math.hypot(Hh(i+1,j)-Hh(i-1,j), Hh(i,j+1)-Hh(i,j-1))/(2*HG.step); } } };
@@ -1149,7 +1161,75 @@ for (const F of FALLS){
   const rr=mulberry32(hashStr('falls'+F.sx)); for(const s of [-1,1]) for(let i=0;i<3;i++){ const rk=mk(G.dod(0.45+rr()*0.35), M([0x9aa1a8,0x8a9198,0xa8afb5][i],{flatShading:true}), s*(W/2+0.5+rr()*0.8), F.top-0.15+rr()*0.25, 1.7+i*1.2+rr()*0.5, g); rk.rotation.set(rr()*3,rr()*3,0); }
   fallFX.push({ F, splash, mist });
 }
+/* v1.145 raised water: the surface of each raised pond or river square, and a sheet of falling water (with foam at the
+   bottom) on every edge where it meets lower ground or lower water. Built from TV, so the editor's preview shows it too. */
+const WL_G = new THREE.Group(); WL_G.name='raisedWater'; OUT.add(WL_G);
+const wlSurfMat = (()=>{ const m=poolWaterMat.clone(); m.roughness=0.18; return m; })();
+const wlFallMat = new THREE.MeshBasicMaterial({ map:fallTex, color:0xe6f8ff, transparent:true, opacity:0.9, side:THREE.DoubleSide, depthWrite:false });
+const wlFoamMat = new THREE.MeshBasicMaterial({ color:0xffffff, transparent:true, opacity:0.5, depthWrite:false });
+let WL_FALLS=[];   // the drops, for tests: { x, z, top, bot }
+// how high the water or ground is just over one edge of square i,j (a,b: which edge)
+function wlBeyond(i, j, a, b){ const n=TV[(i+a)+','+(j+b)];
+  if (n && n.w) return n.wl ? wlTop(n.wl) : -0.02;
+  let lo=1e9; for (const t of [0.2,0.5,0.8]){ const x=a ? (a>0?(i+1)*TC+0.5:i*TC-0.5) : (i+t)*TC, z=b ? (b>0?(j+1)*TC+0.5:j*TC-0.5) : (j+t)*TC; lo=Math.min(lo, rawHeight(x,z)); }
+  return Math.max(lo, -0.02); }
+function buildRaisedWater(){
+  while (WL_G.children.length){ const c=WL_G.children[0]; WL_G.remove(c); c.geometry.dispose(); }
+  WL_FALLS=[]; if (!TERRA_ANY) return;
+  const sp=[], fp=[], fu=[], op=[], quad=(arr, a, b, c, d)=>arr.push(...a,...b,...c, ...a,...c,...d);
+  for (const k in TV){ const c=TV[k]; if (!c || !c.w || !c.wl) continue; const [i,j]=k.split(',').map(Number), y=wlTop(c.wl);
+    const ex={}; for (const [a,b] of [[1,0],[-1,0],[0,1],[0,-1]]){ const n=TV[(i+a)+','+(j+b)]; ex[a+','+b] = (n && n.w) ? 0.02 : 0.45; }   // under the bank on dry sides, so no gap shows
+    const x0=i*TC-ex['-1,0'], x1=(i+1)*TC+ex['1,0'], z0=j*TC-ex['0,-1'], z1=(j+1)*TC+ex['0,1'];
+    quad(sp, [x0,y,z0], [x0,y,z1], [x1,y,z1], [x1,y,z0]);
+    for (const [a,b] of [[1,0],[-1,0],[0,1],[0,-1]]){ const bot=wlBeyond(i,j,a,b); if (bot>y-0.15) continue;
+      // the edge, a hand's width out from the square, from one end to the other
+      const ex0 = a ? (a>0?(i+1)*TC:i*TC)+a*0.06 : i*TC, ex1 = a ? ex0 : (i+1)*TC, ez0 = b ? (b>0?(j+1)*TC:j*TC)+b*0.06 : j*TC, ez1 = b ? ez0 : (j+1)*TC, h=y-bot;
+      quad(fp, [ex0,y+0.02,ez0], [ex1,y+0.02,ez1], [ex1,bot-0.05,ez1], [ex0,bot-0.05,ez0]); fu.push(0,0, 1,0, 1,h/1.6, 0,0, 1,h/1.6, 0,h/1.6);
+      const fx0=Math.min(ex0,ex0+a*1.1), fx1=Math.max(ex1,ex1+a*1.1), fz0=Math.min(ez0,ez0+b*1.1), fz1=Math.max(ez1,ez1+b*1.1), fy=bot+0.04;
+      quad(op, [fx0,fy,fz0], [fx0,fy,fz1], [fx1,fy,fz1], [fx1,fy,fz0]);
+      WL_FALLS.push({ x:(ex0+ex1)/2, z:(ez0+ez1)/2, top:y, bot }); } }
+  const mesh=(pos, mat, uv)=>{ if (!pos.length) return; const g=new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos,3)); if (uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(uv,2)); g.computeVertexNormals(); const m=new THREE.Mesh(g, mat); m.castShadow=false; m.receiveShadow=mat===wlSurfMat; WL_G.add(m); return m; };
+  mesh(sp, wlSurfMat); mesh(fp, wlFallMat, fu); const o=mesh(op, wlFoamMat); if (o) o.renderOrder=2; }
+buildRaisedWater();
+/* v1.145 the ground each building stands on, as squares of the land editor: the flat ground it was given round its
+   middle, its walls, its front door, and for your house the whole lot. Raising or lowering any of a building's squares
+   moves all of them, so the building rides up or down in one piece. Where two buildings' squares overlap, a square
+   belongs to the nearer one for a tap, and moves with either. */
+const PAD_R = k => k==='museum' ? 8 : k==='board' ? 3.5 : 5.5;
+function structGroups(){ const out=[];
+  for (const kk in PLACES){ const p=PLACES[kk]; if (kk==='plaza' || !Array.isArray(p)) continue;
+    const ks=new Set(), cx=p[0], cz=p[1]+(kk==='museum'?3:1), R=PAD_R(kk)+0.3;
+    const add=(x0,z0,x1,z1,test)=>{ for (let i=Math.floor(x0/TC); i<=Math.floor(x1/TC); i++) for (let j=Math.floor(z0/TC); j<=Math.floor(z1/TC); j++) if (!test || test(i,j)) ks.add(i+','+j); };
+    add(cx-R, cz-R, cx+R, cz+R, (i,j)=>Math.hypot((i+0.5)*TC-cx, (j+0.5)*TC-cz)<R);
+    const core=new Set(), addC=(x0,z0,x1,z1)=>{ for (let i=Math.floor(x0/TC); i<=Math.floor(x1/TC); i++) for (let j=Math.floor(z0/TC); j<=Math.floor(z1/TC); j++) core.add(i+','+j); };   // what can never be left behind
+    for (let i=Math.floor((p[0]-3.5)/TC); i<=Math.floor((p[0]+3.5)/TC); i++) for (let j=Math.floor((p[1]-3.5)/TC); j<=Math.floor((p[1]+3.5)/TC); j++) if (Math.hypot((i+0.5)*TC-p[0], (j+0.5)*TC-p[1])<3.5) core.add(i+','+j);
+    if (RECTS_ON) for (const q of RECTS) if (q[4]===kk) addC(q[0]+0.3, q[1]+0.3, q[2]-0.3, q[3]-0.3);
+    if (kk==='home'){ const { LW:GW, LD:GD, EC }=BUILD; add(LOT.x-GW*EC/2-0.6, LOT.z-GD*EC/2-0.6, LOT.x+GW*EC/2+0.6, LOT.z+GD*EC/2+2.8); addC(LOT.x-GW*EC/2+0.3, LOT.z-GD*EC/2+0.3, LOT.x+GW*EC/2-0.3, LOT.z+GD*EC/2-0.3); }
+    if (kk!=='board'){ const d=door(kk, doorOff(kk)); addC(d[0], d[1]+0.6, d[0], d[1]+0.6); }
+    for (const k of core) ks.add(k);
+    out.push({ keys:ks, core, names:[kk], cx, cz }); }
+  return out; }
+// which building a tap on square k moves (the nearest one whose squares include it)
+function groupAt(groups, k){ const [i,j]=k.split(',').map(Number), x=(i+0.5)*TC, z=(j+0.5)*TC; let best=null, bd=1e9;
+  for (const g of groups){ if (!g.keys.has(k)) continue; const d=Math.hypot(g.cx-x, g.cz-z); if (d<bd){ bd=d; best=g; } } return best; }
+const dryAt = (x,z) => baseHeight(x,z)+(HG.dry ? hillSample(HG.dry,x,z) : 0);
+const DECK_G = new THREE.Group(); DECK_G.name='decks'; OUT.add(DECK_G);
+const deckMats = [M(0x9b7350,{flatShading:true}), M(0x8a6545,{flatShading:true}), M(0x6d5038,{flatShading:true})];
+function buildDecks(groups=structGroups()){
+  while (DECK_G.children.length){ const c=DECK_G.children[0]; DECK_G.remove(c); c.traverse(o=>{ if (o.geometry) o.geometry.dispose(); }); }
+  DECKS=[]; if (!TERRA_ANY) return;
+  const wet=k=>{ const c=TV[k]; return !!(c && c.w); }, all=new Set();
+  for (const g of groups) for (const k of g.keys) if (wet(k)) all.add(k);
+  for (const k of all){ const [i,j]=k.split(',').map(Number), ext=(a,b)=>all.has((i+a)+','+(j+b)) ? 0 : 0.45;
+    const d={ k, x0:i*TC-ext(-1,0), x1:(i+1)*TC+ext(1,0), z0:j*TC-ext(0,-1), z1:(j+1)*TC+ext(0,1), y:+(dryAt((i+0.5)*TC,(j+0.5)*TC)).toFixed(3) };
+    DECKS.push(d);
+    const g=new THREE.Group(), w=d.x1-d.x0, n=5, bw=(d.z1-d.z0)/n;
+    for (let q=0;q<n;q++){ const b=mk(G.box(w, 0.12, bw-0.05), deckMats[q%2], (d.x0+d.x1)/2, d.y-0.06, d.z0+bw*(q+0.5), g); b.castShadow=false; b.receiveShadow=true; }
+    for (const [px,pz] of [[d.x0+0.3,d.z0+0.3],[d.x1-0.3,d.z0+0.3],[d.x0+0.3,d.z1-0.3],[d.x1-0.3,d.z1-0.3]]){ const bot=Math.min(rawHeight(px,pz), -0.3)-0.2, h=d.y-0.12-bot; if (h<0.1) continue; const p=mk(G.cyl(0.11,0.13,h,6), deckMats[2], px, bot+h/2, pz, g); p.castShadow=false; }
+    DECK_G.add(g); } }
+buildDecks();
 function updateFalls(dt,t){
+  if (WL_FALLS.length){ wlFoamMat.opacity=0.42+Math.sin(t*6)*0.1; if (!fallFX.length) fallTex.offset.y-=dt*1.7; }
   if (!fallFX.length) return; fallTex.offset.y-=dt*1.7;
   for (const fx of fallFX){ fx.splash.scale.setScalar(1+Math.sin(t*5)*0.06); fx.splash.material.opacity=0.45+Math.sin(t*7)*0.1;
     for (const m of fx.mist){ const p=(m.userData.ph+t*0.35)%1; m.position.set(Math.sin(m.userData.ph*40)*1.3, 0.2+p*2.4, 0.2-p*0.9); m.scale.setScalar(0.6+p*1.4); m.material.opacity=0.32*Math.sin(p*Math.PI); } }
@@ -2207,6 +2287,7 @@ function updateParticles(dt){
 
 /* ---------- Placement helpers ---------- */
 const RECTS=[];   // solid rectangles outdoors (buildings): [x0,z0,x1,z1, owner]
+RECTS_ON=true;
 function inRects(x,z,r){ if (x>500) return false; for(const q of RECTS){ if (x>q[0]-r && x<q[2]+r && z>q[1]-r && z<q[3]+r) return q; } return null; }
 let ignoreRects=false;
 // Room kept free for buildings that grow later (museum, town hall, shops): trees and rocks don't grow there
@@ -2735,6 +2816,7 @@ function homeProblem(x, z, id, strict=true){
   const R=RESIDENTS.find(q=>q.id===id), F=strict?HOME_FOOT:HOME_CORE, gap=strict?HOME_GAP:0;
   // the ground under it: dry, on the main island, no bridge, dock, garden or building
   for (const [px,pz] of homePts(x,z,strict)){
+    if (!strict && DECKS.length && deckAt(px,pz)) continue;   // v1.145 a house already standing on stilts stays put
     if (rawHeight(px,pz)<(strict?0.65:0.1) || (TERRA_ANY && terraWet(px,pz)>(strict?0:0.5)) || ((XW.length||POOLS.length) && xWaterNear(px,pz,strict?0.6:0)) || (FALLS.length && inFallPool(px,pz))) return 'water';
     if (onBridge(px,pz) || onDock(px,pz)) return 'a bridge';
     if (isleAt(px,pz)) return 'an isle';
@@ -6710,8 +6792,9 @@ function startMagic(kind, key, o={}){
     // a see-through copy of the real building follows your finger, so you can see exactly how it will sit
     const src=bldObj(key); if (src){ const gh=ghostOf(src, pl); scene.add(gh); magicMode.bghost=gh; }
     magicPlace(at.x, at.z+0.01); }
-  else { const M=magicMode; Object.assign(M, { brush:1, hist:TFC.makeHistory(100), showPlan:true, objs:new Map(), box:null, drawn:{}, stranded:[], h0:HG.h.slice(), pos0:terrain.geometry.attributes.position.array.slice() });
-    M.grid=new THREE.Group(); M.marks=new THREE.Group(); M.cursor=new THREE.Group(); scene.add(M.grid, M.marks, M.cursor); drawGrid(); M.reach0=reachCheck(); }
+  else { const M=magicMode; Object.assign(M, { brush:1, hist:TFC.makeHistory(100), showPlan:true, objs:new Map(), box:null, drawn:{}, stranded:[], h0:HG.h.slice(), dry0:HG.dry.slice(), decks0:DECKS.slice(), pos0:terrain.geometry.attributes.position.array.slice() });
+    M.grid=new THREE.Group(); M.marks=new THREE.Group(); M.cursor=new THREE.Group(); scene.add(M.grid, M.marks, M.cursor); drawGrid(); M.reach0=reachCheck();
+    M.groups=structGroups(); M.gkey=new Map(); for (const g of M.groups) for (const k of g.keys) if (!M.gkey.has(k)) M.gkey.set(k, groupAt(M.groups, k)); }   // v1.145 the squares each building stands on
   renderMagicBar();
 }
 function endMagic(keep){ if (!magicMode) return; const M=magicMode; if (M.kind==='garden') GE.cleanup();
@@ -6855,6 +6938,56 @@ function clearUnder(key, at){
   if (U.stumps.length) S.stumps=S.stumps.filter(p=>!U.stumps.includes(p));
   for (const p of fail){ if (canAdd(p.id) && !hasStore(p)){ S.placed.splice(S.placed.indexOf(p),1); addItem(p.id); } }   // nowhere to put it: into your bag
   return U.placed.length+U.plants.length+U.ground.length; }
+/* v1.145 the land editor doesn't stop for your things: what ends up under new water (or goes back to the sea with land Wendell
+   made) is set aside. Furniture, things you planted and things on the ground are set down on dry ground nearby, or go in your bag
+   when there's no room; garden soil under the water is taken out, trees on it are replanted nearby and its other plants come
+   back to your bag as seeds and starts (ripe crops picked); fence pieces in the water come back to you; wild flowers and stumps there just go. Buildings are
+   never moved: water runs under them on stilts. */
+const drowned = (x,z) => x<500 && TERRA_ANY && !(DECKS.length && deckAt(x,z)) && (terraWet(x,z)>0.12 || (rawHeight(x,z)<0.15 && !onBridge(x,z) && !onDock(x,z)) || !!wlAt(x,z));
+function asideList(M){ const keys=Object.keys(M.pend).filter(k=>{ const p=M.pend[k]; return p.w===1 || p.w===2 || p.L===0; }); if (!keys.length) return null;
+  const box=TFC.boundsOf(keys, TC, 1), hit=(x,z)=>inBox(box,x,z) && drowned(x,z), G0=[];
+  for (const k of GCELLS.keys()){ const [i,j]=k.split(',').map(Number); if (hit(i*CELL, j*CELL)) G0.push(k); }
+  const gset=new Set(G0), inG=(x,z)=>{ const [i,j]=cellOf(x,z); return GCELLS.has(ckey(i,j)); };
+  const tree=p=>(PLANTS[p.sp]||{}).ptype==='tree', gdrown=p=>inG(p.x,p.z) && gset.has(ckey(...cellOf(p.x,p.z)));   // trees in the garden are replanted too
+  return { placed:S.placed.filter(p=>hit(p.x,p.z)), plants:S.plants.filter(p=>!p.wild && (inG(p.x,p.z) ? tree(p) && gdrown(p) : hit(p.x,p.z))), gplants:S.plants.filter(p=>!p.wild && !tree(p) && gdrown(p)),
+    ground:(S.ground||[]).filter(g=>!g.beach && hit(g.x,g.z)), wild:S.plants.filter(p=>p.wild && hit(p.x,p.z)), stumps:(S.stumps||[]).filter(p=>hit(p.x,p.z)),
+    soil:G0, fences:(S.fences||[]).filter(f=>{ const sg=segOf(f.k); return sg && hit(sg.mid[0], sg.mid[1]); }) }; }
+const asideCount = A => A ? A.placed.length+A.plants.length+A.gplants.length+A.ground.length+A.fences.length+(A.soil.length?1:0) : 0;
+// dry, open ground near x,z for something r across (not in a garden, a building, on a bridge or a steep slope)
+function asideSpot(x, z, r, taken){
+  for (let d=0.8; d<=18; d+=0.6){ const n=Math.max(10, Math.round(d*4)), a0=hash2(Math.round(x*10), Math.round(z*10))*TAU;
+    for (let q=0;q<n;q++){ const a=a0+q/n*TAU, px=x+Math.cos(a)*d, pz=z+Math.sin(a)*d;
+      if (!walkable(px,pz) || drowned(px,pz) || terraWet(px,pz)>0 || onBridge(px,pz) || hillSlope(px,pz)>1.2 || gardenAtXZ(px,pz) || inRects(px,pz,r+0.2) || inLotZone(px,pz,0) || blocked(px,pz,r)) continue;
+      if (taken.some(([tx,tz,tr])=>Math.hypot(tx-px,tz-pz)<tr+r)) continue;
+      taken.push([px,pz,r]); return [+px.toFixed(2), +pz.toFixed(2)]; } }
+  return null; }
+function setAside(A){ if (!A) return null; const taken=[], out={ moved:0, bag:0, ground:0, soil:A.soil.length, cleared:A.wild.length+A.stumps.length, fences:A.fences.length };
+  const entOf=rec=>ents.find(e=>!e.removed && e.rec===rec), hide=rec=>{ const e=entOf(rec); if (e && e.obj){ puff(e.obj.position.clone().add(new THREE.Vector3(0,0.4,0)), 0xffffff, 5, 0.5, 1.4, 0.8, 0.5); e.obj.visible=false; } return e; };
+  const toBag=(id, x, z)=>{ if (!id || !ITEMS[id]) return; if (addItem(id)){ out.bag++; return; } const sp=asideSpot(x,z,0.3,taken)||[PLACES.home?PLACES.home[0]:0, (PLACES.home?PLACES.home[1]:0)+4];
+    S.ground.push({ id, x:sp[0], z:sp[1], fresh:true }); out.ground++; };
+  for (const p of A.placed){ const it=ITEMS[p.id]||{}, sp=asideSpot(p.x, p.z, it.r||0.6, taken); hide(p);
+    if (sp){ p.x=sp[0]; p.z=sp[1]; out.moved++; continue; }
+    if (!hasStore(p) && canAdd(p.id)){ S.placed.splice(S.placed.indexOf(p),1); addItem(p.id); out.bag++; continue; }
+    const hd=door('home', doorOff('home')), sp2=asideSpot(hd[0], hd[1]+2, 0.4, taken) || [hd[0], hd[1]+2]; p.x=sp2[0]; p.z=sp2[1]; out.moved++; }
+  for (const p of A.plants){ const P=PLANTS[p.sp]||{}, sp=asideSpot(p.x, p.z, P.ptype==='tree'?1.3:0.5, taken); const e=hide(p);
+    if (sp){ p.x=sp[0]; p.z=sp[1]; out.moved++; continue; }
+    const fr=e && e.takeFruit ? e.takeFruit() : 0; S.plants.splice(S.plants.indexOf(p),1); toBag(itemBack(p, P, ITEMS), p.x, p.z); for (let q=0;q<fr;q++) toBag(e.fruit, p.x, p.z); }
+  for (const p of A.gplants){ const P=PLANTS[p.sp]||{}, e=hide(p), fr=e && e.takeFruit ? e.takeFruit() : 0;
+    if (isRipe(p) && P.ptype==='crop' && P.crop) toBag(P.crop, p.x, p.z);
+    S.plants.splice(S.plants.indexOf(p),1); toBag(itemBack(p, P, ITEMS), p.x, p.z); for (let q=0;q<fr;q++) toBag(e.fruit, p.x, p.z); }
+  for (const g of A.ground){ const hd=door('home', doorOff('home')), sp=asideSpot(g.x, g.z, 0.3, taken) || asideSpot(hd[0], hd[1]+2, 0.3, taken) || [hd[0], hd[1]+2]; hide(g); g.x=sp[0]; g.z=sp[1]; out.moved++; }
+  if (A.wild.length) S.plants=S.plants.filter(p=>!A.wild.includes(p));
+  if (A.stumps.length) S.stumps=S.stumps.filter(p=>!A.stumps.includes(p));
+  if (A.soil.length){ let n=0; const list=cutSquares(S.gardens, A.soil, ()=>'g'+Date.now().toString(36)+(n++)); S.gardens.splice(0, S.gardens.length, ...list); }
+  if (A.fences.length){ const ks=new Set(A.fences.map(f=>f.k)); S.fences.splice(0, S.fences.length, ...S.fences.filter(f=>!ks.has(f.k))); for (const f of A.fences){ const id=fenceItem(f.s); if (addItem(id)) out.bag++; else toBag(id, segOf(f.k).mid[0], segOf(f.k).mid[1]); } }
+  return out; }
+// what Wendell says about it afterwards
+function asideNote(o){ if (!o) return ''; const L=[];
+  if (o.moved) L.push(`${o.moved===1?'One of your things was':o.moved+' of your things were'} set down on dry ground nearby`);
+  if (o.bag) L.push(`${o.bag===1?'one thing went':o.bag+' things went'} in your bag`);
+  if (o.ground) L.push(`${o.ground===1?'one is':o.ground+' are'} on the ground (your bag was full)`);
+  if (o.soil) L.push(`${o.soil===1?'a square':o.soil+' squares'} of garden soil went under`);
+  return L.length ? L.join(', ').replace(/^./, c=>c.toUpperCase())+'.' : ''; }
 /* =====================================================================
    v1.136 WENDELL'S LAND EDITOR. The island itself shows the plan as you paint it: the ground rises, sinks and fills with
    water right there (the height grid and the ground mesh are worked out again for each patch you touch), trees, plants
@@ -6865,6 +6998,7 @@ function clearUnder(key, at){
    3 and 5 squares. Every stroke is one step of undo; redo; clear all. The view turns, tilts and zooms.
    ===================================================================== */
 const LAND_COST=4000, SEA_COST=2500;
+const TERRA_UP=24, TERRA_DOWN=4;   // v1.145 how many terraces a square can go up (13.2 m) and down from where it started
 const landMagicOK = () => (DEV&&S.devMagic) || (S.town.hall||0)>=2;
 const voucherOff = cost => Math.min(cost, (S.rare && S.rare.voucher)|0);   // v1.27: a spell voucher from the Wizard's Garden
 const LAND_PRICES = () => ({ raise:MAGIC.raise, lower:MAGIC.lower, water:MAGIC.water, fill:MAGIC.fill, land:LAND_COST, sea:SEA_COST });
@@ -6903,10 +7037,14 @@ function landCursor(cx, cy){ const M=magicMode; if (!M || M.kind!=='land' || !M.
   M.cursor.add(landOutline(TFC.brushCells(i,j,M.brush).map(c=>TFC.keyOf(c[0],c[1])), 0xffffff, 0.02, 0.7)); }
 
 /* ---- the live preview ---- */
-const PV_SKIP = e => e instanceof Resident || e instanceof Peddler || e instanceof Bug || e instanceof Keeper || e instanceof Building || e===player;
+const PV_SKIP = e => e instanceof Resident || e instanceof Peddler || e instanceof Bug || e instanceof Keeper || e===player;   // v1.145 buildings ride along too
 const inBox = (b,x,z) => b && x>=b.x0 && x<=b.x1 && z>=b.z0 && z<=b.z1;
 // how far the ground moved at a spot, from the ground as the island loaded (M.h0)
 const groundShift = (M,x,z) => hillSample(HG.h,x,z) - hillSample(M.h0,x,z);
+// v1.145 how far something standing here moves: on a deck it stays with the ground it would have had, not the water's bed
+const standShift = (M,x,z) => { const now=DECKS.length && deckAt(x,z), was=M.decks0 && M.decks0.some(d=>x>=d.x0 && x<=d.x1 && z>=d.z0 && z<=d.z1);
+  if (!now && !was) return groundShift(M,x,z);
+  return (now ? hillSample(HG.dry,x,z) : hillSample(HG.h,x,z)) - (was ? hillSample(M.dry0,x,z) : hillSample(M.h0,x,z)); };
 // the depth map the water is drawn with, for one patch
 function depthPatch(box){ const N=WATER_D_RES, d=waterDepthTex.image.data, I=v=>clamp(Math.floor((v+160)/320*N),0,N-1);
   skySkip=true; for (let j=I(box.z0)-1;j<=I(box.z1)+1;j++) for (let i=I(box.x0)-1;i<=I(box.x1)+1;i++){ if (i<0||j<0||i>=N||j>=N) continue; const x=(i+0.5)/N*320-160, z=(j+0.5)/N*320-160; d[j*N+i]=clamp(Math.round((-0.02-rawHeight(x,z))/WATER_D_MAX*255),0,255); } skySkip=false;
@@ -6916,7 +7054,7 @@ function depthPatch(box){ const N=WATER_D_RES, d=waterDepthTex.image.data, I=v=>
    a function of the spot (the spell settles in from the middle out). */
 function previewObjects(M, box, k=1){ const K = typeof k==='function' ? k : ()=>k;
   const touch=(o, ent, x, z, drop)=>{ let r=M.objs.get(o); if (!r){ r={ o, ent, y:o.position.y, py:ent?ent.pos.y:0, vis:o.visible }; M.objs.set(o, r); }
-    const kk=K(x,z), dy=groundShift(M,x,z)*kk; o.position.y=r.y+dy; if (ent) ent.pos.y=r.py+dy;
+    const kk=K(x,z), dy=standShift(M,x,z)*kk; o.position.y=r.y+dy; if (ent) ent.pos.y=r.py+dy;
     o.visible = r.vis && !(drop && kk>=1 && (terraWet(x,z)>0 || !walkable(x,z) || hillSlope(x,z)>1.5)); };
   for (const e of ents){ if (!e.obj || e.obj.parent!==OUT || e.removed || PV_SKIP(e) || !inBox(box, e.pos.x, e.pos.z)) continue; touch(e.obj, e, e.pos.x, e.pos.z, (e instanceof Tree && !e.rec) || e instanceof Rock); }
   for (const L of LAMP_OBJS) if (inBox(box, L.x, L.z)) touch(L.g, null, L.x, L.z, false);
@@ -6930,7 +7068,7 @@ function previewApply(M, keys, show=M.showPlan){
   TV = show && Object.keys(M.pend).length ? TFC.mergeView(TERRA, M.pend) : TERRA; TERRA_ANY = TERRA_ANY0 || TV!==TERRA;
   const box = keys ? TFC.boundsOf(keys, TC, TC+1.5) : M.box; if (!box) return;
   M.box = TFC.unionBox(M.box, box);
-  HG.regen(box.x0, box.z0, box.x1, box.z1); terrainPatch(box); depthPatch(box); previewObjects(M, box);
+  HG.regen(box.x0, box.z0, box.x1, box.z1); terrainPatch(box); depthPatch(box); previewObjects(M, box); buildRaisedWater(); buildDecks(M.groups);
   M.bridgesDirty=true; }
 function previewBridges(M){ M.bridgesDirty=false;
   const list = M.showPlan ? planBridges() : TBR0; TBR.length=0; TBR.push(...list); TBR_G.visible = !M.showPlan;
@@ -6939,7 +7077,7 @@ function previewBridges(M){ M.bridgesDirty=false;
 // everything back as the island loaded
 function previewRestore(M){
   TV=TERRA; TERRA_ANY=TERRA_ANY0;
-  if (M.box){ HG.regen(M.box.x0, M.box.z0, M.box.x1, M.box.z1); terrainPatch(M.box); depthPatch(M.box); }
+  if (M.box){ HG.regen(M.box.x0, M.box.z0, M.box.x1, M.box.z1); terrainPatch(M.box); depthPatch(M.box); buildRaisedWater(); buildDecks(M.groups); }
   for (const r of M.objs.values()){ r.o.position.y=r.y; r.o.visible=r.vis; if (r.ent) r.ent.pos.y=r.py; } M.objs.clear(); applyCover();
   TBR.length=0; TBR.push(...TBR0); TBR_G.visible=true; if (M.brG){ scene.remove(M.brG); M.brG=null; } }
 // redraw what changed since the last redraw (a few times a second while painting, and straight away after a tap)
@@ -6947,6 +7085,7 @@ function landFlush(M=magicMode){ if (!M || M.kind!=='land') return;
   const keys=TFC.diffKeys(M.drawn||{}, M.pend); M.drawn=TFC.snap(M.pend); M.dirty=false; M.flushT=performance.now();
   if (keys.length) previewApply(M, keys);
   if (M.bridgesDirty && !M.stroke) previewBridges(M);
+  if (keys.length && !M.stroke) M.aside=M.showPlan ? asideCount(asideList(M)) : 0;   // v1.145 how many of your things are in the way of the water
   if (keys.length || !M.stroke){ M.stranded=strandedNow(M); drawMarks(); renderMagicBar(); } }
 
 /* ---- rivers run somewhere: a river has to touch the sea, the island's river or pond, or a dug pond ---- */
@@ -6959,10 +7098,10 @@ function strandedNow(M){ if (!M.showPlan) return M.stranded||[]; const only=new 
 /* ---- footbridges: where a path crosses dug water, Wendell lays a little bridge from bank to bank (free) ---- */
 const onOldBridge = (x,z) => { for (const b of BRIDGES){ const [u,v]=bridgeLocal(b,x,z); if (Math.abs(u)<b.len/2+0.5 && Math.abs(v)<b.w+0.5) return true; } return false; };
 function planBridges(){
-  const out=[], wet=(x,z)=>terraWet(x,z)>0 && rawHeight(x,z)<0.3 && !onOldBridge(x,z);
+  const out=[], wet=(x,z)=>(wlAt(x,z) || (terraWet(x,z)>0 && rawHeight(x,z)<0.3)) && !onOldBridge(x,z) && !(DECKS.length && deckAt(x,z));
   for (const P of PATHS){ const pts=[]; for (let s=0;s<P.length-1;s++){ const [ax,az]=P[s], [bx,bz]=P[s+1], L=Math.hypot(bx-ax,bz-az); for (let d=0; d<L; d+=0.3) pts.push([ax+(bx-ax)*d/L, az+(bz-az)*d/L]); } if (P.length) pts.push(P[P.length-1]);
     let i=0; while (i<pts.length){ if (!wet(pts[i][0],pts[i][1])){ i++; continue; } let j=i; while (j+1<pts.length && wet(pts[j+1][0],pts[j+1][1])) j++;
-      const a=pts[Math.max(0,i-4)].map(v=>+v.toFixed(2)), b=pts[Math.min(pts.length-1,j+4)].map(v=>+v.toFixed(2)), ya=Math.max(rawHeight(a[0],a[1]),0.3), yb=Math.max(rawHeight(b[0],b[1]),0.3);
+      const a=pts[Math.max(0,i-4)].map(v=>+v.toFixed(2)), b=pts[Math.min(pts.length-1,j+4)].map(v=>+v.toFixed(2)), hy=(x,z)=>{ const d=DECKS.length && deckAt(x,z); return d ? d.y : rawHeight(x,z); }, ya=Math.max(hy(a[0],a[1]),0.3), yb=Math.max(hy(b[0],b[1]),0.3);
       if (Math.hypot(b[0]-a[0],b[1]-a[1])>1 && !out.some(o=>Math.hypot(o.x-(a[0]+b[0])/2, o.z-(a[1]+b[1])/2)<1.5)) out.push(ISL.makeIsleBridge('trestle', a, b, +(ya+0.03).toFixed(2), +(yb+0.03).toFixed(2), 0.85));
       i=j+1; } }
   return out; }
@@ -6983,53 +7122,64 @@ function reachCheck(){ const st=1, x0=HG.x0+2, z0=HG.z0+2, nx=Math.floor((HG.nx*
   const P=(i,j)=>walkable(x0+i*st, z0+j*st), cellAt=(x,z)=>[Math.round((x-x0)/st), Math.round((z-z0)/st)];
   const snapTo=(x,z)=>{ for (let r=0;r<=3;r++) for (let a=-r;a<=r;a++) for (let b=-r;b<=r;b++){ if (Math.max(Math.abs(a),Math.abs(b))!==r) continue; const [i,j]=cellAt(x+a*st,z+b*st); if (i>=0&&j>=0&&i<nx&&j<nz&&P(i,j)) return [i,j]; } return null; };
   const pl=PLACES.plaza||[0,0], s0=snapTo(pl[0],pl[1]); if (!s0) return null;
-  const seen=TFC.flood(nx, nz, P, [s0]);
+  // v1.145 and no climbing a cliff: two terraces at once is as much as you can step up (the hills go much higher now)
+  const Y=new Float32Array(nx*nz).fill(NaN), y=k=>{ if (Number.isNaN(Y[k])){ const i=k%nx, j=(k-i)/nx; Y[k]=groundY(x0+i*st, z0+j*st); } return Y[k]; };
+  const seen=TFC.flood(nx, nz, P, [s0], (a,b)=>Math.abs(y(a)-y(b))<=1.5);
   return reachTargets().map(t=>{ const c=snapTo(t.x,t.z); return { ...t, ok: !!c && !!seen[c[1]*nx+c[0]] }; }); }
 
 /* ---- what a tool does to one square. Returns why it can't ('' to skip quietly), or null when the plan changed. ---- */
-function landRule(k, tool){
+function landRule(k, tool, grouped){
   const M=magicMode, [i,j]=TFC.cellOf(k), cx=(i+0.5)*TC, cz=(j+0.5)*TC, cur=TERRA[k]||{}, pend=Object.assign({}, M.pend[k]||{}), v=TFC.applyCell(cur, pend);
   const put=()=>{ const q=TFC.tidyPlan(cur, pend); if (Object.keys(q).length) M.pend[k]=q; else delete M.pend[k]; return null; };
   const unset=f=>{ if (cur[f]) pend[f]=0; else delete pend[f]; };
   if (tool==='erase'){ if (!M.pend[k]) return ''; delete M.pend[k]; return null; }
   if (tool==='land' || tool==='sea') return landSeaRule(k, cx, cz, cur, pend, v, tool, put);
-  if (tool==='fill'){ if (!v.w) return 'There\'s no dug water here to fill.'; unset('w'); return put(); }
-  const water = tool==='pond' || tool==='river';
+  if (tool==='fill'){ if (!v.w) return 'There\'s no dug water here to fill.'; unset('w'); unset('wl'); return put(); }
+  const water = tool==='pond' || tool==='river', lift = tool==='raise' || tool==='lower';
+  if (lift && !grouped && M.gkey && M.gkey.has(k)) return groupRule(M, M.gkey.get(k), tool);   // v1.145 a building's ground moves in one piece
   if (isleAt(cx,cz)) return 'The isles keep the shape they rose with.';
   if (nearFall(cx,cz,2)) return 'The waterfall and its pool stay as they are.';
   if (cx>DOCK.x0-4 && Math.abs(cz-DOCK.z)<4) return 'The ground by the dock stays as it is, so boats can still tie up.';
   if (onOldBridge(cx,cz) || XBR.some(b=>{ const [u,w]=bridgeLocal(b,cx,cz); return Math.abs(u)<b.len/2+3 && Math.abs(w)<b.w+2.5; })) return 'A bridge lands there, so the ground has to stay as it is.';
   if (!water && (polyDist(cx,cz,RIVER)<5 || Math.hypot(cx-POND.x,cz-POND.z)<POND.r+3.5)) return 'The old river and pond are too stubborn to change.';
   if (Math.hypot(cx,cz)<9) return 'The plaza stays as it is.';
-  if (inLotZone(cx,cz,1.5)) return 'Your house\'s lot is in the way.';
-  if (inRects(cx,cz,2.2)) return 'There\'s a building in the way.';
-  for (const kk in PLACES){ const p=PLACES[kk]; if (Math.hypot(cx-p[0], cz-p[1]-(kk==='museum'?3:1)) < (kk==='museum'?8:kk==='board'?3:5)) return kk==='plaza' ? 'The plaza stays as it is.' : `Too close to ${bldName(kk)}. The ground round a building stays as it is.`; }
-  for (const kk in PLACES){ if (kk==='plaza'||kk==='board') continue; const d=door(kk,doorOff(kk)); if (Math.hypot(cx-d[0],cz-d[1])<3.8) return `That would block the front door of ${bldName(kk)}.`; }
+  if (Math.hypot(cx-PLACES.plaza[0], cz-PLACES.plaza[1]-1)<8) return 'The plaza stays as it is.';
+  // v1.145 buildings no longer stop the editor: their ground rises and sinks with them, and water runs under them on stilts
+  if (!water) return liftRule(k, tool, cx, cz, cur, pend, v, put, unset);
   for (const kk in (S.income||{})){ const I=S.income[kk]; if (I && Array.isArray(I.at) && Math.hypot(cx-I.at[0], cz-I.at[1]) < (kk==='boat'?7:3.5)+TC/2) return `${(INCOME[kk]||{}).who||'Someone'} works there.`; }
   const curL = !!v.L, h = rawHeight(cx,cz);   // the ground as planned so far (the preview is live)
-  if (tool==='raise' || tool==='lower'){
+  if (water){ const w = tool==='pond' ? 1 : 2;
+    if (v.w===w) return '';
+    if (!v.w && !curL && naturalWater(i,j)) return 'That\'s already water.';
+    if (tool==='pond' && !curL && islandT(cx,cz)>0.84) return 'A pond needs to be inland. A river can run down to the sea.';
+    if (!v.w){ let lo=h; for (const [ox,oz] of [[0.9,0.9],[-0.9,0.9],[0.9,-0.9],[-0.9,-0.9]]) lo=Math.min(lo, rawHeight(cx+ox,cz+oz));   // v1.145 dug on high ground, the water stays up there
+      if (lo>TIER.off+TIER.step*2.2) pend.wl=Math.max(3, Math.floor((lo-TIER.off)/TIER.step+0.02)); else unset('wl'); }
+    pend.w=w; return put(); }
+  return ''; }
+// v1.145 raising and lowering one square (any income helper standing there goes up or down with the ground)
+function liftRule(k, tool, cx, cz, cur, pend, v, put, unset){
+  const curL = !!v.L, h = rawHeight(cx,cz);
     if (!curL && islandT(cx,cz)>0.84) return 'Too close to the shore to raise or lower. Only land Wendell made can change out here.';
     if (v.w) return 'Fill the water in first.';
     if (tool==='raise'){ if (v.b){ unset('b'); return put(); }
-      if ((v.d||0)+1>6) return 'That\'s as high as the magic goes: six terraces up.'; pend.d=(pend.d||0)+1; return put(); }
+      if ((v.d||0)+1>TERRA_UP) return `That's as high as the magic goes: ${TERRA_UP} terraces up.`; pend.d=(pend.d||0)+1; return put(); }
     if (v.b) return 'That\'s the lowest ground. Dig a pond or a river to go lower.';
-    if (h>=TIER.off+0.25 || (v.d||0)>0){ if ((v.d||0)-1<-4) return 'That\'s as low as the magic goes: four terraces down.'; pend.d=(pend.d||0)-1; return put(); }
+    if (h>=TIER.off+0.25 || (v.d||0)>0){ if ((v.d||0)-1<-TERRA_DOWN) return 'That\'s as low as the magic goes: four terraces down.'; pend.d=(pend.d||0)-1; return put(); }
     if (cur.b) delete pend.b; else pend.b=1; return put(); }
-  if (water){ const w = tool==='pond' ? 1 : 2;
-    if (v.w===w) return '';
-    const hasStuff = [...GCELLS.keys()].some(c=>{ const [a,b]=c.split(',').map(Number); return terraKey(a*CELL,b*CELL)===k; }) || S.plants.some(p=>terraKey(p.x,p.z)===k) || S.placed.some(p=>p.x<500 && terraKey(p.x,p.z)===k) || S.stumps.some(p=>terraKey(p.x,p.z)===k);
-    if (hasStuff) return 'Move the plants, furniture or garden there first.';
-    if (!v.w && !curL && naturalWater(i,j)) return 'That\'s already water.';
-    if (tool==='pond' && !curL && islandT(cx,cz)>0.84) return 'A pond needs to be inland. A river can run down to the sea.';
-    if (!v.w && h>TIER.off+TIER.step*2.2) return 'Water only pools on low ground. Lower it first.';
-    pend.w=w; return put(); }
-  return ''; }
+// v1.145 every square a building stands on goes up or down together, or none of them does
+// (the edge of its flat ground can be left behind, by the plaza or the shore say, but never the building or its door)
+function groupRule(M, g, tool){ const before=JSON.stringify(M.pend); let moved=0;
+  for (const kk of g.keys){ const why=landRule(kk, tool, true); if (why===null){ moved++; continue; } if (!g.core.has(kk)) continue;
+    M.pend=JSON.parse(before); const nm=bldName(g.names[0]); return why ? `${nm[0].toUpperCase()+nm.slice(1)} rises and sinks with its ground, and part of that can't. ${why}` : why; }
+  if (!moved) return '';
+  if (M.stroke) for (const kk of g.keys) M.stroke.done.add(kk);
+  return null; }
 function landSeaRule(k, cx, cz, cur, pend, v, tool, put){
   const M=magicMode, isLand=(x,z)=>{ const kk=terraKey(x,z), c=TERRA[kk], p=M.pend[kk]; if (p && p.L!==undefined) return !!p.L; return (c&&c.L) || baseHeight(x,z)+hillSample(M.h0,x,z)>0.25; };
   if (!landMagicOK()) return 'Wendell can\'t raise land from the sea yet. Maybe someday.';
   if (tool==='sea'){ if (pend.L===1){ for (const f of ['L','d','b','w']) delete pend[f]; return put(); }
     if (pend.L===0) return '';
-    if (cur.L){ if (S.plants.some(p=>terraKey(p.x,p.z)===k) || S.placed.some(p=>p.x<500&&terraKey(p.x,p.z)===k)) return 'Move the plants or furniture there first.'; if (v.d || v.b || v.w) return 'Put it back to plain ground first.'; pend.L=0; return put(); }
+    if (cur.L){ if (inRects(cx,cz,1) || inLotZone(cx,cz,0.5)) return 'There\'s a building on it.'; if (v.d || v.b || v.w) return 'Put it back to plain ground first.'; pend.L=0; return put(); }
     return 'Only land Wendell made can go back to the sea.'; }
   if (pend.L===0){ delete pend.L; return put(); }
   if (v.L) return '';
@@ -7108,11 +7258,12 @@ function landBar(M, bar){
   const plan = n ? `${n} square${n>1?'s':''}: ${parts.join(', ')} · <b>${fmt(cost)} clams</b>${off?` <span class="muted">(voucher ${fmt(off)} off)</span>`:''}`
     : isTouchDevice ? 'Tap or drag on the ground to plan. Two fingers move, turn and zoom.' : 'Click or drag on the ground to plan. Right-drag turns, the wheel zooms, WASD slides.';
   const pk=LAND_PRICE[M.tool], tip=LAND_HINT[M.tool]+(pk?` ${fmt(P[pk])} clams a square${M.tool==='raise'||M.tool==='lower'?' per terrace':''}.`:'');
+  const aside = n && M.aside ? `<br><span class="muted">${M.aside===1?'One of your things is':M.aside+' of your things are'} in the way of the water. Wendell sets ${M.aside===1?'it':'them'} down nearby, or in your bag.</span>` : '';
   const warn = bad ? 'A river has to run into the sea, the river or a pond. The red one doesn\'t yet.' : short ? `You have ${fmt(S.clams)} clams.` : '';
   bar.innerHTML=`<div class="tools">${LAND_TOOLS().map(([k,l])=>`<button class="tool${M.tool===k?' on':''}" data-tl="${k}">${l}</button>`).join('')}</div>
     <div class="row3">${TFC.BRUSHES.map(w=>`<button class="tool sm${M.brush===w?' on':''}" data-br="${w}" ${M.tool==='look'?'disabled':''}>${BRUSH_NAMES[w]}</button>`).join('')}<span class="gap"></span>
       <button class="tool sm" id="lgUndo" ${M.hist.undo.length?'':'disabled'}>Undo</button><button class="tool sm" id="lgRedo" ${M.hist.redo.length?'':'disabled'}>Redo</button><button class="tool sm" id="lgClear" ${n?'':'disabled'}>Clear all</button><button class="tool sm${M.showPlan?'':' on'}" id="lgShow" ${n?'':'disabled'}>${M.showPlan?'Before':'After'}</button></div>
-    <div class="row2"><div class="msg">${plan}<br><span class="muted">${tip}</span>${warn?`<br><span style="color:#c0503a">${warn}</span>`:''}</div><button class="btn alt" id="mgNo">Cancel</button><button class="btn" id="mgOk" ${!n||short||bad?'disabled':''}>Cast</button></div>`;
+    <div class="row2"><div class="msg">${plan}${aside}<br><span class="muted">${tip}</span>${warn?`<br><span style="color:#c0503a">${warn}</span>`:''}</div><button class="btn alt" id="mgNo">Cancel</button><button class="btn" id="mgOk" ${!n||short||bad?'disabled':''}>Cast</button></div>`;
   bar.querySelectorAll('[data-tl]').forEach(b=>b.onclick=()=>{ const was=M.tool; M.tool=b.dataset.tl; Snd.click(); if ((was==='land'||was==='sea')!==(M.tool==='land'||M.tool==='sea')) drawGrid(); if (M.tool==='look') clearGroup(M.cursor); renderMagicBar(); });
   bar.querySelectorAll('[data-br]').forEach(b=>b.onclick=()=>{ M.brush=+b.dataset.br; Snd.click(); renderMagicBar(); });
   $('#lgUndo').onclick=()=>landUndo(false); $('#lgRedo').onclick=()=>landUndo(true); $('#lgClear').onclick=()=>landClear();
@@ -7154,6 +7305,7 @@ function castMagic(){
   if (M.kind==='move'){ S.clams-=cost; track('moved'); clearUnder(M.key, M.at); (S.terra.moved=S.terra.moved||{})[M.key]=M.at.slice(); if (M.key==='tower') S.magic.at=M.at.slice(); if (M.key==='garden' && SY.reef) SY.reef.tankAt=null; if (M.after) M.after(); }
   else { S.clams-=cost; track('terra', Object.keys(M.pend).length);
     TFC.commit(TERRA, M.pend); S.terra.cells=TERRA; TV=TERRA; TERRA_ANY=TERRA_ANY0 || Object.keys(TERRA).length>0;
+    const aside=setAside(asideList(M)); P.msg=asideNote(aside)||null; M.asideDone=aside;   // v1.145 your things out of the water's way
     S.terra.br=TBR.map(brRow); }   // v1.136 the footbridges over dug water are saved with the land
   P.ghost=M.bghost; P.camT=M.camT.clone(); P.dist=M.dist;
   updateHUD(); save(); endMagic(true);
@@ -7211,7 +7363,7 @@ function spellLand(P){
   const newH=terrainHeights(box), oldH=new Map(); for (const i of newH.keys()) oldH.set(i, M.pos0[i*3+1]);
   const R=Math.max(4, Math.hypot(box.x1-box.x0, box.z1-box.z0)/2), delay=(x,z)=>0.6+Math.min(1, Math.hypot(x-cx,z-cz)/R)*1.4;
   let T=0; const kAt=(x,z)=>{ const u=(T-delay(x,z))/0.9; return u<=0 ? 0 : u>=1 ? 1 : 1-Math.pow(2,-9*u)*Math.cos(9*u); };   // springy settle
-  terrainPatch(box, oldH, 0, newH); previewObjects(M, box, 0); if (M.brG) M.brG.visible=false;
+  terrainPatch(box, oldH, 0, newH); previewObjects(M, box, 0); if (M.brG) M.brG.visible=false; WL_G.visible=false; DECK_G.visible=false;   // v1.145 raised water fills in as the ground settles
   cine.camT=new THREE.Vector3(cx, groundY(cx,cz), cz); cine.dist=clamp(P.span*1.6+14, 18, 44);
   const cells=keys.map(k=>{ const [i,j]=TFC.cellOf(k), x=(i+0.5)*TC, z=(j+0.5)*TC; return { x, z, d:delay(x,z), w:!!P.pend[k].w, done:false, rip:false }; });
   const show = cells.length>80 ? cells.filter((c,q)=>q%Math.ceil(cells.length/80)===0) : cells;
@@ -7224,6 +7376,7 @@ function spellLand(P){
       if (!c.done && t>=c.d){ c.done=true; const y=groundY(c.x,c.z); sparkBurst(new THREE.Vector3(c.x, y+0.4, c.z), 5, 2.2); puff(new THREE.Vector3(c.x, y+0.2, c.z), c.w?0x8ac4e8:0x9a7650, 4, 0.6, 1.4, 0.9, 0.5); }
       if (c.w && !c.rip && t>=c.d+0.5){ c.rip=true; ripple(c.x, c.z, 1.2); } }
     if (t<total){ sw+=dt; while (sw>0.06){ sw-=0.06; const c=show[Math.floor(Math.random()*show.length)]; if (c) swirl(new THREE.Vector3(c.x, groundY(c.x,c.z), c.z), TC*0.45, 1); } }
+    if (!WL_G.visible && t>=total-0.4){ WL_G.visible=true; DECK_G.visible=true; }
     if (!brShown && t>=total-0.5){ brShown=true; if (M.brG && M.brG.children.length){ M.brG.visible=true; Snd.thunk(); for (const b of TBR) puff(new THREE.Vector3(b.x, Math.max(b.ya,b.yb), b.z), 0xd8c8a8, 8, b.len*0.3, 1.2, 1, 0.6); } }
     if (t>=total-0.2 && !P.burst){ P.burst=true; sparkBurst(new THREE.Vector3(cx, groundY(cx,cz)+1, cz), 26, 5); Snd.jingle(); }
     if (t>=total && !wz.gone){ wz.gone=true; wz.leave(); }
@@ -7256,7 +7409,7 @@ function magicArrive(R){
       FX.add(dd=>{ k+=dd; g.position.y-=dd*2.2; g.position.x+=Math.sin(k*3+a)*dd*0.6; g.material.opacity=Math.sin(Math.min(1,k/1.4)*Math.PI); if (k>1.4){ scene.remove(g); g.material.dispose(); return false; } return true; }); } },
     ()=>{ cine=null; $('#hud').classList.remove('magic'); if (R.kind==='isle' && ISLES[+R.key]){ const I=ISLES[+R.key]; Snd.fanfare(); toast(`${I.name} rose from the sea!`, null, 'new', `${ISL.ISLE_INFO[I.kind].blurb[0].toUpperCase()+ISL.ISLE_INFO[I.kind].blurb.slice(1)}. The bridge is ready.`); }
       else if (R.kind==='lower'){ Snd.jingle(); toast('The isles sank back under the sea.', null, 'new'); if (Array.isArray(R.msg) && R.msg.length) setTimeout(()=>dialog(WIZARD.name, WIZARD.voice, R.msg.map(String)), 900); }   // v1.66 #dev: what was reset and what came back
-      else toast(R.kind==='move'?'Poof! Moved.':'The land settles.', null, 'new');
+      else toast(R.kind==='move'?'Poof! Moved.':'The land settles.', null, 'new', R.kind==='land' && typeof R.msg==='string' ? R.msg : undefined);
       if (R.back) setTimeout(()=>backInside(R.back), 900); });   // v1.136 back inside where the spell was asked for
   setTimeout(()=>document.documentElement.classList.remove('magicret'), 250);
 }
@@ -9109,6 +9262,7 @@ function anonDonation(r){
 // The museum grows overnight once the collection outgrows it
 function museumGrowCheck(){ if ((museumNeeds().length || museumTierNow()>(S.museum.tier||0)) && !S.museum.grow){ S.museum.grow=1; save(); return true; } return false; }
 if (!TRIP){ initTownBuildings(); applyTown();
+  if (TERRA_ANY) buildDecks();   // v1.145 again now the buildings' walls are known, so a deck reaches under every wall
   // v1.140 a house or plot that ended up on something (the hot spring, a garden, another house...) moves to the nearest spot that fits
   const shifted=fixHomeSpots(); HOMES_SHIFTED.push(...shifted); if (shifted.length) setTimeout(()=>toast(shifted.length===1 ? `${shifted[0].name}'s house was too close to ${shifted[0].why}, so it moved a little way over.` : `${shifted.map(m=>m.name).join(', ')} had houses too close to other things, so they moved a little way over.`, null, 'new'), 3200); }
 /* v1.113 December on the island (holiday.js): lights on roofs and trees, a little snow on some roofs, more every day till Christmas.
@@ -11509,6 +11663,7 @@ function movePlayer(dt,t){
   marker.material.opacity=0.5+Math.sin(t*6)*0.3;
 }
 const camTarget=new THREE.Vector3(), _tzl=new THREE.Vector3();
+let camLift=0, camPull=1; const CAM_LIFT_MAX=14;   // v1.145 how far the camera has risen to see over a hill, and how close it has come in
 function updateCamera(dt){
   if (PERCH){ northNeedle(camYaw); const turn=(keys[KB().turnR]?1:0)-(keys[KB().turnL]?1:0); if (turn && !dlgState) camYaw+=turn*dt*1.8; if (PERCH.cam(dt)) return; }   // v1.78 in a lighthouse the turn keys still turn the camera
   if (tankZoom){ tankZoom.t=Math.min(1, tankZoom.t+dt/0.42); const k=1-(1-tankZoom.t)**3; camera.position.lerpVectors(tankZoom.from, tankZoom.to, k); camera.lookAt(_tzl.lerpVectors(tankZoom.lookFrom, tankZoom.look, k)); return; }
@@ -11536,7 +11691,15 @@ function updateCamera(dt){
   let yaw=camYaw; if (yawBlend){ yawBlend.t+=dt; const u=Math.min(1,yawBlend.t/0.6), k=1-(1-u)**3; yaw=yawBlend.from+wrapA(camYaw-yawBlend.from)*k; if (u>=1) yawBlend=null; }
   northNeedle(yaw);
   const dist = World.inside ? Math.min(camDist,15) : camDist; const pitch = World.inside ? 0.95 : 0.62+(camDist-11)/25*0.18;
-  const ch=Math.cos(pitch)*dist; camera.position.set(camTarget.x+Math.sin(yaw)*ch, camTarget.y+Math.sin(pitch)*dist, camTarget.z+Math.cos(yaw)*ch); camera.lookAt(camTarget);
+  const ch=Math.cos(pitch)*dist; camera.position.set(camTarget.x+Math.sin(yaw)*ch, camTarget.y+Math.sin(pitch)*dist, camTarget.z+Math.cos(yaw)*ch);
+  // v1.145 a tall hill between you and the camera: the camera rises over it so you stay in view
+  //   If it would have to rise very far (a cliff right beside you), it comes in closer instead.
+  let lift=0, pull=1; if (!World.inside && camTarget.x<500){ const vx=camera.position.x-camTarget.x, vy=camera.position.y-camTarget.y, vz=camera.position.z-camTarget.z;
+    const need=f=>{ let L=0; for (let t=0.08;t<=1.001;t+=0.08){ const g=rawHeight(camTarget.x+vx*f*t, camTarget.z+vz*f*t)+1.2-camTarget.y; if (g>vy*f*t) L=Math.max(L, g/t-vy*f); } return L; };
+    lift=need(1); if (lift>CAM_LIFT_MAX){ let t0=1; for (let t=0.08;t<=1.001;t+=0.04){ const g=rawHeight(camTarget.x+vx*t, camTarget.z+vz*t)+1.2-camTarget.y; if (g>(vy+CAM_LIFT_MAX)*t){ t0=t; break; } } pull=Math.max(0.2, t0*0.85); lift=Math.min(need(pull), CAM_LIFT_MAX); } }
+  const k=Math.min(1, dt*(lift>camLift || pull<camPull ? 6 : 2)); camLift+=(lift-camLift)*k; camPull+=(pull-camPull)*k;
+  if (camLift>0.01 || camPull<0.999) camera.position.set(camTarget.x+(camera.position.x-camTarget.x)*camPull, camTarget.y+(camera.position.y-camTarget.y)*camPull+camLift, camTarget.z+(camera.position.z-camTarget.z)*camPull);
+  camera.lookAt(camTarget);
   sky.position.copy(camera.position); stars.position.copy(camera.position);
   sun.target.position.copy(camTarget); sun.position.copy(camTarget).addScaledVector(sunDir,50);
 }
@@ -12049,7 +12212,7 @@ function runWorldSync(){
 }
 window.__game = { v113:{ HOLI, refreshPlazaMid, buildPlaza, festDay, festOn, festLevel, eventTalk, holidayShelf, holidayPresent, holidayGift, refreshFest, get plazaMid(){ return plazaMid; } }, v140:EN.dev, v140b:BN.dev, v123:{ toolPitch, pitchTool, buyTool, talkShop, get storeVisit(){ return storeVisit; } }, v120:{ track, checkAch, achValue, grantWear, ownsWear, openAchievements, makeFavor, rollFavors, favorChoices, npcOf, clothesStock, wardrobeOwned, get Q(){ return Q; } }, party:PARTY, race:RACE, v119:{ tierPick, openChest, townCap:()=>townCap() }, v13:{ shopStock:w=>shopStock(w), learnPlan, rareRoll, knowsPlan, unfoundPlans, stockWeight, RARE_WORK, GroundItem, ShopItem, Furniture }, v1:{ scene, camera, OUT, updateSky, updateHUD, snowPass, SNOW_U, townNewDay, applyTown, talkHall, openHallPanel, buildPlaza, refreshStoreItems, buildStoreAll, buildShop, buildMuseumAll, spawnExhibits, mentorMoment, teachWoodworking, openCraft, doCook, nearStation, toggleSled, setSled, get sledding(){ return sledding; }, sledV, eatFood, Plant, fullBagCatch, KB, landRule, terraLand, LAMPS:()=>LAMPS, hasUpstairs, ShopItem, Stairs, get exhibits(){ return exhibits; }, onDisplay, museumNeeds, museumExpand, museumFitState, get museumTanks(){ return [...museumTanks, ...wingTanks.fish, ...wingTanks.bug]; }, wingTanks, loadWing, museumGo, MUSEUM_ROOMS, museumQ:()=>[exhibitQ.length, exhibitJob], renderer, nearestEnt:()=>nearestEnt(), doAction:()=>doAction(), openTankView, closeTankView, get tankView(){ return tankView; }, KEEPOUT, dayKeyOf, World, startPlacing, checkPlace, get placing(){ return placing; }, FX, homeStock, buyHome, draftUnowned, get homeRack(){ return homeRack; }, openShop, openBuild:(o)=>openBuild(o), closeBuild, get buildMode(){ return buildMode; }, ents, Tree, Stump, Weed, Bug, bugs, player, interact, layoutBar, pickNote, itemToast, reel, Fishing, fishes, spawnFish, WU, relayout, enterRoom:(id)=>enterRoom(id), trees }, get S(){ return S; }, dbg:{ setCine:(c)=>{ cine=c; }, showChoices:(t,c)=>showChoices(t,c), dialog:(...a)=>dialog(...a), setRiding:(v)=>setRiding(v), enterRoom:(id)=>enterRoom(id), openBuild:()=>openBuild(), rooms:()=>Object.keys(ROOMS), get yaw(){ return camYaw; }, set yaw(v){ camYaw=v; }, get riding(){ return riding; }, get snow(){ return SNOW_U.value; }, setWeather:(w)=>{ weatherOverride=w; World.weather=w; snowT=0; }, get dlg(){ return !!dlgState; } }, walkable, blocked, groundY, launchRag, ragdolls, swing, meBody, refreshPortals, portalArches, get portalEnt(){ return portalEnt; }, enterRoom, PLACES, net:{ party:(id,d)=>{ if (d && d.cc) CATCH.onNet(id,d); else if (d && typeof d.k==='string' && d.k.slice(0,2)==='R:') RACE.onNet(id,d); else PARTY.onNet(id,d); }, trip:(id,name,d)=>onTripNet(id,name,d), bonked, visibleRemotes:()=>[...remotes.values()].filter(r=>r.obj.visible).map(r=>[r.name,+r.pos.x.toFixed(1),+r.pos.z.toFixed(1)]), remoteUpsert, remotePos, remoteLeave, remoteEmote, playerState, setInventory, toast:(m)=>toast(m), updateHUD:()=>updateHUD(), get started(){ return started; } }, ITEMS, itemThumb:(id)=>thumb(id), layoutInfo:()=>({ id:LAYOUT_ID, PLACES, PATHS, LOT, rects:RECTS.map(r=>r.slice(0,4)), lot:lotRect() }), terrainH:(x,z)=>rawHeight(x,z), terrainSlope:(x,z)=>hillSlope(x,z), interact, spawnBug:(id,x,z)=>new Bug(id,x,z), tapOdds:()=>Object.fromEntries(Object.keys(TAP_BASE).map(k=>[k, +tapChance({rarity:k}).toFixed(2)])), placingObj:()=>placing&&placing.m, toScreen:v=>{ const p=v.clone().project(camera); return [(p.x*0.5+0.5)*innerWidth, (-p.y*0.5+0.5)*innerHeight]; }, rebuildHome:()=>{ buildPlayerHouse(); rebuildHomeRoom(); }, openBuild, closeBuild, get buildMode(){ return buildMode; }, talkShop, openDonate, talkCurator, spawnMossby, onFelled, findPath, startPlacing, LOT, RECTS, shopEnts, museumEnt, houseEnt:()=>houseEnt, Time, player, ents, ITEMS, residents, World, ROOMS, goTo, handleTap, doAction, updateSky, rollDay, spawnDaily, castAt, Fishing, fishes, bugs, openBag, openBook, openShop, openBoard, openMenu, openCraft, doCraft, WOODWORK, enterRoom, exitRoom, equip, startLayout, endLayout, trees, applyControls, magic:{ startMagic, endMagic, landTap, magicPlace, castMagic, get mode(){ return magicMode; }, raiseTower, talkWizard, drinkPotion, potionOn, luckW, rollFavors, Q, favorChoices, findTowerSpot, get tower(){ return towerEnt; }, PLACES, TERRA, FALLS } };
 window.__game.net.applyWorld = applyWorld;
-window.__game.landEdit = { get M(){ return magicMode; }, landRule, landTap, strokeStart, strokePaint, strokeEnd, strokeDrop, landUndo, landClear, landCancel, setShowPlan, landFlush, castMagic, reachCheck, landCutOff, planBridges, strandedNow, previewRestore, TBR, get TBR0(){ return TBR0; }, fromIndoors, backInside, terrainHeights, get TV(){ return TV; }, TERRA, HG, terrain, magicPan, magicKeys, renderViewBar, groundAtScreen, get viewBar(){ return viewBar; } };   // v1.136 tests
+window.__game.landEdit = { get M(){ return magicMode; }, landRule, landTap, strokeStart, strokePaint, strokeEnd, strokeDrop, landUndo, landClear, landCancel, setShowPlan, landFlush, castMagic, reachCheck, landCutOff, planBridges, strandedNow, previewRestore, TBR, get TBR0(){ return TBR0; }, fromIndoors, backInside, terrainHeights, get TV(){ return TV; }, TERRA, HG, terrain, magicPan, magicKeys, renderViewBar, groundAtScreen, get viewBar(){ return viewBar; }, WL_G, get WL_FALLS(){ return WL_FALLS; }, wlAt, wlTop, buildRaisedWater, TERRA_UP, get camLift(){ return camLift; }, get camPull(){ return camPull; }, asideSpot, drowned, structGroups, get DECKS(){ return DECKS; }, deckAt, DECK_G, buildDecks, homeProblem, hillSlope, blocked, inRects, inLotZone, gardenAtXZ };   // v1.136 tests (v1.145 raised water, taller hills)
 window.__game.mailbox = { refresh:()=>refreshMail(), open:()=>openMailbox(), get mail(){ return netMail; }, get ent(){ return mailEnt; }, get pkg(){ return pkgEnt; } };
 window.__game.v1105 = { refreshBath, placeVents, get S3B(){ return S3B; } };   // v1.105 test hooks
 window.__game.v183 = { pickFor, storyLog, storyLogHTML, favorLog, finishStory, get SY(){ return SY; } };   // v1.83 test hooks

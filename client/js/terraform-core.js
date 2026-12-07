@@ -1,7 +1,8 @@
 /* Wendell's land editor: the parts that are plain logic, with no three.js and no game state, so they can be tested on
    their own. The island is cut into 2.5 m squares keyed "i,j". A saved square (S.terra.cells) holds
      d: terrace steps up (+) or down (-), w: dug water (1 pond, 2 river), L: 1 new land raised from the sea,
-     b: 1 low ground (sunk one level under the lowest terrace, still dry).
+     b: 1 low ground (sunk one level under the lowest terrace, still dry),
+     wl: for water dug on high ground, the terrace its surface sits at (water up there stays up there; none for water at sea level).
    A plan ("pend") holds, per square, what the spell will change: d is a change in steps, w, L and b are what they become
    (0 takes them away). */
 
@@ -31,7 +32,7 @@ export function applyCell(cur, p){
   const c = Object.assign({}, cur || {});
   if (p && p.d){ c.d = (c.d || 0) + p.d; }
   if (!c.d) delete c.d;
-  if (p) for (const f of ['w', 'L', 'b']) if (p[f] !== undefined){ if (p[f]) c[f] = p[f]; else delete c[f]; }
+  if (p) for (const f of ['w', 'L', 'b', 'wl']) if (p[f] !== undefined){ if (p[f]) c[f] = p[f]; else delete c[f]; }
   return c; }
 
 // the saved squares with the plan laid over them (a new object; the saved one is left alone)
@@ -49,7 +50,7 @@ export function commit(base, pend){
 export function tidyPlan(cur, p){
   const q = Object.assign({}, p); cur = cur || {};
   if (!q.d) delete q.d;
-  for (const f of ['w', 'L', 'b']) if (q[f] !== undefined && (q[f] || 0) === (cur[f] || 0)) delete q[f];
+  for (const f of ['w', 'L', 'b', 'wl']) if (q[f] !== undefined && (q[f] || 0) === (cur[f] || 0)) delete q[f];
   return q; }
 
 /* What the plan costs. C: { raise, lower, water, fill, land, sea } (clams per square, per terrace for raise and lower).
@@ -115,11 +116,11 @@ export function riverFlow(view, isWater){
   return out; }
 
 // flood fill over a grid: which cells can be reached from the starts, moving edge to edge through cells that pass
-export function flood(nx, nz, pass, starts){
+export function flood(nx, nz, pass, starts, edge){   // edge(from, to): may you step between two neighbours (flat indices)
   const seen = new Uint8Array(nx * nz), q = [];
   for (const [i, j] of starts){ if (i >= 0 && j >= 0 && i < nx && j < nz && !seen[j * nx + i] && pass(i, j)){ seen[j * nx + i] = 1; q.push(j * nx + i); } }
   while (q.length){ const k = q.pop(), i = k % nx, j = (k - i) / nx;
-    for (const [a, b] of N4){ const ii = i + a, jj = j + b; if (ii < 0 || jj < 0 || ii >= nx || jj >= nz) continue; const kk = jj * nx + ii; if (seen[kk] || !pass(ii, jj)) continue; seen[kk] = 1; q.push(kk); } }
+    for (const [a, b] of N4){ const ii = i + a, jj = j + b; if (ii < 0 || jj < 0 || ii >= nx || jj >= nz) continue; const kk = jj * nx + ii; if (seen[kk] || !pass(ii, jj) || (edge && !edge(k, kk))) continue; seen[kk] = 1; q.push(kk); } }
   return seen; }
 
 // the bounding box (in metres) of a set of square keys, grown by pad metres

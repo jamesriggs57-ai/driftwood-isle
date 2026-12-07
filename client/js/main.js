@@ -2054,6 +2054,24 @@ function castAt(pt){
   if (!needTool('rod')) return; stopMove(); Fishing.state='cast'; Fishing.cast=(Fishing.cast||0)+1; Fishing.lastLook=0; Fishing.pt=pt.clone(); Fishing.pt.y=0; Fishing.t=0; Fishing.fish=null; Fishing.dip=0;
   player.face=Math.atan2(pt.x-player.pos.x, pt.z-player.pos.z); bobber.visible=true; fishLine.visible=true; Snd.swoosh(); player.act=0.35;
 }
+/* v1.143 AIM ASSIST, on foot the same as from the rowboat (v1.128). The cast button (or swinging the rod) throws the line
+   just short of the nearest fish shadow within CAST_AIM_LAND metres of you, whichever way you face; with no shadow in
+   reach it goes into the water in front of you as before. A tap or click on the water lands on a shadow within
+   CAST_SNAP metres of where you tapped. "Just short" is CAST_SHORT metres on your side of the fish, or a little nearer
+   it if that spot is the shore, the dock or a bridge, so the bobber never lands right on top of it. Spawns, bites and
+   the fish themselves are unchanged. */
+const CAST_AIM_LAND = 9, CAST_SNAP = 2.5, CAST_SHORT = 1.4;
+const castSpotOk = (x,z) => isFishWater(x,z) && !onDock(x,z) && !onBridge(x,z);
+// the nearest swimming fish within r metres of (x,z), or null
+function fishNear(x, z, r){ let best=null, bd=r; for (const f of fishes){ if (f.state!=='swim') continue; const d=Math.hypot(f.m.position.x-x, f.m.position.z-z); if (d<bd){ bd=d; best=f; } } return best; }
+// where the bobber lands for fish f when cast from (fx,fz): CAST_SHORT short of it, or nearer if that isn't open water; null if none is
+function fishCastPt(f, fx, fz){ const x=f.m.position.x, z=f.m.position.z, a=Math.atan2(z-fz, x-fx);
+  for (const s of [CAST_SHORT, 1.0, 0.7]){ const px=x-Math.cos(a)*s, pz=z-Math.sin(a)*s; if (castSpotOk(px,pz)) return new THREE.Vector3(px,0,pz); }
+  return null; }
+// on foot: the cast button's spot when a fish is in reach (and you have a rod), else null
+function landAimPt(){ if (World.inside || !hasTool('rod')) return null; const f=fishNear(player.pos.x, player.pos.z, CAST_AIM_LAND); return f ? fishCastPt(f, player.pos.x, player.pos.z) : null; }
+// a cast at a spot you picked lands on a fish shadow close to it instead
+function snapCast(pt){ const f=fishNear(pt.x, pt.z, CAST_SNAP); return (f && fishCastPt(f, player.pos.x, player.pos.z)) || pt; }
 function reel(){
   const f=Fishing.fish;
   if (Fishing.state==='bite' && f && catchDesign(player.pos)){ useTool('rod'); Snd.splash(); ripple(bobber.position.x, bobber.position.z, 1.3); toast('That\'s no fish!', null, '', 'Something came up on the hook instead.'); save();   // v1.82 a design on the hook comes on its own: the fish gets away
@@ -3739,10 +3757,9 @@ function rowLandAt(){ const sp=rowboatEnt && rowShoreSpot(); if (sp){ rowLandKin
   for (let d=0; d<=12+1e-6; d+=0.5) for (let k=0;k<16;k++){ const a=k/16*TAU, x=mx+Math.cos(a)*d, z=mz+Math.sin(a)*d; if (walkable(x,z) && !blocked(x,z,0.3)) return [x,z]; }
   return [mx,mz]; }
 const rowLandNote = () => rowLandKind==='shore' ? 'Right beside the boat.' : 'By the dock, where Gill ties up the boat.';
-const rowCastOk = (x,z) => isFishWater(x,z) && !onDock(x,z) && !onBridge(x,z);
+const rowCastOk = (x,z) => castSpotOk(x,z);
 function rowCastPt(){ const e=rowboatEnt, B=ROW.B, x=e.pos.x, z=e.pos.z;
-  let best=null, bd=ROW_CAST_AIM; for (const f of fishes){ if (f.state!=='swim') continue; const d=Math.hypot(f.m.position.x-x, f.m.position.z-z); if (d<bd){ bd=d; best=f; } }
-  if (best){ const a=Math.atan2(best.m.position.z-z, best.m.position.x-x), px=best.m.position.x-Math.cos(a)*1.4, pz=best.m.position.z-Math.sin(a)*1.4; if (rowCastOk(px,pz)) return new THREE.Vector3(px,0,pz); }
+  const best=fishNear(x, z, ROW_CAST_AIM); if (best){ const p=fishCastPt(best, x, z); if (p) return p; }   // v1.143 the same aim as on land (fishCastPt)
   for (const da of [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.3, -2.3, Math.PI]) for (const d of [ROW_CAST_FAR, 3]){ const a=B.head+da, px=x+Math.cos(a)*d, pz=z-Math.sin(a)*d; if (rowCastOk(px,pz)) return new THREE.Vector3(px,0,pz); }
   return null; }
 function rowCast(){ if (!ROW.on || Fishing.state!=='idle' || !needTool('rod')) return; const pt=rowCastPt(); if (!pt){ toast('Too shallow here to fish.'); return; }
@@ -11257,7 +11274,7 @@ function handleTap(cx,cy){
   if (!isTouchDevice && CT().clickWalk===false){
     if (p.ent){ const e=p.ent, d=Math.hypot(e.pos.x-player.pos.x, e.pos.z-player.pos.z); if (d<=e.reach+0.6){ stopMove(); interact(e); } else farClickHint(); return; }
     if (p.water){ const w=p.water; if(!isFishWater(w.x,w.z)) return; if(!hasTool('rod')){ toast('Needs a fishing rod.'); Snd.fail(); return; }
-      if (Math.hypot(w.x-player.pos.x, w.z-player.pos.z)<8){ const tgt=w.clone(); castAt(tgt); } else farClickHint(); }
+      if (Math.hypot(w.x-player.pos.x, w.z-player.pos.z)<8){ const tgt=w.clone(); castAt(snapCast(tgt)); } else farClickHint(); }
     return; }
   if (p.ground){ const g=PARTY.tapAt(p.ground); if (g){ const go=()=>{ player.face=g.face(); player.obj.rotation.y=player.face; g.go(); };   // v1.96 tap a crop in Harvest Rush
     if (g.near){ stopMove(); go(); } else goTo(g.to, null, go); return; } }
@@ -11267,13 +11284,13 @@ function handleTap(cx,cy){
     const dir=player.pos.clone().sub(w); dir.y=0; const L=dir.length(); dir.normalize(); let sp=null;
     for(let d=0; d<L; d+=0.25){ const x=w.x+dir.x*d, z=w.z+dir.z*d; if(walkable(x,z)){ sp=new THREE.Vector3(x+dir.x*0.4,0,z+dir.z*0.4); break; } }
     if(!sp) return; const tgt=w.clone(); if(tgt.distanceTo(sp)>7) tgt.copy(sp).addScaledVector(dir,-6);
-    goTo(sp, null, ()=>castAt(tgt)); marker.visible=false; }
+    goTo(sp, null, ()=>castAt(snapCast(tgt))); marker.visible=false; }
 }
 function farClickHint(){}
 function interact(e, mode='tap'){ if(!ents.includes(e)) return; if (e.rag) return; player.face=Math.atan2(e.pos.x-player.pos.x, e.pos.z-player.pos.z); if(!(e instanceof Bug)) player.act=0.35; hideHint(); e.act(mode); }
 function nearestEnt(){ let best=null, bd=1e9; for(const e of ents){ if(e.removed||!e.label()||Math.abs(e.pos.y-player.pos.y)>4) continue; const d=Math.hypot(e.pos.x-player.pos.x,e.pos.z-player.pos.z); if(d<e.reach+0.3 && d<bd && entVisible(e)){ bd=d; best=e; } } return best; }
 function facingWater(){ if(World.inside) return null; for(const d of [2.5,3.5,4.5]){ const x=player.pos.x+Math.sin(player.face)*d, z=player.pos.z+Math.cos(player.face)*d; if(isFishWater(x,z)) return new THREE.Vector3(x,0,z); } return null; }
-function doAction(){ if(performance.now()<popupCool || cardsUp().length) { dismissCards(); return; } if (RACE.on){ RACE.act(); return; } if(cine||dlgState||scrim.classList.contains('show')||placing||layoutMode||buildMode||magicMode) return; if (bayOn()){ bayAct(); return; } if (ROW.on){ rowAct(); return; } if (PERCH){ PERCH.act(); return; } if (player.seat){ standUp(); return; } if(riding) setRiding(false); if (sledding){ setSled(false); return; } if(CatchMeter.bug){ resolveSwing(); return; } if(Fishing.state!=='idle'){ reel(); return; } if (knockedDown()) return; if (PARTY.tryAct()) return; const e=nearestEnt(); if(e){ stopMove(); interact(e,'manual'); return; } const w=facingWater(); if(w){ castAt(w); hideHint(); } }
+function doAction(){ if(performance.now()<popupCool || cardsUp().length) { dismissCards(); return; } if (RACE.on){ RACE.act(); return; } if(cine||dlgState||scrim.classList.contains('show')||placing||layoutMode||buildMode||magicMode) return; if (bayOn()){ bayAct(); return; } if (ROW.on){ rowAct(); return; } if (PERCH){ PERCH.act(); return; } if (player.seat){ standUp(); return; } if(riding) setRiding(false); if (sledding){ setSled(false); return; } if(CatchMeter.bug){ resolveSwing(); return; } if(Fishing.state!=='idle'){ reel(); return; } if (knockedDown()) return; if (PARTY.tryAct()) return; const e=nearestEnt(); if(e){ stopMove(); interact(e,'manual'); return; } const w=landAimPt()||facingWater(); if(w){ castAt(w); hideHint(); } }   // v1.143 aim assist
 $('#act').addEventListener('click', e=>{ e.stopPropagation(); if(layoutMode) return; doAction(); });
 let hintHidden=false; function hideHint(){ if(hintHidden) return; hintHidden=true; $('#hint').style.opacity=0; }
 
@@ -11515,7 +11532,7 @@ function updateActButton(){
   { const now=performance.now(); if (!(now<updateActButton.gt)){ updateActButton.gt=now+500;   // v1.71 the Garden button: near anything you planted, outdoors on your own island
     const ng = CAN_EDIT && !VISIT && !TRIP && !World.inside && GE.near(player.pos.x, player.pos.z); if (ng!==updateActButton.ng){ updateActButton.ng=ng; $('#bGarden').style.display=ng?'':'none'; } } }
   if (layoutMode) return;
-  let lab=''; if(!dlgState && !placing && !buildMode && !scrim.classList.contains('show')){ if(CatchMeter.bug) lab='Swing!'; else if(Fishing.state!=='idle') lab='Reel';  else { const pl=PARTY.actLabel(); const e=pl?null:nearestEnt(); if(pl) lab=pl; else if(e) lab=e.label(); else if(facingWater()) lab='Fish'; } }
+  let lab=''; if(!dlgState && !placing && !buildMode && !scrim.classList.contains('show')){ if(CatchMeter.bug) lab='Swing!'; else if(Fishing.state!=='idle') lab='Reel';  else { const pl=PARTY.actLabel(); const e=pl?null:nearestEnt(); if(pl) lab=pl; else if(e) lab=e.label(); else if(facingWater()||landAimPt()) lab='Fish'; } }
   if(lab!==actLabel){ actLabel=lab; if(lab){ actBtn.textContent=lab; actBtn.classList.add('show'); } else actBtn.classList.remove('show'); }
   // v1.19: the swing button says what the tool in your hand does
   const tl = CatchMeter.bug ? 'Catch!' : Fishing.state!=='idle' ? 'Reel' : (TOOL_LABEL[S.equip] || 'Swing');
@@ -11797,7 +11814,7 @@ function swing(){
       else { const r=tg.remote; Snd.boing(); puff(r.pos.clone().add(new THREE.Vector3(0,1.4,0)), 0xffffff, 10, 0.6, 2.4, 0.8, 0.5); floatText('Bonk!', r.pos); if (BOOT.sendLive) BOOT.sendLive({ t:'bonk', to:r.id, dx:+(dx/L).toFixed(3), dz:+(dz/L).toFixed(3), p:+EN.bonk().toFixed(3) }); } }, 120);
     return; }
   // something the tool works on, right in front: use it as usual
-  if (tool==='rod'){ if (facingWater()){ doAction(); return; } }
+  if (tool==='rod'){ if (facingWater()||landAimPt()){ doAction(); return; } }
   else if (tool){ const e=nearestEnt(); if (e && (TOOL_VERBS[tool]||[]).includes(e.label())){ let a=Math.atan2(e.pos.x-player.pos.x, e.pos.z-player.pos.z)-player.face; a=Math.atan2(Math.sin(a),Math.cos(a)); if (Math.abs(a)<1.4 || Math.hypot(e.pos.x-player.pos.x,e.pos.z-player.pos.z)<1.1){ interact(e,'manual'); return; } } }
   airSwing(tool); }
 // a swing at nothing: a little animation, then back to normal
@@ -12063,7 +12080,7 @@ window.__game.v172 = { nurseCap, nurseBase, nurseToday, openNursery, NURSE_STEPS
   dlgRun(){ const d=dlgState; if (!d) return null; const lines=[d.full, ...d.lines.slice(d.i)]; for (let k=0;k<40 && dlgState===d;k++){ d.chars=d.full.length; if (dlgChoices.children.length) break; advanceDialog(); }
     return { name:d.name, lines, choices:[...dlgChoices.children].map(b=>b.textContent) }; } };   // v1.75 tests
 window.__game.v184 = { ROW, RC, rowGrid, rowGround, rowMisfit, rowShoreSpot, rowAct, rowTap, rowMove, startRowing, stopRowing, rowboatAct, rowBoatHome, rowMooring, rowActLabel, rowWetAt, playerState:()=>playerState(), remotePos:(id,st)=>remotePos(id,st), remotes, get rowboatEnt(){ return rowboatEnt; }, movePlayer:(dt,t)=>movePlayer(dt,t), doAction:()=>doAction(), updateActButton:()=>updateActButton(), get actLabel(){ return actLabel; }, keys, joy, get camYaw(){ return camYaw; }, set camYaw(v){ camYaw=v; }, PETS, get pet(){ return S.pet; } };   // v1.84 rowing round the island: tests
-window.__game.v1128 = { Fishing, fishes, castAt, reel, rowCast, rowCastPt, rowLandAt, updateFishing:(dt,t)=>updateFishing(dt,t), swing:()=>swing(), dropNear, spawnFish, hasTool, addItem, walkable, swingBtn, get rowLandKind(){ return rowLandKind; } };   // v1.128 fishing from the rowboat: tests
+window.__game.v1128 = { Fishing, fishes, castAt, reel, rowCast, rowCastPt, landAimPt, snapCast, fishNear, fishCastPt, castSpotOk, facingWater, doAction:()=>doAction(), handleTap:(x,y)=>handleTap(x,y), rowLandAt, updateFishing:(dt,t)=>updateFishing(dt,t), swing:()=>swing(), dropNear, spawnFish, hasTool, addItem, walkable, swingBtn, get rowLandKind(){ return rowLandKind; } };   // v1.128 fishing from the rowboat: tests
 window.__game.v1129 = { greetingFor, homeHello, chatLine, smallTalk, talkTo, talkWizard, wizardGreet, wizardHints, wizardNews, towerHello, keeperLine, keeperChat, keeperChatChoice, talkHall, talkCurator, talkShop, moveUnlocked, landUnlocked, residents, EN, talkGill, sideSay, onReplant, spawnMossby, mossbyWhenFree, mossbyAtLoad, mossbyTakeFruit, mossbyTollOn, refreshFruitTrees, plantEnts, plantedTrees, clearCut, trees, closeDialog, get mossby(){ return mossby; }, get peddler(){ return peddler; }, get dlg(){ return dlgState; } };   // v1.129 dialog overhaul: tests
 window.__game.catchGames = CATCH;
 window.__game.v187 = { get skipper(){ return skipper; }, SKIP_AT, pickAt:(x,y)=>pickAt(x,y), nearestEnt:()=>nearestEnt(), updateCamera:dt=>updateCamera(dt), camera, get bayHomeEl(){ return bayHomeEl; }, exitBay:()=>exitBay(), camTarget };   // v1.87 dock and bay Home tests

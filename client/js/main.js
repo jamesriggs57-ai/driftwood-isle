@@ -48,7 +48,7 @@ import { registerRug } from './textile-models.js';   // v1.64 sewing (rugs and t
 import { createPets, registerPetModels } from './pets.js';   // v1.67 pets
 import * as PETS_CORE from './pets-core.js';
 import { createGardenEdit } from './gardenedit.js';   // v1.71 the garden editor
-import { tidyGardens, outsideEdges } from './gardenedit-core.js';   // v1.85 one fence per side, only on the outside edge
+import { tidyGardens, outsideEdges, itemBack, cutSquares } from './gardenedit-core.js';   // v1.85 one fence per side, only on the outside edge
 import { segOf, keyAt, postKey, postsOf, runOf, blockedWhy, tidyFences, migrateFences, dirOf, isDiag, STYLES as FENCE_STYLES } from './fences-core.js';   // v1.116 one fence system on the garden grid
 import { fencePiece } from './models.js';
 import { buildBike, MODEL, M, mk, G, outline, windowMat, glowMats, glowMat, glowSprites, addGlow, textSprite, PALETTE, buildItemModel, thumb, hasThumb, toolThumb, FURN_BUILDERS, MF,
@@ -6894,6 +6894,56 @@ function clearUnder(key, at){
   if (U.stumps.length) S.stumps=S.stumps.filter(p=>!U.stumps.includes(p));
   for (const p of fail){ if (canAdd(p.id) && !hasStore(p)){ S.placed.splice(S.placed.indexOf(p),1); addItem(p.id); } }   // nowhere to put it: into your bag
   return U.placed.length+U.plants.length+U.ground.length; }
+/* v1.145 the land editor doesn't stop for your things: what ends up under new water (or goes back to the sea with land Wendell
+   made) is set aside. Furniture, things you planted and things on the ground are set down on dry ground nearby, or go in your bag
+   when there's no room; garden soil under the water is taken out, trees on it are replanted nearby and its other plants come
+   back to your bag as seeds and starts (ripe crops picked); fence pieces in the water come back to you; wild flowers and stumps there just go. Buildings are
+   never moved: water runs under them on stilts. */
+const drowned = (x,z) => x<500 && TERRA_ANY && (terraWet(x,z)>0.12 || (rawHeight(x,z)<0.15 && !onBridge(x,z) && !onDock(x,z)) || !!wlAt(x,z));
+function asideList(M){ const keys=Object.keys(M.pend).filter(k=>{ const p=M.pend[k]; return p.w===1 || p.w===2 || p.L===0; }); if (!keys.length) return null;
+  const box=TFC.boundsOf(keys, TC, 1), hit=(x,z)=>inBox(box,x,z) && drowned(x,z), G0=[];
+  for (const k of GCELLS.keys()){ const [i,j]=k.split(',').map(Number); if (hit(i*CELL, j*CELL)) G0.push(k); }
+  const gset=new Set(G0), inG=(x,z)=>{ const [i,j]=cellOf(x,z); return GCELLS.has(ckey(i,j)); };
+  const tree=p=>(PLANTS[p.sp]||{}).ptype==='tree', gdrown=p=>inG(p.x,p.z) && gset.has(ckey(...cellOf(p.x,p.z)));   // trees in the garden are replanted too
+  return { placed:S.placed.filter(p=>hit(p.x,p.z)), plants:S.plants.filter(p=>!p.wild && (inG(p.x,p.z) ? tree(p) && gdrown(p) : hit(p.x,p.z))), gplants:S.plants.filter(p=>!p.wild && !tree(p) && gdrown(p)),
+    ground:(S.ground||[]).filter(g=>!g.beach && hit(g.x,g.z)), wild:S.plants.filter(p=>p.wild && hit(p.x,p.z)), stumps:(S.stumps||[]).filter(p=>hit(p.x,p.z)),
+    soil:G0, fences:(S.fences||[]).filter(f=>{ const sg=segOf(f.k); return sg && hit(sg.mid[0], sg.mid[1]); }) }; }
+const asideCount = A => A ? A.placed.length+A.plants.length+A.gplants.length+A.ground.length+A.fences.length+(A.soil.length?1:0) : 0;
+// dry, open ground near x,z for something r across (not in a garden, a building, on a bridge or a steep slope)
+function asideSpot(x, z, r, taken){
+  for (let d=0.8; d<=18; d+=0.6){ const n=Math.max(10, Math.round(d*4)), a0=hash2(Math.round(x*10), Math.round(z*10))*TAU;
+    for (let q=0;q<n;q++){ const a=a0+q/n*TAU, px=x+Math.cos(a)*d, pz=z+Math.sin(a)*d;
+      if (!walkable(px,pz) || drowned(px,pz) || terraWet(px,pz)>0 || onBridge(px,pz) || hillSlope(px,pz)>1.2 || gardenAtXZ(px,pz) || inRects(px,pz,r+0.2) || inLotZone(px,pz,0) || blocked(px,pz,r)) continue;
+      if (taken.some(([tx,tz,tr])=>Math.hypot(tx-px,tz-pz)<tr+r)) continue;
+      taken.push([px,pz,r]); return [+px.toFixed(2), +pz.toFixed(2)]; } }
+  return null; }
+function setAside(A){ if (!A) return null; const taken=[], out={ moved:0, bag:0, ground:0, soil:A.soil.length, cleared:A.wild.length+A.stumps.length, fences:A.fences.length };
+  const entOf=rec=>ents.find(e=>!e.removed && e.rec===rec), hide=rec=>{ const e=entOf(rec); if (e && e.obj){ puff(e.obj.position.clone().add(new THREE.Vector3(0,0.4,0)), 0xffffff, 5, 0.5, 1.4, 0.8, 0.5); e.obj.visible=false; } return e; };
+  const toBag=(id, x, z)=>{ if (!id || !ITEMS[id]) return; if (addItem(id)){ out.bag++; return; } const sp=asideSpot(x,z,0.3,taken)||[PLACES.home?PLACES.home[0]:0, (PLACES.home?PLACES.home[1]:0)+4];
+    S.ground.push({ id, x:sp[0], z:sp[1], fresh:true }); out.ground++; };
+  for (const p of A.placed){ const it=ITEMS[p.id]||{}, sp=asideSpot(p.x, p.z, it.r||0.6, taken); hide(p);
+    if (sp){ p.x=sp[0]; p.z=sp[1]; out.moved++; continue; }
+    if (!hasStore(p) && canAdd(p.id)){ S.placed.splice(S.placed.indexOf(p),1); addItem(p.id); out.bag++; continue; }
+    const hd=door('home', doorOff('home')), sp2=asideSpot(hd[0], hd[1]+2, 0.4, taken) || [hd[0], hd[1]+2]; p.x=sp2[0]; p.z=sp2[1]; out.moved++; }
+  for (const p of A.plants){ const P=PLANTS[p.sp]||{}, sp=asideSpot(p.x, p.z, P.ptype==='tree'?1.3:0.5, taken); const e=hide(p);
+    if (sp){ p.x=sp[0]; p.z=sp[1]; out.moved++; continue; }
+    const fr=e && e.takeFruit ? e.takeFruit() : 0; S.plants.splice(S.plants.indexOf(p),1); toBag(itemBack(p, P, ITEMS), p.x, p.z); for (let q=0;q<fr;q++) toBag(e.fruit, p.x, p.z); }
+  for (const p of A.gplants){ const P=PLANTS[p.sp]||{}, e=hide(p), fr=e && e.takeFruit ? e.takeFruit() : 0;
+    if (isRipe(p) && P.ptype==='crop' && P.crop) toBag(P.crop, p.x, p.z);
+    S.plants.splice(S.plants.indexOf(p),1); toBag(itemBack(p, P, ITEMS), p.x, p.z); for (let q=0;q<fr;q++) toBag(e.fruit, p.x, p.z); }
+  for (const g of A.ground){ const hd=door('home', doorOff('home')), sp=asideSpot(g.x, g.z, 0.3, taken) || asideSpot(hd[0], hd[1]+2, 0.3, taken) || [hd[0], hd[1]+2]; hide(g); g.x=sp[0]; g.z=sp[1]; out.moved++; }
+  if (A.wild.length) S.plants=S.plants.filter(p=>!A.wild.includes(p));
+  if (A.stumps.length) S.stumps=S.stumps.filter(p=>!A.stumps.includes(p));
+  if (A.soil.length){ let n=0; const list=cutSquares(S.gardens, A.soil, ()=>'g'+Date.now().toString(36)+(n++)); S.gardens.splice(0, S.gardens.length, ...list); }
+  if (A.fences.length){ const ks=new Set(A.fences.map(f=>f.k)); S.fences.splice(0, S.fences.length, ...S.fences.filter(f=>!ks.has(f.k))); for (const f of A.fences){ const id=fenceItem(f.s); if (addItem(id)) out.bag++; else toBag(id, segOf(f.k).mid[0], segOf(f.k).mid[1]); } }
+  return out; }
+// what Wendell says about it afterwards
+function asideNote(o){ if (!o) return ''; const L=[];
+  if (o.moved) L.push(`${o.moved===1?'One of your things was':o.moved+' of your things were'} set down on dry ground nearby`);
+  if (o.bag) L.push(`${o.bag===1?'one thing went':o.bag+' things went'} in your bag`);
+  if (o.ground) L.push(`${o.ground===1?'one is':o.ground+' are'} on the ground (your bag was full)`);
+  if (o.soil) L.push(`${o.soil===1?'a square':o.soil+' squares'} of garden soil went under`);
+  return L.length ? L.join(', ').replace(/^./, c=>c.toUpperCase())+'.' : ''; }
 /* =====================================================================
    v1.136 WENDELL'S LAND EDITOR. The island itself shows the plan as you paint it: the ground rises, sinks and fills with
    water right there (the height grid and the ground mesh are worked out again for each patch you touch), trees, plants
@@ -6987,6 +7037,7 @@ function landFlush(M=magicMode){ if (!M || M.kind!=='land') return;
   const keys=TFC.diffKeys(M.drawn||{}, M.pend); M.drawn=TFC.snap(M.pend); M.dirty=false; M.flushT=performance.now();
   if (keys.length) previewApply(M, keys);
   if (M.bridgesDirty && !M.stroke) previewBridges(M);
+  if (keys.length && !M.stroke) M.aside=M.showPlan ? asideCount(asideList(M)) : 0;   // v1.145 how many of your things are in the way of the water
   if (keys.length || !M.stroke){ M.stranded=strandedNow(M); drawMarks(); renderMagicBar(); } }
 
 /* ---- rivers run somewhere: a river has to touch the sea, the island's river or pond, or a dug pond ---- */
@@ -7057,8 +7108,6 @@ function landRule(k, tool){
     if (cur.b) delete pend.b; else pend.b=1; return put(); }
   if (water){ const w = tool==='pond' ? 1 : 2;
     if (v.w===w) return '';
-    const hasStuff = [...GCELLS.keys()].some(c=>{ const [a,b]=c.split(',').map(Number); return terraKey(a*CELL,b*CELL)===k; }) || S.plants.some(p=>terraKey(p.x,p.z)===k) || S.placed.some(p=>p.x<500 && terraKey(p.x,p.z)===k) || S.stumps.some(p=>terraKey(p.x,p.z)===k);
-    if (hasStuff) return 'Move the plants, furniture or garden there first.';
     if (!v.w && !curL && naturalWater(i,j)) return 'That\'s already water.';
     if (tool==='pond' && !curL && islandT(cx,cz)>0.84) return 'A pond needs to be inland. A river can run down to the sea.';
     if (!v.w){ let lo=h; for (const [ox,oz] of [[0.9,0.9],[-0.9,0.9],[0.9,-0.9],[-0.9,-0.9]]) lo=Math.min(lo, rawHeight(cx+ox,cz+oz));   // v1.145 dug on high ground, the water stays up there
@@ -7070,7 +7119,7 @@ function landSeaRule(k, cx, cz, cur, pend, v, tool, put){
   if (!landMagicOK()) return 'Wendell can\'t raise land from the sea yet. Maybe someday.';
   if (tool==='sea'){ if (pend.L===1){ for (const f of ['L','d','b','w']) delete pend[f]; return put(); }
     if (pend.L===0) return '';
-    if (cur.L){ if (S.plants.some(p=>terraKey(p.x,p.z)===k) || S.placed.some(p=>p.x<500&&terraKey(p.x,p.z)===k)) return 'Move the plants or furniture there first.'; if (v.d || v.b || v.w) return 'Put it back to plain ground first.'; pend.L=0; return put(); }
+    if (cur.L){ if (inRects(cx,cz,1) || inLotZone(cx,cz,0.5)) return 'There\'s a building on it.'; if (v.d || v.b || v.w) return 'Put it back to plain ground first.'; pend.L=0; return put(); }
     return 'Only land Wendell made can go back to the sea.'; }
   if (pend.L===0){ delete pend.L; return put(); }
   if (v.L) return '';
@@ -7149,11 +7198,12 @@ function landBar(M, bar){
   const plan = n ? `${n} square${n>1?'s':''}: ${parts.join(', ')} · <b>${fmt(cost)} clams</b>${off?` <span class="muted">(voucher ${fmt(off)} off)</span>`:''}`
     : isTouchDevice ? 'Tap or drag on the ground to plan. Two fingers move, turn and zoom.' : 'Click or drag on the ground to plan. Right-drag turns, the wheel zooms, WASD slides.';
   const pk=LAND_PRICE[M.tool], tip=LAND_HINT[M.tool]+(pk?` ${fmt(P[pk])} clams a square${M.tool==='raise'||M.tool==='lower'?' per terrace':''}.`:'');
+  const aside = n && M.aside ? `<br><span class="muted">${M.aside===1?'One of your things is':M.aside+' of your things are'} in the way of the water. Wendell sets ${M.aside===1?'it':'them'} down nearby, or in your bag.</span>` : '';
   const warn = bad ? 'A river has to run into the sea, the river or a pond. The red one doesn\'t yet.' : short ? `You have ${fmt(S.clams)} clams.` : '';
   bar.innerHTML=`<div class="tools">${LAND_TOOLS().map(([k,l])=>`<button class="tool${M.tool===k?' on':''}" data-tl="${k}">${l}</button>`).join('')}</div>
     <div class="row3">${TFC.BRUSHES.map(w=>`<button class="tool sm${M.brush===w?' on':''}" data-br="${w}" ${M.tool==='look'?'disabled':''}>${BRUSH_NAMES[w]}</button>`).join('')}<span class="gap"></span>
       <button class="tool sm" id="lgUndo" ${M.hist.undo.length?'':'disabled'}>Undo</button><button class="tool sm" id="lgRedo" ${M.hist.redo.length?'':'disabled'}>Redo</button><button class="tool sm" id="lgClear" ${n?'':'disabled'}>Clear all</button><button class="tool sm${M.showPlan?'':' on'}" id="lgShow" ${n?'':'disabled'}>${M.showPlan?'Before':'After'}</button></div>
-    <div class="row2"><div class="msg">${plan}<br><span class="muted">${tip}</span>${warn?`<br><span style="color:#c0503a">${warn}</span>`:''}</div><button class="btn alt" id="mgNo">Cancel</button><button class="btn" id="mgOk" ${!n||short||bad?'disabled':''}>Cast</button></div>`;
+    <div class="row2"><div class="msg">${plan}${aside}<br><span class="muted">${tip}</span>${warn?`<br><span style="color:#c0503a">${warn}</span>`:''}</div><button class="btn alt" id="mgNo">Cancel</button><button class="btn" id="mgOk" ${!n||short||bad?'disabled':''}>Cast</button></div>`;
   bar.querySelectorAll('[data-tl]').forEach(b=>b.onclick=()=>{ const was=M.tool; M.tool=b.dataset.tl; Snd.click(); if ((was==='land'||was==='sea')!==(M.tool==='land'||M.tool==='sea')) drawGrid(); if (M.tool==='look') clearGroup(M.cursor); renderMagicBar(); });
   bar.querySelectorAll('[data-br]').forEach(b=>b.onclick=()=>{ M.brush=+b.dataset.br; Snd.click(); renderMagicBar(); });
   $('#lgUndo').onclick=()=>landUndo(false); $('#lgRedo').onclick=()=>landUndo(true); $('#lgClear').onclick=()=>landClear();
@@ -7195,6 +7245,7 @@ function castMagic(){
   if (M.kind==='move'){ S.clams-=cost; track('moved'); clearUnder(M.key, M.at); (S.terra.moved=S.terra.moved||{})[M.key]=M.at.slice(); if (M.key==='tower') S.magic.at=M.at.slice(); if (M.key==='garden' && SY.reef) SY.reef.tankAt=null; if (M.after) M.after(); }
   else { S.clams-=cost; track('terra', Object.keys(M.pend).length);
     TFC.commit(TERRA, M.pend); S.terra.cells=TERRA; TV=TERRA; TERRA_ANY=TERRA_ANY0 || Object.keys(TERRA).length>0;
+    const aside=setAside(asideList(M)); P.msg=asideNote(aside)||null; M.asideDone=aside;   // v1.145 your things out of the water's way
     S.terra.br=TBR.map(brRow); }   // v1.136 the footbridges over dug water are saved with the land
   P.ghost=M.bghost; P.camT=M.camT.clone(); P.dist=M.dist;
   updateHUD(); save(); endMagic(true);
@@ -7298,7 +7349,7 @@ function magicArrive(R){
       FX.add(dd=>{ k+=dd; g.position.y-=dd*2.2; g.position.x+=Math.sin(k*3+a)*dd*0.6; g.material.opacity=Math.sin(Math.min(1,k/1.4)*Math.PI); if (k>1.4){ scene.remove(g); g.material.dispose(); return false; } return true; }); } },
     ()=>{ cine=null; $('#hud').classList.remove('magic'); if (R.kind==='isle' && ISLES[+R.key]){ const I=ISLES[+R.key]; Snd.fanfare(); toast(`${I.name} rose from the sea!`, null, 'new', `${ISL.ISLE_INFO[I.kind].blurb[0].toUpperCase()+ISL.ISLE_INFO[I.kind].blurb.slice(1)}. The bridge is ready.`); }
       else if (R.kind==='lower'){ Snd.jingle(); toast('The isles sank back under the sea.', null, 'new'); if (Array.isArray(R.msg) && R.msg.length) setTimeout(()=>dialog(WIZARD.name, WIZARD.voice, R.msg.map(String)), 900); }   // v1.66 #dev: what was reset and what came back
-      else toast(R.kind==='move'?'Poof! Moved.':'The land settles.', null, 'new');
+      else toast(R.kind==='move'?'Poof! Moved.':'The land settles.', null, 'new', R.kind==='land' && typeof R.msg==='string' ? R.msg : undefined);
       if (R.back) setTimeout(()=>backInside(R.back), 900); });   // v1.136 back inside where the spell was asked for
   setTimeout(()=>document.documentElement.classList.remove('magicret'), 250);
 }
@@ -12100,7 +12151,7 @@ function runWorldSync(){
 }
 window.__game = { v113:{ HOLI, refreshPlazaMid, buildPlaza, festDay, festOn, festLevel, eventTalk, holidayShelf, holidayPresent, holidayGift, refreshFest, get plazaMid(){ return plazaMid; } }, v140:EN.dev, v140b:BN.dev, v123:{ toolPitch, pitchTool, buyTool, talkShop, get storeVisit(){ return storeVisit; } }, v120:{ track, checkAch, achValue, grantWear, ownsWear, openAchievements, makeFavor, rollFavors, favorChoices, npcOf, clothesStock, wardrobeOwned, get Q(){ return Q; } }, party:PARTY, race:RACE, v119:{ tierPick, openChest, townCap:()=>townCap() }, v13:{ shopStock:w=>shopStock(w), learnPlan, rareRoll, knowsPlan, unfoundPlans, stockWeight, RARE_WORK, GroundItem, ShopItem, Furniture }, v1:{ scene, camera, OUT, updateSky, updateHUD, snowPass, SNOW_U, townNewDay, applyTown, talkHall, openHallPanel, buildPlaza, refreshStoreItems, buildStoreAll, buildShop, buildMuseumAll, spawnExhibits, mentorMoment, teachWoodworking, openCraft, doCook, nearStation, toggleSled, setSled, get sledding(){ return sledding; }, sledV, eatFood, Plant, fullBagCatch, KB, landRule, terraLand, LAMPS:()=>LAMPS, hasUpstairs, ShopItem, Stairs, get exhibits(){ return exhibits; }, onDisplay, museumNeeds, museumExpand, museumFitState, get museumTanks(){ return [...museumTanks, ...wingTanks.fish, ...wingTanks.bug]; }, wingTanks, loadWing, museumGo, MUSEUM_ROOMS, museumQ:()=>[exhibitQ.length, exhibitJob], renderer, nearestEnt:()=>nearestEnt(), doAction:()=>doAction(), openTankView, closeTankView, get tankView(){ return tankView; }, KEEPOUT, dayKeyOf, World, startPlacing, checkPlace, get placing(){ return placing; }, FX, homeStock, buyHome, draftUnowned, get homeRack(){ return homeRack; }, openShop, openBuild:(o)=>openBuild(o), closeBuild, get buildMode(){ return buildMode; }, ents, Tree, Stump, Weed, Bug, bugs, player, interact, layoutBar, pickNote, itemToast, reel, Fishing, fishes, spawnFish, WU, relayout, enterRoom:(id)=>enterRoom(id), trees }, get S(){ return S; }, dbg:{ setCine:(c)=>{ cine=c; }, showChoices:(t,c)=>showChoices(t,c), dialog:(...a)=>dialog(...a), setRiding:(v)=>setRiding(v), enterRoom:(id)=>enterRoom(id), openBuild:()=>openBuild(), rooms:()=>Object.keys(ROOMS), get yaw(){ return camYaw; }, set yaw(v){ camYaw=v; }, get riding(){ return riding; }, get snow(){ return SNOW_U.value; }, setWeather:(w)=>{ weatherOverride=w; World.weather=w; snowT=0; }, get dlg(){ return !!dlgState; } }, walkable, blocked, groundY, launchRag, ragdolls, swing, meBody, refreshPortals, portalArches, get portalEnt(){ return portalEnt; }, enterRoom, PLACES, net:{ party:(id,d)=>{ if (d && d.cc) CATCH.onNet(id,d); else if (d && typeof d.k==='string' && d.k.slice(0,2)==='R:') RACE.onNet(id,d); else PARTY.onNet(id,d); }, trip:(id,name,d)=>onTripNet(id,name,d), bonked, visibleRemotes:()=>[...remotes.values()].filter(r=>r.obj.visible).map(r=>[r.name,+r.pos.x.toFixed(1),+r.pos.z.toFixed(1)]), remoteUpsert, remotePos, remoteLeave, remoteEmote, playerState, setInventory, toast:(m)=>toast(m), updateHUD:()=>updateHUD(), get started(){ return started; } }, ITEMS, itemThumb:(id)=>thumb(id), layoutInfo:()=>({ id:LAYOUT_ID, PLACES, PATHS, LOT, rects:RECTS.map(r=>r.slice(0,4)), lot:lotRect() }), terrainH:(x,z)=>rawHeight(x,z), terrainSlope:(x,z)=>hillSlope(x,z), interact, spawnBug:(id,x,z)=>new Bug(id,x,z), tapOdds:()=>Object.fromEntries(Object.keys(TAP_BASE).map(k=>[k, +tapChance({rarity:k}).toFixed(2)])), placingObj:()=>placing&&placing.m, toScreen:v=>{ const p=v.clone().project(camera); return [(p.x*0.5+0.5)*innerWidth, (-p.y*0.5+0.5)*innerHeight]; }, rebuildHome:()=>{ buildPlayerHouse(); rebuildHomeRoom(); }, openBuild, closeBuild, get buildMode(){ return buildMode; }, talkShop, openDonate, talkCurator, spawnMossby, onFelled, findPath, startPlacing, LOT, RECTS, shopEnts, museumEnt, houseEnt:()=>houseEnt, Time, player, ents, ITEMS, residents, World, ROOMS, goTo, handleTap, doAction, updateSky, rollDay, spawnDaily, castAt, Fishing, fishes, bugs, openBag, openBook, openShop, openBoard, openMenu, openCraft, doCraft, WOODWORK, enterRoom, exitRoom, equip, startLayout, endLayout, trees, applyControls, magic:{ startMagic, endMagic, landTap, magicPlace, castMagic, get mode(){ return magicMode; }, raiseTower, talkWizard, drinkPotion, potionOn, luckW, rollFavors, Q, favorChoices, findTowerSpot, get tower(){ return towerEnt; }, PLACES, TERRA, FALLS } };
 window.__game.net.applyWorld = applyWorld;
-window.__game.landEdit = { get M(){ return magicMode; }, landRule, landTap, strokeStart, strokePaint, strokeEnd, strokeDrop, landUndo, landClear, landCancel, setShowPlan, landFlush, castMagic, reachCheck, landCutOff, planBridges, strandedNow, previewRestore, TBR, get TBR0(){ return TBR0; }, fromIndoors, backInside, terrainHeights, get TV(){ return TV; }, TERRA, HG, terrain, magicPan, magicKeys, renderViewBar, groundAtScreen, get viewBar(){ return viewBar; }, WL_G, get WL_FALLS(){ return WL_FALLS; }, wlAt, wlTop, buildRaisedWater, TERRA_UP, get camLift(){ return camLift; }, get camPull(){ return camPull; } };   // v1.136 tests (v1.145 raised water, taller hills)
+window.__game.landEdit = { get M(){ return magicMode; }, landRule, landTap, strokeStart, strokePaint, strokeEnd, strokeDrop, landUndo, landClear, landCancel, setShowPlan, landFlush, castMagic, reachCheck, landCutOff, planBridges, strandedNow, previewRestore, TBR, get TBR0(){ return TBR0; }, fromIndoors, backInside, terrainHeights, get TV(){ return TV; }, TERRA, HG, terrain, magicPan, magicKeys, renderViewBar, groundAtScreen, get viewBar(){ return viewBar; }, WL_G, get WL_FALLS(){ return WL_FALLS; }, wlAt, wlTop, buildRaisedWater, TERRA_UP, get camLift(){ return camLift; }, get camPull(){ return camPull; }, asideSpot, drowned, hillSlope, blocked, inRects, inLotZone, gardenAtXZ };   // v1.136 tests (v1.145 raised water, taller hills)
 window.__game.mailbox = { refresh:()=>refreshMail(), open:()=>openMailbox(), get mail(){ return netMail; }, get ent(){ return mailEnt; }, get pkg(){ return pkgEnt; } };
 window.__game.v1105 = { refreshBath, placeVents, get S3B(){ return S3B; } };   // v1.105 test hooks
 window.__game.v183 = { pickFor, storyLog, storyLogHTML, favorLog, finishStory, get SY(){ return SY; } };   // v1.83 test hooks

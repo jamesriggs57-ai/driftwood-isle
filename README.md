@@ -921,3 +921,11 @@ Nothing in a museum tank, terrarium or case pokes out through the glass, the sid
 - The garden pool's ring of stones in the hall's terrariums now sits on the floor; it was buried under it.
 - Checked and fine: the fossil cases (every small fossil fits its tray and under the glass) and the beach finds case.
 - Tests: `/mnt/project-files/driftwood-plans/tests/museum-glass/t-glass.mjs` builds every fish and bug tank (and the mixed ones) full, in the hall and the close-up, runs them for a while and checks every mesh stays inside, plus every fossil and beach find in its case. `museum-rooms/t-rooms.mjs` and smoke pass. Not tried in a real browser or on a phone.
+
+## v1.143: aim assist when casting on foot
+Casting from land now aims for you the same way casting from the rowboat does (v1.128).
+- **Cast button / rod swing** (`landAimPt`): with a rod in your bag, the nearest fish shadow within `CAST_AIM_LAND = 9` m of you, in any direction, gets the line `CAST_SHORT = 1.4` m short of it on your side; you turn to face it. With none in reach the old cast straight ahead (`facingWater`, 2.5 to 4.5 m) is unchanged. The action button says Fish when either applies.
+- **Tap or click on the water** (`snapCast`): a shadow within `CAST_SNAP = 2.5` m of the tapped spot gets the line just short of it; otherwise it lands where you tapped, as before.
+- **Shared with the boat**: `fishNear` and `fishCastPt` are now used by `rowCastPt` too. If the spot 1.4 m short is the shore, the dock or a bridge, both now try 1.0 m and 0.7 m short before giving up (the boat used to go straight to the bow cast).
+- Unchanged: fish spawns (`FISH_NEAR`, `FISH_MAX`, `FISH_RATE`), how fish notice, approach and bite, Cay Bay.
+- Tests: `/mnt/project-files/driftwood-plans/tests/landaim/t-landaim.mjs` (guest, `PHONE=1`, `SAVE=row-save.json`); `rowfish/t-rowfish.mjs` still passes. Not tried in a real browser or on a phone.

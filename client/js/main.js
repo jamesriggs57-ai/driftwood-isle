@@ -6996,21 +6996,24 @@ function landRule(k, tool){
   if (tool==='fill'){ if (!v.w) return 'There\'s no dug water here to fill.'; unset('w'); return put(); }
   const water = tool==='pond' || tool==='river';
   if (isleAt(cx,cz)) return 'The isles keep the shape they rose with.';
-  if (nearFall(cx,cz,2) || (cx>DOCK.x0-4 && Math.abs(cz-DOCK.z)<4)) return 'That spot is too important to change.';
-  if (onOldBridge(cx,cz) || XBR.some(b=>{ const [u,w]=bridgeLocal(b,cx,cz); return Math.abs(u)<b.len/2+3 && Math.abs(w)<b.w+2.5; })) return 'A bridge lands there.';
+  if (nearFall(cx,cz,2)) return 'The waterfall and its pool stay as they are.';
+  if (cx>DOCK.x0-4 && Math.abs(cz-DOCK.z)<4) return 'The ground by the dock stays as it is, so boats can still tie up.';
+  if (onOldBridge(cx,cz) || XBR.some(b=>{ const [u,w]=bridgeLocal(b,cx,cz); return Math.abs(u)<b.len/2+3 && Math.abs(w)<b.w+2.5; })) return 'A bridge lands there, so the ground has to stay as it is.';
   if (!water && (polyDist(cx,cz,RIVER)<5 || Math.hypot(cx-POND.x,cz-POND.z)<POND.r+3.5)) return 'The old river and pond are too stubborn to change.';
-  if (inRects(cx,cz,2.2) || inLotZone(cx,cz,1.5) || Math.hypot(cx,cz)<9) return 'There\'s a building in the way.';
-  for (const kk in PLACES){ const p=PLACES[kk]; if (Math.hypot(cx-p[0], cz-p[1]-(kk==='museum'?3:1)) < (kk==='museum'?8:kk==='board'?3:5)) return 'Too close to a building.'; }
-  for (const kk in PLACES){ if (kk==='plaza'||kk==='board') continue; const d=door(kk,doorOff(kk)); if (Math.hypot(cx-d[0],cz-d[1])<3.8) return 'That would block someone\'s front door.'; }
+  if (Math.hypot(cx,cz)<9) return 'The plaza stays as it is.';
+  if (inLotZone(cx,cz,1.5)) return 'Your house\'s lot is in the way.';
+  if (inRects(cx,cz,2.2)) return 'There\'s a building in the way.';
+  for (const kk in PLACES){ const p=PLACES[kk]; if (Math.hypot(cx-p[0], cz-p[1]-(kk==='museum'?3:1)) < (kk==='museum'?8:kk==='board'?3:5)) return kk==='plaza' ? 'The plaza stays as it is.' : `Too close to ${bldName(kk)}. The ground round a building stays as it is.`; }
+  for (const kk in PLACES){ if (kk==='plaza'||kk==='board') continue; const d=door(kk,doorOff(kk)); if (Math.hypot(cx-d[0],cz-d[1])<3.8) return `That would block the front door of ${bldName(kk)}.`; }
   for (const kk in (S.income||{})){ const I=S.income[kk]; if (I && Array.isArray(I.at) && Math.hypot(cx-I.at[0], cz-I.at[1]) < (kk==='boat'?7:3.5)+TC/2) return `${(INCOME[kk]||{}).who||'Someone'} works there.`; }
   const curL = !!v.L, h = rawHeight(cx,cz);   // the ground as planned so far (the preview is live)
   if (tool==='raise' || tool==='lower'){
-    if (!curL && islandT(cx,cz)>0.84) return 'Too close to the shore for that.';
+    if (!curL && islandT(cx,cz)>0.84) return 'Too close to the shore to raise or lower. Only land Wendell made can change out here.';
     if (v.w) return 'Fill the water in first.';
     if (tool==='raise'){ if (v.b){ unset('b'); return put(); }
-      if ((v.d||0)+1>6) return 'That\'s as high as the magic goes.'; pend.d=(pend.d||0)+1; return put(); }
+      if ((v.d||0)+1>6) return 'That\'s as high as the magic goes: six terraces up.'; pend.d=(pend.d||0)+1; return put(); }
     if (v.b) return 'That\'s the lowest ground. Dig a pond or a river to go lower.';
-    if (h>=TIER.off+0.25 || (v.d||0)>0){ if ((v.d||0)-1<-4) return 'That\'s as low as the magic goes.'; pend.d=(pend.d||0)-1; return put(); }
+    if (h>=TIER.off+0.25 || (v.d||0)>0){ if ((v.d||0)-1<-4) return 'That\'s as low as the magic goes: four terraces down.'; pend.d=(pend.d||0)-1; return put(); }
     if (cur.b) delete pend.b; else pend.b=1; return put(); }
   if (water){ const w = tool==='pond' ? 1 : 2;
     if (v.w===w) return '';
@@ -7053,6 +7056,7 @@ function strokeEnd(M, tap){ const s=M.stroke; if (!s) return; M.stroke=null;
   if (!TFC.samePlan(s.before, M.pend)){ TFC.record(M.hist, s.before); Snd.pop(); }
   else if (s.why){ toast(s.why); Snd.fail(); }
   else if (tap && M.tool==='erase') toast('Nothing planned there.');
+  if (s.why && !TFC.samePlan(s.before, M.pend)) toast('Some squares were left out. '+s.why);   // v1.144 a drag that partly worked says why the rest didn't
   landFlush(M); }
 // a second finger came down just after a stroke started: that was the start of a pinch, not painting
 function strokeDrop(M){ const s=M.stroke; if (!s) return; M.stroke=null; if (performance.now()-s.t<450){ M.pend=s.before; } else if (!TFC.samePlan(s.before, M.pend)) TFC.record(M.hist, s.before); landFlush(M); }
@@ -7088,7 +7092,7 @@ function moveNote(M){ const U=M.under, n=U ? U.placed.length+U.plants.length+U.g
   return L.length ? `<br><span class="muted">${L.join(' ')}</span>` : ''; }
 function renderMagicBar(){
   const M=magicMode, bar=$('#magicBar'); if(!M) return; bar.classList.add('show');
-  if (M.kind==='garden'){ GE.renderBar(bar); return; }   // v1.71
+  if (M.kind==='garden'){ GE.renderBar(bar); placeToasts(); return; }   // v1.71
   if (M.kind==='move'){ const full=moveCost(M), cost=full-voucherOff(full), go=M.who ? 'Move it here' : `Cast ${fmt(cost)}`;
     bar.innerHTML=`<div><b>Move: ${moveName(M.key)}</b></div>
       <div class="row2"><div class="msg">${M.ok?(cost?`Looks good! ${fmt(cost)} clams.`:'Looks good! This one\'s free.')+moveNote(M):`<span style="color:#c0503a">${M.why||'Pick a spot.'}</span>`}</div><button class="btn alt" id="mgNo">Cancel</button><button class="btn" id="mgOk" ${!M.ok||S.clams<cost?'disabled':''}>${go}</button></div>`;
@@ -8154,7 +8158,25 @@ function closePanel(){ const f=panelClose; panelClose=null; scrim.classList.remo
 $('#pClose').onclick=()=>closePanel();
 scrim.addEventListener('pointerdown', e=>{ if(e.target===scrim) closePanel(); });
 function dropToast(t){ if (t.dataset.gone) return; t.dataset.gone='1'; t.style.transition='opacity .25s'; t.style.opacity=0; setTimeout(()=>t.remove(),260); }
-function toast(msg, img, cls, sub){ const t=document.createElement('div'); t.className='toast'+(cls?' '+cls:'')+(cls==='new'||sub?' card':''); t.onpointerdown=e=>{ e.stopPropagation(); e.preventDefault(); dropToast(t); if (t.classList.contains('card')) coolPopup(); }; if(img){ const i=new Image(); i.src=img; t.appendChild(i); } const d=document.createElement('div'); d.textContent=msg; if(sub){ const s=document.createElement('div'); s.className='sub'; s.innerHTML=sub; d.appendChild(s); } t.appendChild(d); $('#toasts').appendChild(t); setTimeout(()=>{ if (t.dataset.gone) return; t.style.transition='opacity .4s'; t.style.opacity=0; setTimeout(()=>{ t.dataset.gone='1'; t.remove(); },400); }, sub?4800:(cls==='new'?3800:2600)); while($('#toasts').children.length>3) $('#toasts').firstChild.remove(); }
+/* v1.144 While an editor's panel is up along the bottom (Wendell's land editor and moving, the garden editor, the house
+   builder), notes sit just above the panel and its view buttons, in front of both, so a "can't do that" is never
+   hidden behind a button. They also stay up long enough to read. */
+const EDIT_PANELS = ['magicBar', 'build'];
+function editPanel(){ for (const id of EDIT_PANELS){ const el=document.getElementById(id); if (el && el.classList.contains('show') && el.offsetHeight) return el; } return null; }
+function placeToasts(){ const T=document.getElementById('toasts'); if (!T) return; const ed=editPanel();
+  if (!ed){ const H=$('#hud'); if (T.parentNode!==H){ const ref=document.getElementById('hint'); H.insertBefore(T, ref && ref.parentNode===H ? ref : null); T.classList.remove('ed'); T.style.top=T.style.bottom=''; } return; }
+  if (T.parentNode!==document.body){ document.body.appendChild(T); T.classList.add('ed'); }
+  let top=ed.getBoundingClientRect().top; const vb=document.getElementById('bView');
+  if (vb && vb.style.display!=='none' && vb.offsetHeight) top=Math.min(top, vb.getBoundingClientRect().top);
+  if (top>=140){ T.style.top='auto'; T.style.bottom=Math.round(innerHeight-top+8)+'px'; }   // room above the panel
+  else { T.style.bottom='auto'; T.style.top='calc(env(safe-area-inset-top) + 8px)'; } }   // a panel that fills the screen: notes go to the top
+addEventListener('resize', ()=>{ if (editPanel()) placeToasts(); });
+function toast(msg, img, cls, sub){ const ed=editPanel(); placeToasts();
+  if (ed) for (const o of [...$('#toasts').children]) if (!o.dataset.gone && o.dataset.msg===msg) o.remove();   // the same refusal twice: one note, timed afresh
+  const t=document.createElement('div'); t.className='toast'+(cls?' '+cls:'')+(cls==='new'||sub?' card':''); t.dataset.msg=msg; t.onpointerdown=e=>{ e.stopPropagation(); e.preventDefault(); dropToast(t); if (t.classList.contains('card')) coolPopup(); }; if(img){ const i=new Image(); i.src=img; t.appendChild(i); } const d=document.createElement('div'); d.textContent=msg; if(sub){ const s=document.createElement('div'); s.className='sub'; s.innerHTML=sub; d.appendChild(s); } t.appendChild(d); $('#toasts').appendChild(t);
+  let life = sub?4800:(cls==='new'?3800:2600);
+  if (ed) life = Math.max(life, Math.min(9000, 1800 + 55*(String(msg).length + (sub ? String(sub).replace(/<[^>]*>/g,'').length : 0))));   // about the time it takes to read it
+  setTimeout(()=>{ if (t.dataset.gone) return; t.style.transition='opacity .4s'; t.style.opacity=0; setTimeout(()=>{ t.dataset.gone='1'; t.remove(); },400); }, life); while($('#toasts').children.length>3) $('#toasts').firstChild.remove(); }
 function itemToast(id, isNew, verb){ const n=ITEMS[id].name; if (!isNew && PICK_VERBS.has(verb)){ pickNote(id, verb); return; } toast((isNew?'New! ':'')+`${verb}: ${n}`, thumb(id), isNew?'new':''); if(isNew) Snd.fanfare(); }
 /* Everyday pickups show as a small note under the clock. The same thing picked up again bumps the count instead of stacking notes. */
 const PICK_VERBS=new Set(['Picked up','Pulled','Picked','Bought']); const picksEl=$('#picks'), pickMap=new Map();
@@ -10581,14 +10603,14 @@ function renderIntTab(){
 let viewBar=null, viewHold=null;
 const VB_ICONS={ rl:'<path d="M7 5 3 9l4 4M3 9h10a5 5 0 0 1 0 10h-3"/>', rr:'<path d="M17 5l4 4-4 4M21 9H11a5 5 0 0 0 0 10h3"/>', zi:'<path d="M12 5v14M5 12h14"/>', zo:'<path d="M5 12h14"/>', tu:'<path d="M6 15l6-6 6 6"/>', td:'<path d="M6 9l6 6 6-6"/>', re:'<path d="M4 12a8 8 0 1 0 3-6.2M4 4v4h4"/>' };
 function renderViewBar(){ const B=buildMode, M=!B && magicView3() && $('#magicBar').classList.contains('show') ? magicMode : null;   // v1.136 Wendell's spells use it too
-  if (!B && !M){ if (viewBar) viewBar.style.display='none'; return; }
+  if (!B && !M){ if (viewBar) viewBar.style.display='none'; placeToasts(); return; }
   if (!viewBar){ viewBar=document.createElement('div'); viewBar.id='bView'; document.body.appendChild(viewBar);
     viewBar.innerHTML=[['rl','Turn left'],['rr','Turn right'],['zi','Zoom in'],['zo','Zoom out'],['tu','Tilt up'],['td','Tilt down'],['re','Reset view']].map(([k,t])=>`<button data-vb="${k}" title="${t}" aria-label="${t}"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${VB_ICONS[k]}</svg></button>`).join('');
     const step=k=>{ const B=buildMode; if (!B){ const M=magicView3(); if (!M) return; if (k==='rl') M.yaw+=0.05; else if (k==='rr') M.yaw-=0.05; else if (k==='zi') M.dist=magicDist(M, M.dist*0.96); else if (k==='zo') M.dist=magicDist(M, M.dist/0.96); else if (k==='tu') M.pitch=clamp(M.pitch+0.03,0.35,1.45); else if (k==='td') M.pitch=clamp(M.pitch-0.03,0.35,1.45); return; } if (k==='rl') B.yaw+=0.05; else if (k==='rr') B.yaw-=0.05; else if (k==='zi') B.dist=clamp(B.dist*0.96,6,140); else if (k==='zo') B.dist=clamp(B.dist/0.96,6,140); else if (k==='tu') B.pitch=clamp(B.pitch+0.03,0.12,1.4); else if (k==='td') B.pitch=clamp(B.pitch-0.03,0.12,1.4); };
     viewBar.querySelectorAll('[data-vb]').forEach(b=>{ const k=b.dataset.vb;
       b.onpointerdown=e=>{ e.preventDefault(); if (k==='re'){ const v=buildMode&&buildMode.view; if (buildMode){ buildMode.view=null; setBuildView(v||'out'); } else if (magicView3()) magicView(magicMode); Snd.click(); return; } step(k); clearInterval(viewHold); viewHold=setInterval(()=>step(k), 30); };
       for (const ev of ['pointerup','pointerleave','pointercancel']) b.addEventListener(ev, ()=>{ clearInterval(viewHold); viewHold=null; }); }); }
-  viewBar.style.display='flex'; viewBar.style.bottom=((B ? buildEl : $('#magicBar')).offsetHeight+10)+'px'; viewBar.classList.toggle('painting', !!(B && B.brush));
+  viewBar.style.display='flex'; viewBar.style.bottom=((B ? buildEl : $('#magicBar')).offsetHeight+10)+'px'; viewBar.classList.toggle('painting', !!(B && B.brush)); placeToasts();
 }
 
 /* Island board */

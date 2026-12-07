@@ -633,7 +633,7 @@ ${tip('Your saved designs are kept, so making a matching set of chairs is quick:
 <tr><td>New land, Back to sea</td><td>Raise new land from the sea touching the shore, or send land Wendell made back. Once the town hall is at level 2.</td><td>4,000 and 2,500</td></tr>
 <tr><td>Erase</td><td>Takes planned changes off those squares.</td><td>Free</td></tr>
 <tr><td>Look</td><td>Drag to look around without painting.</td><td>Free</td></tr></table>
-<p>Water only pools on low ground, so lower a hill before you dig there. You can't change the isles, the dock, the waterfall, the old river and pond, ground under or right beside a building, a front door, where a helper works, or a bridge. Squares with plants, furniture or a garden can't be dug out until you move them.</p>
+<p>Water only pools on low ground, so lower a hill before you dig there. You can't change the isles, the dock, the waterfall, the old river and pond, the plaza, ground under or right beside a building, a front door, where a helper works, or a bridge. Squares with plants, furniture or a garden can't be dug out until you move them. When a square can't change, a note pops up just above the editor's buttons saying why, naming the building or door in the way. If a drag changes some squares but not others, the note says some were left out and why.</p>
 <ul><li><b>Painting</b>: tap a square, or drag across the ground. A brush is Small (1 square), Medium (3 across) or Large (5 across). Each drag or tap is one step.</li>
 <li><b>Undo, Redo and Clear all</b>: Undo goes back one step at a time, up to 100. Clear all takes the whole plan off at once, and Undo brings it back. Ctrl+Z and Ctrl+Y work on a keyboard.</li>
 <li><b>Before and After</b>: flips between the island as it is now and the plan.</li>

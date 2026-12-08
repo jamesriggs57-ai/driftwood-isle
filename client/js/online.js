@@ -4,6 +4,7 @@
    ===================================================================== */
 import { api, apiUrl, signUpScreen } from './boot.js';
 import * as NETC from './net-core.js';
+import * as MERGE from './merge-core.js';   // v1.146 plants matched by name when the island is merged
 
 const SAVE_KEY = 'driftwood-isle-save-v1';
 const PLAYER_KEYS = ['player','clams','inv','seen','rec','friend','pack','tools','toolEver','toolOffer','equip','stats','craft','craftHint','caught','settings','quests','potions','bike','cook','fed','rare','wardrobe','ach','look','contacts','letters','talk','woodLater','pet','petStray','petHint','petMet'];   // v1.67 pets go with you
@@ -34,37 +35,11 @@ function staleTab() {
 const snap = d => Object.fromEntries(WORLD_KEYS.map(k => [k, JSON.stringify(d[k] ?? null)]));
 // Beach finds respawn every day on their own; when visiting they are your own copy and never sent back
 const worldForPush = S => { const w = pick(S, WORLD_KEYS); if (B.mode === 'visit' && Array.isArray(w.ground)) w.ground = w.ground.filter(g => !g.beach).concat(JSON.parse(base.ground || '[]').filter(g => g.beach)); return w; };
-/* v1.34: deep three-way merge of the island. For every part: if only one side changed it, that side's version is used;
-   if both changed it, objects are merged key by key and lists item by item (our additions and removals are re-applied
-   on top of theirs). Only when both changed the very same value does theirs win. Unchanged things keep the exact same
-   objects, so furniture, plants and so on in the scene stay hooked up to them. */
-const J = v => JSON.stringify(v ?? null);
-const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
-function merge3(b, l, s) {
-  const jl = J(l), js = J(s); if (jl === js) return l;
-  if (js === J(b)) return l;                                   // only we changed it
-  if (Array.isArray(l) && Array.isArray(s)) return mergeList(Array.isArray(b) ? b : [], l, s);
-  if (isObj(l) && isObj(s)) { const bb = isObj(b) ? b : {};
-    for (const k of new Set([...Object.keys(l), ...Object.keys(s)])) { const v = merge3(bb[k], l[k], s[k]); if (v === undefined) delete l[k]; else l[k] = v; }
-    return l; }
-  return s;                                                    // only they changed it, or both changed one value
-}
-function mergeList(b, l, s) {
-  const count = a => { const m = new Map(); for (const x of a) { const k = J(x); m.set(k, (m.get(k) || 0) + 1); } return m; };
-  const Bc = count(b), Lc = count(l), removed = new Map(), added = [], pool = new Map(), seen = new Map(), used = new Set();
-  for (const [k, n] of Bc) { const d = n - (Lc.get(k) || 0); if (d > 0) removed.set(k, d); }
-  for (const x of l) { const k = J(x), n = (seen.get(k) || 0) + 1; seen.set(k, n); if (n > (Bc.get(k) || 0)) added.push(x); (pool.get(k) || pool.set(k, []).get(k)).push(x); }
-  const out = [];
-  for (const x of s) { const k = J(x), r = removed.get(k) || 0; if (r > 0) { removed.set(k, r - 1); continue; }
-    const p = pool.get(k), mine = p && p.length ? p.shift() : null; if (mine) used.add(mine); out.push(mine || x); }
-  for (const x of added) if (!used.has(x)) out.push(x);        // ours, unless they made the identical change
-  return out;
-}
+/* v1.34 the island part is merged three ways when someone else changed it meanwhile. v1.146 the merge lives in
+   merge-core.js (so tests can run it), and plants, stumps and garden beds are matched by their own name. */
+const J = MERGE.J;
 function mergeWorld(S, server) {
-  const changed = [];
-  for (const k of WORLD_KEYS) { if (server[k] === undefined) continue;
-    const before = J(S[k]), v = merge3(base[k] !== undefined ? JSON.parse(base[k]) : null, S[k], server[k]);
-    S[k] = v; if (J(v) !== before) changed.push(k); }
+  const changed = MERGE.mergeWorldParts(S, server, base, WORLD_KEYS);
   base = snap(server); return { took: changed.length, changed };
 }
 const own = () => B.mode === 'visit' ? B.own : null;

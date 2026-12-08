@@ -241,7 +241,7 @@ let gfxLow = (()=>{ try { const v=localStorage.getItem(GFX_KEY); if (v==='low' |
 try { localStorage.setItem(GFX_KEY, gfxLow?'low':'high'); } catch(e){}
 const lowGfx = () => gfxLow;
 let saveOK=true;
-function save(){ if (typeof saveControls==='function' && S.settings && S.settings.controls) saveControls(); if (BOOT.onSave){ BOOT.onSave(S); return; } try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch(e){ saveOK=false; } }
+function save(){ if (typeof saveControls==='function' && S.settings && S.settings.controls) saveControls(); MERGE.mintAll(S); /* v1.147 new furniture gets its name before it's ever sent */ if (BOOT.onSave){ BOOT.onSave(S); return; } try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch(e){ saveOK=false; } }
 
 /* ---------- Inventory ---------- */
 const slotsMax = () => S.pack>=0 ? BACKPACKS[S.pack].slots : BASE_SLOTS;
@@ -1791,7 +1791,7 @@ function openChest(rec){
   const cell=(s,i,key)=>`<div class="slot lab" data-${key}="${i}" data-tip="${escAttr(ITEMS[s.id].name+(s.n>1?' x'+s.n:'')+'|'+bagValue(s).replace(/<[^>]+>/g,''))}"><img src="${thumb(s.id)}" alt="">${slotLabel(s.id)}${museumMark(s.id)}${s.n>1?`<span class="n">${s.n}</span>`:''}</div>`;
   const render=()=>{
     const bag=S.inv.map((s,i)=>cell(s,i,'put')).join('') + '<div class="slot empty"></div>'.repeat(Math.max(0,slotsMax()-S.inv.length));
-    const box=rec.store.map((s,i)=>cell(s,i,'take')).join('') + '<div class="slot empty"></div>'.repeat(Math.min(6, CHEST_SLOTS-rec.store.length));
+    const box=rec.store.map((s,i)=>cell(s,i,'take')).join('') + '<div class="slot empty"></div>'.repeat(Math.max(0, Math.min(6, CHEST_SLOTS-rec.store.length)));
     const head=(nm, n, max, id, any)=>`<div style="display:flex;align-items:center;gap:6px"><b>${nm}</b> <span class="muted">${n}/${max}</span><span style="flex:1"></span>${any?sortBtn(id):''}</div>`;
     pBody.innerHTML=`<div class="muted" style="margin-bottom:6px">Tap something in your bag to put it in the chest. Tap something in the chest to take it out. ${isTouchDevice?'Press and hold':'Point at'} anything to see what it's worth.</div>
       ${head('Bag', S.inv.length, slotsMax(), 'csBag', S.inv.length>1)}<div class="grid" style="margin:6px 0 12px">${bag}</div>
@@ -7514,6 +7514,12 @@ if (EXT){ const r=mulberry32((S.seed|0)+4545), gen=!!LAY.gen, F=LAY.flora||{ fru
 if (REROUTED) LAMPS=LAMPS.filter(([x,z])=>!trees.some(t=>Math.hypot(t.pos.x-x,t.pos.z-z)<1.4) && !rocks.some(r=>Math.hypot(r.pos.x-x,r.pos.z-z)<1.6));
 placeLamps();
 for (const [x,z] of LAMPS) reserve(x,z,0.8);
+/* v1.147 furniture and things on the ground an older cloud merge saved twice (see merge-core.js), then every piece of
+   furniture and everything on the ground gets a name of its own, so the merge can match them up from now on. */
+MERGE.setStackSize(id=>ITEMS[id]?.stack||30);
+{ const ff=MERGE.fixTwinFurniture(S.placed, id=>!!ITEMS[id]?.flat, CHEST_SLOTS), fg=MERGE.fixTwinGround(S.ground), named=MERGE.mintAll(S);
+  if (ff.dropped||ff.renamed||ff.kept||fg.dropped) console.info('[v1.147] twin furniture', ff, 'ground', fg);
+  if ((ff.dropped||ff.renamed||fg.dropped||named) && !VISIT) setTimeout(()=>save(), 0); }
 /* v1.146 plants an older cloud merge saved twice (see merge-core.js): the copy in the same spot goes, a copy somewhere
    else gets a name of its own, and a stump under a tree you planted that came back goes. */
 { const fx=MERGE.fixTwinPlants(S.plants, S.stumps, rec=>PLANTS[rec.sp]?.ptype==='tree', ()=>'p'+Date.now().toString(36)+Math.floor(Math.random()*1e4));

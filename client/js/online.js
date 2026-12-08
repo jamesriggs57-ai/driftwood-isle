@@ -4,7 +4,7 @@
    ===================================================================== */
 import { api, apiUrl, signUpScreen } from './boot.js';
 import * as NETC from './net-core.js';
-import * as MERGE from './merge-core.js';   // v1.146 plants matched by name when the island is merged
+import * as MERGE from './merge-core.js';   // v1.146 plants matched by name when the island is merged (v1.147 and everything else in a list)
 
 const SAVE_KEY = 'driftwood-isle-save-v1';
 const PLAYER_KEYS = ['player','clams','inv','seen','rec','friend','pack','tools','toolEver','toolOffer','equip','stats','craft','craftHint','caught','settings','quests','potions','bike','cook','fed','rare','wardrobe','ach','look','contacts','letters','talk','woodLater','pet','petStray','petHint','petMet'];   // v1.67 pets go with you
@@ -36,7 +36,8 @@ const snap = d => Object.fromEntries(WORLD_KEYS.map(k => [k, JSON.stringify(d[k]
 // Beach finds respawn every day on their own; when visiting they are your own copy and never sent back
 const worldForPush = S => { const w = pick(S, WORLD_KEYS); if (B.mode === 'visit' && Array.isArray(w.ground)) w.ground = w.ground.filter(g => !g.beach).concat(JSON.parse(base.ground || '[]').filter(g => g.beach)); return w; };
 /* v1.34 the island part is merged three ways when someone else changed it meanwhile. v1.146 the merge lives in
-   merge-core.js (so tests can run it), and plants, stumps and garden beds are matched by their own name. */
+   merge-core.js (so tests can run it), and plants, stumps and garden beds are matched by their own name. v1.147 so are
+   furniture, things on the ground, fence pieces, house rooms and steam vents (merge-core.js RULES). */
 const J = MERGE.J;
 function mergeWorld(S, server) {
   const changed = MERGE.mergeWorldParts(S, server, base, WORLD_KEYS);
@@ -112,7 +113,7 @@ async function doFlush() {
 async function pushNow() {
   if (!G() || !G().S) return false;   // the game isn't running yet
   {
-    const S = G().S;
+    const S = G().S; MERGE.mintAll(S);   // v1.147 every piece of furniture and thing on the ground goes out with its name
     if (B.mode === 'account') {
       for (let tries = 0; tries < 3; tries++) {
         const sentW = snap(S), sentP = psnap(S);   // v1.110 what this push sends; the game keeps changing S while it is in flight

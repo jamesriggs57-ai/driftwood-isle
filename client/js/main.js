@@ -1135,6 +1135,7 @@ for (const [n,I] of ISLES.entries()){
   m.onBeforeCompile=waterCompile({ uDepth:{ value:tex }, uBox:{ value:new THREE.Vector3(x0,z0,size) }, uClip:{ value:clips }, uClipN:{ value:cn } }); m.customProgramCacheKey=()=>'driftwood-water-v4';
   const w=new THREE.Mesh(new THREE.PlaneGeometry(size,size).rotateX(-Math.PI/2), m); w.position.set((x0+x1)/2, 0, (z0+z1)/2); w.receiveShadow=true; OUT.add(w); I.waterMat=m; I.water=w;
   I.lod=buildTerrain({ isle:I, cx:(x0+x1)/2, cz:(z0+z1)/2, size, N:Math.round(size/2.4) }); OUT.add(I.lod);
+  if (I.bridge){ I.lodBr=ISL.buildIsleBridge(I.bridge, rawHeight); OUT.add(I.lodBr); }   // v1.147 the bridge shows from afar too (it used to appear only once you were close)
   if (I.kind==='bluff'){ const [mx,mz,ma]=I.mark, t=BH.buildBluffLod(); t.position.set(mx-(x0+x1)/2, rawHeight(mx,mz), mz-(z0+z1)/2); t.rotation.y=Math.atan2(Math.cos(ma+Math.PI), Math.sin(ma+Math.PI)); I.lod.add(t); I.lodTower=t; }   // v1.60 the lighthouse stands out on the skyline before the isle loads
   if (I.sky){ I.under=ISL.buildSkyUnder(I); OUT.add(I.under); }   // v1.41 seen from everywhere, so it's always there
 }
@@ -7734,7 +7735,7 @@ function isleDaily(I){
   if (I.kind==='dunes') for (let i=0;i<5;i++){ for (let k=0;k<40;k++){ const a=r()*TAU, d=ISL.isleRadius(I,a)*(0.55+r()*0.47), x=I.cx+Math.cos(a)*d, z=I.cz+Math.sin(a)*d; if (!isBeach(x,z) || onBridge(x,z) || !walkable(x,z)) continue;
       const rec={ id:'frag_'+coralKind(r), x, z, beach:true }; S.ground.push(rec); new GroundItem(rec); break; } }
   save(); }
-function isleShown(I, on){ I.shown=on; if (I.full) I.full.visible=on; if (I.lod) I.lod.visible=!on || !I.ready;
+function isleShown(I, on){ I.shown=on; if (I.full) I.full.visible=on; if (I.lod) I.lod.visible=!on || !I.ready; if (I.lodBr) I.lodBr.visible=!(on && I.ready);
   for (const e of ents) if (!e.removed && e.pos.x<500 && ISL.inBox(I,e.pos.x,e.pos.z) && ISL.isleT(I,e.pos.x,e.pos.z)<1.2 && !(e instanceof Resident)) e.obj.visible=on; }
 function loadIsle(I, now){
   if (I.full){ isleShown(I, true); return; }
@@ -7777,7 +7778,7 @@ function updateStreaming(dt,t){
   for (const I of ISLES) if (I.shown && I.swing){ const onIt=!!onBridge(player.pos.x,player.pos.z) && onBridge(player.pos.x,player.pos.z)===I.bridge; I.swingA=lerp(I.swingA||0.015, onIt?0.05:0.015, Math.min(1,dt*2)); I.swing.rotation.x=Math.sin(t*1.3)*I.swingA; }
   if (BLUFF && !PERCH && (bluffT-=dt)<0){ bluffT=1; const I=bluffIsle(); if (I && I.shown) BLUFF.refreshStage(); }   // v1.60 the lighthouse mends as the story moves on
   if ((streamT-=dt)>0) return; streamT=0.35;
-  const px=player.pos.x, pz=player.pos.z;
+  const C0=magicMode && magicMode.camT && (magicMode.kind==='land' || magicMode.kind==='move') ? magicMode.camT : player.pos, px=C0.x, pz=C0.z;   // v1.147 shaping the land, the isles load around where you look
   for (const c of COVER_CHUNKS){ const s=c.boundingSphere; c.visible = Math.hypot(s.center.x-px, s.center.z-pz) < (lowGfx()?60:85)+s.radius; }   // Low graphics: grass and flowers stop nearer
   for (const I of ISLES){ const d=Math.hypot(px-I.cx,pz-I.cz)-I.r;
     if (!I.shown && d<ISLE_IN) loadIsle(I); else if (I.shown && d>ISLE_OUT && !cine) isleShown(I, false); }

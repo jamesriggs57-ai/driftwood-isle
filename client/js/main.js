@@ -35,6 +35,7 @@ import * as RF from './reef.js';
 import * as RC from './row-core.js';
 import * as TFC from './terraform-core.js';   // v1.136 Wendell's land editor: the plan, undo and the river check
 import * as ORC from './orchard-core.js';   // v1.130 Russet picks your real fruit trees
+import * as MERGE from './merge-core.js';   // v1.146 plants saved twice are cleaned up on load
 import * as NETC from './net-core.js';   // v1.122 friends' movement between messages   // v1.84 rowing round the home island
 import * as TH from './townhall.js';   // v1.49 town hall inside
 import { createEnchant } from './enchant.js';   // v1.40 tools and enchanting
@@ -1359,7 +1360,7 @@ class Tree extends Ent {
     if (n>0){ track('shake'); S.day.fruit[this.key]=0; if (!VISIT) (S.fruitPicked=S.fruitPicked||{})[this.key]=dayNum(today()); const g=DROP_GRP; for(let i=0;i<n;i++) setTimeout(()=>dropNear(this.fruit, this.pos, 1.6, false, undefined, g), 250+i*120); }
     else if (!S.day.branch[this.key] && Math.random()<0.7){ S.day.branch[this.key]=true; const g=DROP_GRP; setTimeout(()=>dropNear('softwood', this.pos, 1.6, false, undefined, g), 300); }
     const sap=(S.day.sap=S.day.sap||{}); if (!sap[this.key]){ sap[this.key]=1; if (TRIP_THEME==='grove' && !this.rec){ const p=this.pos.clone(), g=DROP_GRP; setTimeout(()=>{ dropNear('goldsap', p, 1.4, false, undefined, g); sparkle(p.clone().add(new THREE.Vector3(0,1.4,0))); }, 380); } else rareRoll('shake', 'goldsap', this.pos); }
-    save(); setTimeout(()=>this.refresh(),250);
+    save(); setTimeout(()=>{ this.refresh(); for (const t of [...trees, ...plantEnts]) if (t!==this && t instanceof Tree && t.key===this.key && !t.removed) t.refresh(); },250);   // v1.146 and any other tree with its name
   }
   chop(){
     const tier=toolTier('axe'), one=EN.oneSwing('axe'), out=EN.output('axe'); if(!useTool('axe')) return;   // v1.40
@@ -7513,6 +7514,10 @@ if (EXT){ const r=mulberry32((S.seed|0)+4545), gen=!!LAY.gen, F=LAY.flora||{ fru
 if (REROUTED) LAMPS=LAMPS.filter(([x,z])=>!trees.some(t=>Math.hypot(t.pos.x-x,t.pos.z-z)<1.4) && !rocks.some(r=>Math.hypot(r.pos.x-x,r.pos.z-z)<1.6));
 placeLamps();
 for (const [x,z] of LAMPS) reserve(x,z,0.8);
+/* v1.146 plants an older cloud merge saved twice (see merge-core.js): the copy in the same spot goes, a copy somewhere
+   else gets a name of its own, and a stump under a tree you planted that came back goes. */
+{ const fx=MERGE.fixTwinPlants(S.plants, S.stumps, rec=>PLANTS[rec.sp]?.ptype==='tree', ()=>'p'+Date.now().toString(36)+Math.floor(Math.random()*1e4));
+  if (fx.dropped||fx.renamed||fx.stumps){ console.info('[v1.146] twin plants', fx); if (!VISIT) setTimeout(()=>save(), 0); } }
 for (const st of S.stumps) new Stump(st);
 const plantEnts=[];
 function spawnPlants(){ for(const e of plantEnts) if(!e.removed) e.remove(); plantEnts.length=0;

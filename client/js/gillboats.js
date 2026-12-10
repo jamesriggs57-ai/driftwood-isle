@@ -157,6 +157,7 @@ export function buildDinghy(){
   coil(hi, 1.0, 0.05, 0.22, 0.09);
   mergeStatic(g, [hi]); mergeStatic(hi);
   g.userData.bowEye=bowEye; g.userData.len=2.8; g.userData.beam=1.22; g.userData.anim=()=>{};
+  g.userData.seat=[0.34, seatY, 0]; g.userData.helm=[-1.12, seatY, 0]; g.userData.sitHelm=true;   // v1.151 guided trips: you on the middle seat, Gill on the stern sheets at the tiller
   return g; }
 const TAU3 = Math.PI*2/3;
 
@@ -241,12 +242,23 @@ export function buildTrawler(){
   for (const [s,c] of [[1,0x48ff70],[-1,0xff5040]]){ const sp=addGlow(g, 0, 0.7, c); sp.removeFromParent(); sp.position.set(WX+WL/2-0.08, deckY+WH-0.1, s*(WW/2+0.1)); hi.add(sp); }
   mergeStatic(g, [hi, radar, flag]); mergeStatic(hi, [radar, flag]);
   g.userData.bowEye=bowEye; g.userData.len=L; g.userData.beam=1.76;
+  g.userData.seat=[0.05, 0.49, 0]; g.userData.helm=[-1.15, deckY, 0];   // v1.151 guided trips: you on the fish hatch, Gill standing aft of the wheelhouse
   g.userData.anim = t => { bar.rotation.y = t*1.6; const f=flag.userData.f; f.rotation.y = Math.sin(t*3.1)*0.35; f.rotation.x = Math.sin(t*5.3)*0.12; };
   return g; }
 let WIN=null; const WINDOW = () => WIN ||= new THREE.MeshStandardMaterial({ color:0x3d5f72, emissive:0xffc865, emissiveIntensity:0.05, roughness:0.12, metalness:0.3 });
 export const windowGlow = night => { if (WIN) WIN.emissiveIntensity = 0.05 + night*1.15; };
 
-export function buildGillBoat(tier){ return tier===0 ? buildDinghy() : buildTrawler(); }
+/* v1.151 the Driftwood Queen: still the simple model she always had (a long hull, a mast and sail, a cabin), moved here
+   so the mooring and the guided trips build the same one. Bow along +x. */
+export function buildQueen(){
+  const B=new THREE.Group(), wood=M(0x8a5e3a), cloth=M(0xf4e6c8), red=M(0xd8604d), h=new THREE.Group(), L=5, W=2.1, Hh=0.9, c=0x3a6a8a;
+  mk(G.box(L,Hh,W), M(c), 0,Hh/2,0,h); mk(G.box(L*0.3,Hh*0.9,W*0.7), M(c), L*0.55,Hh*0.55,0,h).rotation.y=Math.PI/4; mk(G.box(L*0.98,0.06,W+0.04), wood, 0,Hh,0,h);
+  h.position.y=-0.35; B.add(h);
+  mk(G.cyl(0.06,0.07,3.2,6), wood, 0,1.9,0,B); const sail=mk(G.box(0.04,2.2,1.4), cloth, 0,2.1,0.75,B); sail.castShadow=true;
+  mk(G.box(1.4,1.0,1.4), M(0xf4f0e8), -1.1,0.8,0,B); mk(G.box(1.6,0.12,1.6), red, -1.1,1.36,0,B);
+  B.userData.len=5.5; B.userData.beam=W; B.userData.seat=[1.3, 0.62, 0]; B.userData.helm=[-2.1, 0.58, 0]; B.userData.queen=true;
+  return B; }
+export function buildGillBoat(tier){ return tier===0 ? buildDinghy() : tier===1 ? buildTrawler() : buildQueen(); }
 
 // the mooring line from the bow to a stake on the beach. stake: [x,y,z] in the parent's space (y its ground), seaY the
 // sea's height there. The line dips into the water between them.

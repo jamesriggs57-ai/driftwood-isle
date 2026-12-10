@@ -33,6 +33,7 @@ import * as ISL from './expand.js';
 import * as XT from './extend.js';   // v1.58 the far shore: one side of the island reaches further out
 import * as RF from './reef.js';
 import * as RC from './row-core.js';
+import * as GB from './gillboats.js';   // v1.150 Gill's Dinghy and Trawler
 import * as TFC from './terraform-core.js';   // v1.136 Wendell's land editor: the plan, undo and the river check
 import * as ORC from './orchard-core.js';   // v1.130 Russet picks your real fruit trees
 import * as MERGE from './merge-core.js';   // v1.146 plants saved twice are cleaned up on load
@@ -3149,12 +3150,28 @@ function incSpot(k){
     let lo=99, hi=-99; for (let i=0;i<8;i++){ const h=rawHeight(x+Math.cos(i)*2,z+Math.sin(i)*2); lo=Math.min(lo,h); hi=Math.max(hi,h); } if (hi-lo>0.9) continue;
     return [+x.toFixed(1), +z.toFixed(1), 0]; }
   return null; }
+/* v1.150 Gill's boat rides the sea's own waves (the ones updateWater draws): it rises and falls with the water under it,
+   and pitches and rolls with the difference between bow and stern, and side and side. (cx, cz) is the boat's middle,
+   a the angle out to sea from Gill's spot, base its height in its parent's space at sea level. */
+function gillRide(B, cx, cz, a, base){
+  const ox=Math.cos(a), oz=Math.sin(a), bx=oz, bz=-ox, L=(B.userData.len||3)*0.4, W=(B.userData.beam||1.2)*0.45;
+  const pts=[[cx,cz],[cx+bx*L,cz+bz*L],[cx-bx*L,cz-bz*L],[cx+ox*W,cz+oz*W],[cx-ox*W,cz-oz*W]];
+  const amp=pts.map(([x,z])=>smooth(0.86,1.02,islandT(x,z))*smooth(160,138,Math.max(Math.abs(x),Math.abs(z))));
+  const h=(i,t)=>{ const [x,z]=pts[i], A=amp[i]; return A>0.001 ? (Math.sin(x*0.25+t*0.9)*0.07+Math.cos(z*0.3+t*0.7)*0.06+Math.sin((x+z)*0.6+t*1.6)*0.025)*A-0.02 : -0.02; };
+  return t=>{ const m=h(0,t); B.position.y=base+m+0.02; B.rotation.z=Math.atan2(h(1,t)-h(2,t), 2*L)*0.8; B.rotation.x=-Math.atan2(h(3,t)-h(4,t), 2*W)*0.6;
+    if (B.userData.anim && !lowGfx()) B.userData.anim(t); }; }
+function gillBoatFrame(t){ const E=incEnts.boat, R=E && E.props.userData.ride; if (R) R(t); }
 // props: what they've got to work with, by tier
 function buildIncomeProps(k, tier, at){
   const g=new THREE.Group(), wood=M(0x8a5e3a), dark=M(0x5a3e28), cloth=M(0xf4e6c8), red=M(0xd8604d);
   if (k==='boat'){ const a=at[2]||0, ox=Math.cos(a), oz=Math.sin(a);
     const hull=(L,W,H,c)=>{ const h=new THREE.Group(); const b=mk(G.box(L,H,W), M(c), 0,H/2,0,h); mk(G.box(L*0.3,H*0.9,W*0.7), M(c), L*0.55,H*0.55,0,h).rotation.y=Math.PI/4; mk(G.box(L*0.98,0.06,W+0.04), wood, 0,H,0,h); return h; };
     if (tier<0){ const w=hull(2.4,1.0,0.45,0x9a7a5a); w.rotation.set(0,0,Math.PI*0.92); w.position.set(ox*1.6+0.3, 0.55, oz*1.6+0.3); g.add(w); mk(G.box(0.9,0.06,0.18), wood, ox*1.1-0.6, 0.12, oz*1.1+0.5, g).rotation.y=0.7; }
+    else if (tier<=1){   // v1.150 the Dinghy and the Trawler (gillboats.js), floating at sea level, tied to a stake on the beach
+      const gy=groundY(at[0],at[1]), d=4+tier*1.2, B=GB.buildGillBoat(tier); B.rotation.order='YXZ'; B.position.set(ox*d, -gy, oz*d); B.rotation.y=-a+Math.PI/2; g.add(B);
+      if (lowGfx()) B.traverse(o=>{ if (o.userData.hiOnly) o.visible=false; });
+      const sx=ox*1.3+oz*1.4, sz=oz*1.3-ox*1.4; GB.mooring(g, B, [sx, groundY(at[0]+sx, at[1]+sz)-gy, sz], -gy);
+      g.userData.ride=gillRide(B, at[0]+ox*d, at[1]+oz*d, a, -gy); }
     else { const B=new THREE.Group(); B.position.set(ox*(4+tier*1.2), 0, oz*(4+tier*1.2)); B.rotation.y=-a+Math.PI/2; g.add(B);
       const sz=[[2.4,1.1,0.5,0x5a8ab0],[3.6,1.5,0.7,0xe8e0d0],[5,2.1,0.9,0x3a6a8a]][tier]; const h=hull(...sz); h.position.y=-0.35; B.add(h);
       if (tier>=1){ mk(G.cyl(0.06,0.07,3.2,6), wood, 0,1.9,0,B); const sail=mk(G.box(0.04,2.2,1.4), cloth, 0,2.1,0.75,B); sail.castShadow=true; }
@@ -8010,7 +8027,7 @@ const lanterns=[]; { for(let i=0;i<22;i++){ const g=new THREE.Group(); mk(G.cyl(
 const activeEvents = () => { const d=Time.now(), h=Time.hour(); return EVENTS.filter(e=>e.active(d,h)); };
 function updateSky(){
   const h=skyHour(); const night = 1-smooth(5.2,7,h)+smooth(18.8,20.5,h); World.night=clamp(night,0,1);   // v1.41 always night up on Starfall Isle
-  windowMat.emissiveIntensity = World.night*1.4;
+  windowMat.emissiveIntensity = World.night*1.4; GB.windowGlow(World.night);   // v1.150 the trawler's wheelhouse
   WU.uFishCol.value.setHex(0x10283a).lerp(FISH_NIGHT, smooth(0.2,0.5,World.night)); WU.uFishA.value = 0.7 - World.night*0.1;
   for(const m of glowMats) m.emissiveIntensity = 0.15 + World.night*1.6;
   for(const s of glowSprites) s.material.opacity = s.userData.night ? World.night*0.45 : (s.userData.event ? s.material.opacity : World.night*0.85);
@@ -11764,6 +11781,7 @@ function frame(now){
   story4Tick(dt, t);   // v1.41
   for(const e of ents.slice()){ if (e.removed) continue; if (e.rag){ updateRag(e,dt,t); continue; } if (e instanceof Resident || e instanceof Peddler || Math.abs(e.pos.x-player.pos.x)<40) e.update(dt,t); }
   if (!TRIP && !VISIT) orchFrame(dt,t);   // v1.130 Russet on his round
+  if (!TRIP && !VISIT) gillBoatFrame(t);   // v1.150 Gill's boat on the waves
   WU.uTime.value=t; if (!World.inside){ if (!lowGfx() || (waveTick^=1)) updateWater(t);   // Low graphics: the sea's waves move 15 times a second, not 30
     updateAmbient(dt,t); updateFalls(dt,t); updateStreaming(dt,t);
     for(const c of clouds){ c.position.x+=c.userData.v*dt; if(c.position.x>150) c.position.x=-150; }
@@ -11776,7 +11794,7 @@ function frame(now){
    of 85, every other cloud, half the rain and snow, half the bits in each puff of dust or splash, chimney smoke half as
    often and the sea's waves moved 15 times a second instead of 30. */
 function applyGfx(){ const on=lowGfx(); renderer.setPixelRatio(pixelRatio()); resize(); sun.castShadow=!on; renderer.shadowMap.needsUpdate=true;
-  OUT.traverse(o=>{ if (o.isInstancedMesh && o.userData.thin) o.count = on ? Math.ceil(o.userData.thin/2) : o.userData.thin; });
+  OUT.traverse(o=>{ if (o.isInstancedMesh && o.userData.thin) o.count = on ? Math.ceil(o.userData.thin/2) : o.userData.thin; if (o.userData.hiOnly) o.visible=!on; });   // v1.150 small boat details are High only
   clouds.forEach((c,i)=>{ c.visible = !on || i%2===0; }); streamT=0; }
 function setGfx(low){ gfxLow=!!low; try { localStorage.setItem(GFX_KEY, gfxLow?'low':'high'); } catch(e){} applyGfx(); }
 if (lowGfx()) applyGfx();
@@ -12307,6 +12325,7 @@ window.__game.v185 = { reefInfo:()=>reefInfo(), reefStage:()=>reefStage(), bayZo
 window.__game.tether = { TQ, matCount, matTake, sortList, cookMax:r=>cookMax(r), craftMax:r=>craftMax(r) };   // v1.76 chests feeding crafting, sorting: tests
 window.__game.v181 = { moveYaw, followCam, snapNorth, camIn, camOut, get outYaw(){ return outYaw; }, get moveFrame(){ return moveFrame; }, OUT_KEEP };   // v1.81 test hooks
 window.__game.gfx = { low:()=>lowGfx(), set:setGfx, renderer, OUT, World, player, sun, clouds, rainGeo, snowGeo, puff, parts, COVER_CHUNKS, applyCover, streaming:()=>updateStreaming(0,0), precip:dt=>updatePrecip(dt,0) };   // v1.123 graphics Low or High (tests)
+window.__game.v1150 = { GB, incSpot, buildIncomeProps, gillRide, gillBoatFrame, refreshIncome, incOf, incEnts, applyGfx, setGfx, lowGfx, groundY, get S(){ return S; } };   // v1.150 Gill's boats (tests)
 window.__game.v1135 = { onStump, stumpDugOut, STUMP_CLEAR, trees, get ents(){ return ents; } };   // v1.135 no wild tree on a stump (tests)
 window.__game.v1138 = { LUCK, addItem, countItem, luckRoll, luckStart, luckDone, get luck(){ return SY.luck; }, relicHave, relicAttune, rollTripRelic, rollTripChart, pearlsWanted, pearlHave, pearlLuck, sailclothWanted, wantedRelics, isleQuest, RELIC_THEME };   // v1.138 bad-luck guarantee
 window.__game.v1137 = { ripeYield, Plant, Tree, plantEnts, trees, CROPS, PLANTS, get ground(){ return S.ground; } };   // v1.137 chopping and digging drop what was on the plant (tests)

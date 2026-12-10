@@ -6,12 +6,12 @@
    A plan ("pend") holds, per square, what the spell will change: d is a change in steps, w, L and b are what they become
    (0 takes them away). */
 
-export const BRUSHES = [1, 3, 5];   // brush widths in squares
+export const BRUSHES = [1, 2, 3, 4, 5, 7];   // brush widths in squares: a brush w wide changes exactly w by w squares
 
-// the squares under a brush of width w centered on square i,j (5 wide is rounded off at the corners)
+// the squares under a brush of width w on square i,j: a plain w by w square (an even width reaches one more square right and down)
 export function brushCells(i, j, w = 1){
-  const r = (w - 1) / 2, out = [];
-  for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++){ if (w >= 5 && a * a + b * b > r * r + 1) continue; out.push([i + a, j + b]); }
+  const a0 = -Math.floor((w - 1) / 2), out = [];
+  for (let a = a0; a < a0 + w; a++) for (let b = a0; b < a0 + w; b++) out.push([i + a, j + b]);
   return out; }
 
 // the squares a finger crossed going from one square to another, edge to edge (so a river drawn fast has no gaps)
@@ -54,16 +54,36 @@ export function tidyPlan(cur, p){
   return q; }
 
 /* What the plan costs. C: { raise, lower, water, fill, land, sea } (clams per square, per terrace for raise and lower).
-   Sinking a square to low ground costs one lower; bringing it back up costs one raise. Turning a pond square into
-   river (or back) costs the same as digging it. */
-export function planCost(pend, C){
+   Sinking a square to low ground costs one lower; bringing it back up costs one raise. Water that only changes kind
+   (a pond that joins the sea and becomes river, say) is free. base: the saved squares. inland(k): true where land made
+   from water is the island's own water (the old river, the pond), which costs a fill and not new land from the sea. */
+export function planCost(pend, C, base = {}, inland = null){
   let s = 0;
-  for (const p of Object.values(pend)){
+  for (const [k, p] of Object.entries(pend)){
     s += Math.abs(p.d || 0) * (p.d > 0 ? C.raise : C.lower);
     if (p.b === 1) s += C.lower; if (p.b === 0) s += C.raise;
-    if (p.w === 1 || p.w === 2) s += C.water; if (p.w === 0) s += C.fill;
-    if (p.L === 1) s += C.land; if (p.L === 0) s += C.sea; }
+    if ((p.w === 1 || p.w === 2) && !(base[k] && base[k].w)) s += C.water; if (p.w === 0) s += C.fill;
+    const own = inland && (p.L === 1 || p.L === 0) && inland(k);
+    if (p.L === 1) s += own ? C.fill : C.land; if (p.L === 0) s += own ? C.water : C.sea; }
   return s; }
+
+/* Water picks its own kind: a stretch of dug water (squares joined edge to edge) that touches the sea or a river is river,
+   one that doesn't is a pond. natural(i,j): 2 for a square that is sea or river without any digging, 1 for the island's
+   own pond, 0 for dry ground. Only stretches with a square in or next to `near` are looked at.
+   Returns { key: kind } for the squares whose kind should change. */
+export function waterKinds(view, natural, near){
+  const seen = new Set(), out = {};
+  const starts = new Set();
+  for (const k of near){ const [i, j] = cellOf(k); starts.add(k); for (const [a, b] of N4) starts.add(keyOf(i + a, j + b)); }
+  for (const k0 of starts){ const c0 = view[k0]; if (!c0 || !c0.w || seen.has(k0)) continue;
+    const comp = [], q = [k0]; seen.add(k0); let river = false;
+    while (q.length){ const k = q.pop(); comp.push(k); const [i, j] = cellOf(k);
+      for (const [a, b] of N4){ const nk = keyOf(i + a, j + b), n = view[nk];
+        if (n && n.w){ if (!seen.has(nk)){ seen.add(nk); q.push(nk); } }
+        else if (natural(i + a, j + b) === 2) river = true; } }
+    const kind = river ? 2 : 1;
+    for (const k of comp) if (view[k].w !== kind) out[k] = kind; }
+  return out; }
 
 // how many squares the plan changes, by kind (for the editor's summary line)
 export function planCounts(pend){

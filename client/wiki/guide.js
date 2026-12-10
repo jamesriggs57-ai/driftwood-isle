@@ -795,13 +795,13 @@ ${note('Relics can\'t be sold, gifted, mailed or traded. A storage chest holds t
 <li><b>By link</b>: <b>Make invite link</b> and send it yourself (one use, one person, 14 days).</li></ul>
 <p>Once you're friends, either of you can invite the other over without a new link: Friends tab, <b>Invite a friend over</b>. It lists friends who can't visit you right now (they only ever invited you, or their one visit was used). Tap Invite and they get a letter in their mailbox saying they can come. Whether by link or from the list, you choose one visit or any time, and a role:</p>
 <table class="t"><tr><th>Role</th><th>Can</th></tr>
-<tr><td>Visitor</td><td>Look around, pick fruit, dig fossils, collect beach finds, shop. Their picks come from their own copy of the day, so they never use up yours. Can't chop, plant, place, donate, invest or build.</td></tr>
+<tr><td>Visitor</td><td>Look around, pick fruit, dig fossils, collect beach finds, shop. Beach finds and dig spots come from their own copy of the day, so they never use up yours. Fruit trees are shared: a tree anyone has shaken is bare for everyone until it grows back (3 days). When a visitor shakes one while you or a resident are on the island, it empties on your screen too and stays bare. Can't chop, plant, place, donate, invest or build.</td></tr>
 <tr><td>Resident</td><td>Everything the owner can except building their own house. Changes sync live.</td></tr></table>
 <p>Owners can switch a friend's role or remove them. When you're on an island together you see each other live with name tags.</p>
 <h3>With friends</h3>
 <ul><li>Ten preset reactions (Hi!, Yay!, Haha! and so on). No free text.</li>
 <li>Send an item (it waits on their doorstep), hand one over in person, or trade items (both tap Ready). Clams can never move between players.</li>
-<li>Swing a tool at a friend and they flop over like a jelly toy. Harmless.</li></ul>
+<li>Swing a tool at a friend and they flop over like a jelly toy. Harmless. Everyone in the room sees the tumble start right away.</li></ul>
 `},
 
 { id:'party', group:'away', title:'Party games', html:`

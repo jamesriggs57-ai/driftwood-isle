@@ -241,7 +241,7 @@ let gfxLow = (()=>{ try { const v=localStorage.getItem(GFX_KEY); if (v==='low' |
 try { localStorage.setItem(GFX_KEY, gfxLow?'low':'high'); } catch(e){}
 const lowGfx = () => gfxLow;
 let saveOK=true;
-function save(){ if (typeof saveControls==='function' && S.settings && S.settings.controls) saveControls(); if (BOOT.onSave){ BOOT.onSave(S); return; } try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch(e){ saveOK=false; } }
+function save(){ if (typeof saveControls==='function' && S.settings && S.settings.controls) saveControls(); MERGE.mintAll(S); /* v1.148 new furniture gets its name before it's ever sent */ if (BOOT.onSave){ BOOT.onSave(S); return; } try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch(e){ saveOK=false; } }
 
 /* ---------- Inventory ---------- */
 const slotsMax = () => S.pack>=0 ? BACKPACKS[S.pack].slots : BASE_SLOTS;
@@ -464,7 +464,7 @@ const HG = { x0:HGB[0], z0:HGB[1], step:0.5, nx:Math.round((HGB[2]-HGB[0])*2)+1,
 function hillSample(arr, x, z){ const fx=(x-HG.x0)/HG.step, fz=(z-HG.z0)/HG.step; if(fx<0||fz<0||fx>=HG.nx-1||fz>=HG.nz-1) return 0;
   const i=Math.floor(fx), j=Math.floor(fz), u=fx-i, v=fz-j, n=HG.nx, k=j*n+i; return (arr[k]*(1-u)+arr[k+1]*u)*(1-v) + (arr[k+n]*(1-u)+arr[k+n+1]*u)*v; }
 function rawHeight(x, z){ const h=baseHeight(x,z), g=HG.h ? h+hillSample(HG.h,x,z) : h; return ISLE_ED && !mainOnly && !isleEdOff ? g+isleEd(x,z) : g; }
-/* v1.147 Wendell can shape the isles too. Each isle that has edits gets its own grid of how far its ground moved (eg.h, in
+/* v1.149 Wendell can shape the isles too. Each isle that has edits gets its own grid of how far its ground moved (eg.h, in
    metres over the isle as it rose), with the slopes of the edited ground (eg.s, -1 where nothing changed). */
 let ISLE_ED=false, isleEdOff=false;
 function egSample(E, arr, x, z){ const fx=(x-E.x0)/E.step, fz=(z-E.z0)/E.step; if (fx<0||fz<0||fx>=E.nx-1||fz>=E.nz-1) return 0;
@@ -474,7 +474,7 @@ function isleEd(x, z){ for (const I of ISLES) if (I.eg && ISL.inBox(I,x,z)) retu
 const isleAt = (x,z) => { for (const I of ISLES) if (ISL.inBox(I,x,z) && ISL.isleT(I,x,z)<1.12) return I; return null; };
 const isleWet = (x,z) => { if (!ISLES.length) return false; for (const I of ISLES) if (I.fxOn && I.fxOn.length && ISL.inBox(I,x,z) && ISL.fxWet(I,x,z)) return true; return false; };   // v1.57 raised pools you can't walk into
 const hillSlope = (x,z) => { const s=HG.s ? hillSample(HG.s,x,z) : 0; if (!ISLES.length) return s; const I=isleAt(x,z); if (!I) return s;
-  const es = I.eg && !isleEdOff ? egNear(I.eg, I.eg.s, x, z) : -1; return Math.max(s, es>=0 ? es : ISL.isleSlope(I,x,z)); };   // v1.147 edited isle ground has its own slopes
+  const es = I.eg && !isleEdOff ? egNear(I.eg, I.eg.s, x, z) : -1; return Math.max(s, es>=0 ? es : ISL.isleSlope(I,x,z)); };   // v1.149 edited isle ground has its own slopes
 const MAX_SLOPE = TERRAIN_STYLE==='tiers' ? 2.2 : 0.9;   // steeper than this is a wall you walk around (terrace edges are low enough to step up)
 const SAND_H = 0.62;
 const DOCK = { z:4, w:1.3, x0:0, x1:0, y:0.72 };
@@ -744,7 +744,7 @@ const newPathDist = (x,z) => { let m=1e9; for(const p of PATHS_NEW) m=Math.min(m
     for (const [px,pz,pr] of (LAY.pads||[])) pads.push([px,pz,pr,flatOf(cont(px,pz))]);   // v1.27 flat ground for trip towns and surprises
     const lc=[(lot[0]+lot[2])/2,(lot[1]+lot[3])/2], lotV=flatOf(cont(lc[0],lc[1]));
     /* waterfalls: a plateau with a sheer front, a pool on top, terraced steps up the back and sides.
-       v1.147 worked out point by point inside cell (it used to be laid over the ground once, after), so Wendell's edits go
+       v1.149 worked out point by point inside cell (it used to be laid over the ground once, after), so Wendell's edits go
        on top of it like anywhere else. fallsOff: the ground as it would be with no falls and no edits (for the falls' height). */
     let fallsOff=false;
     const fallsZone=(x,z)=>{ for (const F of FALLS){ const d=Math.hypot(x-F.cx,z-F.cz); if (d>=F.Rp+7) continue;
@@ -759,14 +759,14 @@ const newPathDist = (x,z) => { let m=1e9; for(const p of PATHS_NEW) m=Math.min(m
       const nm=natMask(x,z); let pw=0;
       for(const [px,pz,r] of pads){ const d=Math.hypot(x-px,z-pz); if(d<r+5) pw=Math.max(pw,smooth(r+5,r,d)); }
       const ld=lotDist(x,z); if(ld<5) pw=Math.max(pw,smooth(5,1.2,ld));
-      if (ISLES.length && !fallsOff && isleAt(x,z)){ cellDry=0; return null; }   // v1.147 an isle's edits go in its own grid (isleRegen)
+      if (ISLES.length && !fallsOff && isleAt(x,z)){ cellDry=0; return null; }   // v1.149 an isle's edits go in its own grid (isleRegen)
       const no=fallsOff, ed=no?0:terraDelta(x,z), wt=no?0:terraWet(x,z), lm=no?0:terraLand(x,z), lb=no?0:terraLow(x,z);
       const nbL=!no && (terraLand(x+1.7,z)||terraLand(x-1.7,z)||terraLand(x,z+1.7)||terraLand(x,z-1.7)), fz=FALLS.length && !no && !extOff ? fallsZone(x,z) : null;
       if(nm<=0 && pw<=0 && !ed && !wt && !lm && !lb && !fz && !(TERRA_ANY && nbL)){ cellDry=0; return null; }
       const b=baseHeight(x,z); let v=b+lift(x,z)*nm; if (B && bluffWall && nm>0.5 && k>=0) (HG.wall||(HG.wall=new Uint8Array(n*nz)))[k]=1;
       for(const [px,pz,r,pv] of pads){ const d=Math.hypot(x-px,z-pz); if(d<r+5) v=lerp(v,pv,smooth(r+5,r,d)); }
       if(ld<5) v=lerp(v,lotV,smooth(5,1.2,ld));
-      if (fz){   // v1.147 the waterfall's ground, then the edits on top of it (a whole terrace up or down per step, as elsewhere)
+      if (fz){   // v1.149 the waterfall's ground, then the edits on top of it (a whole terrace up or down per step, as elsewhere)
         let fin=fallsShape(fz[0], fz[1], x, z, lerp(b, quant(v), Math.max(smooth(0,0.35,nm),pw)));
         if (ed){ const f0=fin; fin+=ed*step; if (ed<0) fin=Math.max(fin, Math.min(f0, off+0.12)); }
         if (lb) fin=lerp(fin, Math.min(fin, LOW_H), smooth(0.05,0.6,lb));
@@ -784,7 +784,7 @@ const newPathDist = (x,z) => { let m=1e9; for(const p of PATHS_NEW) m=Math.min(m
       if (wt){ const bed=terraWetBed(x,z); fin=lerp(fin, bed===-1.25 ? -1.25 : Math.min(fin,bed), smooth(0,0.6,wt)); }   // dug ponds and rivers (v1.145 raised water only digs a little way down)
       return fin-b; };
     let cellDry=0; HG.dry=new Float32Array(n*nz);
-    /* v1.147 edits laid over ground that isn't on the terraces (the isles): each step up or down is a whole terrace, lowering
+    /* v1.149 edits laid over ground that isn't on the terraces (the isles): each step up or down is a whole terrace, lowering
        stops at the lowest terrace, then low ground and water as on the island. Returns the new height and the dry height. */
     HG.editOver=(x,z,nat)=>{ const ed=terraDelta(x,z), wt=terraWet(x,z), lm=terraLand(x,z), lb=terraLow(x,z), nb=terraLand(x+1.7,z)+terraLand(x-1.7,z)+terraLand(x,z+1.7)+terraLand(x,z-1.7);
       let fin=nat; if (ed){ fin+=ed*step; if (ed<0) fin=Math.max(fin, Math.min(nat, off+0.12)); }
@@ -799,7 +799,7 @@ const newPathDist = (x,z) => { let m=1e9; for(const p of PATHS_NEW) m=Math.min(m
       fallsOff=false; F.top=Math.max(F.top, mx+0.35); }
     for(let j=0;j<nz;j++) for(let i=0;i<n;i++){ const v=cell(HG.x0+i*HG.step, HG.z0+j*HG.step, j*n+i); if (v!==null) h[j*n+i]=v; HG.dry[j*n+i]=cellDry; }
     /* v1.136 Wendell's editor works the ground out again for one patch (from TV: the plan, or the save when it puts things back).
-       The same sums as above, so putting the save back gives exactly the ground the island loaded with (v1.147 waterfalls too). */
+       The same sums as above, so putting the save back gives exactly the ground the island loaded with (v1.149 waterfalls too). */
     HG.regen=(x0,z0,x1,z1)=>{ const H=HG.h||h, S2=HG.s, I=x=>Math.round((x-HG.x0)/HG.step), J=z=>Math.round((z-HG.z0)/HG.step);
       const i0=Math.max(1,I(x0)), i1=Math.min(n-2,I(x1)), j0=Math.max(1,J(z0)), j1=Math.min(nz-2,J(z1)); if (i0>i1 || j0>j1) return;
       for(let j=j0;j<=j1;j++) for(let i=i0;i<=i1;i++){ const x=HG.x0+i*HG.step, z=HG.z0+j*HG.step; const k=j*n+i; if (HG.wall) HG.wall[k]=0; const v=cell(x,z,k); H[k]=v===null?0:v; HG.dry[k]=cellDry; }
@@ -894,7 +894,7 @@ if (ISLE_N){
     const a=[p[0]-nx*e, p[1]-nz*e], b=[p[0]+nx*e, p[1]+nz*e], ya=rawHeight(a[0],a[1]), yb=rawHeight(b[0],b[1]); if (ya<0.3 || yb<0.3) continue;
     const br=ISL.makeIsleBridge('trestle', a, b, ya+0.03, yb+0.03, 0.85); XBR.push(br); (I.footBr=I.footBr||[]).push(br); }
 }
-// v1.147 an isle's edit grid: the isle's box in 0.5 m steps
+// v1.149 an isle's edit grid: the isle's box in 0.5 m steps
 function isleGrid(I){ if (I.eg) return I.eg; const [x0,z0,x1,z1]=I.box, st=0.5, X0=Math.floor(x0/st)*st, Z0=Math.floor(z0/st)*st, nx=Math.ceil((x1-X0)/st)+1, nz=Math.ceil((z1-Z0)/st)+1;
   const E={ x0:X0, z0:Z0, step:st, nx, nz, h:new Float32Array(nx*nz), s:new Float32Array(nx*nz).fill(-1), dry:new Float32Array(nx*nz) }; I.eg=E; ISLE_ED=true; return E; }
 // work an isle's edits out again for one patch (from TV, like HG.regen)
@@ -1033,7 +1033,7 @@ function buildTerrain(o={}){
   if (I && I.sky){ const ix=g.index.array, keep=[]; for (let i=0;i<ix.length;i+=3){ if (pos.getY(ix[i])>=ISL.SKY_CUT-0.05 && pos.getY(ix[i+1])>=ISL.SKY_CUT-0.05 && pos.getY(ix[i+2])>=ISL.SKY_CUT-0.05) keep.push(ix[i],ix[i+1],ix[i+2]); } g.setIndex(keep); }   // v1.41 a floating isle: only its top
   g.computeVertexNormals();
   const m = new THREE.Mesh(g, terrainMat()); m.receiveShadow = true; m.position.set(ox,0,oz);
-  m.userData.T={ paint, c, ox, oz, SX, SZZ, NX, NZ, I, H };   // v1.147 the isles' meshes can be redrawn in place too
+  m.userData.T={ paint, c, ox, oz, SX, SZZ, NX, NZ, I, H };   // v1.149 the isles' meshes can be redrawn in place too
   return m;
 }
 const terrain = buildTerrain(); OUT.add(terrain);
@@ -1180,7 +1180,7 @@ for (const [n,I] of ISLES.entries()){
   m.onBeforeCompile=waterCompile({ uDepth:{ value:tex }, uBox:{ value:new THREE.Vector3(x0,z0,size) }, uClip:{ value:clips }, uClipN:{ value:cn } }); m.customProgramCacheKey=()=>'driftwood-water-v4';
   const w=new THREE.Mesh(new THREE.PlaneGeometry(size,size).rotateX(-Math.PI/2), m); w.position.set((x0+x1)/2, 0, (z0+z1)/2); w.receiveShadow=true; OUT.add(w); I.waterMat=m; I.water=w;
   I.lod=buildTerrain({ isle:I, cx:(x0+x1)/2, cz:(z0+z1)/2, size, N:Math.round(size/2.4) }); OUT.add(I.lod);
-  if (I.bridge){ I.lodBr=ISL.buildIsleBridge(I.bridge, rawHeight); OUT.add(I.lodBr); }   // v1.147 the bridge shows from afar too (it used to appear only once you were close)
+  if (I.bridge){ I.lodBr=ISL.buildIsleBridge(I.bridge, rawHeight); OUT.add(I.lodBr); }   // v1.149 the bridge shows from afar too (it used to appear only once you were close)
   if (I.kind==='bluff'){ const [mx,mz,ma]=I.mark, t=BH.buildBluffLod(); t.position.set(mx-(x0+x1)/2, rawHeight(mx,mz), mz-(z0+z1)/2); t.rotation.y=Math.atan2(Math.cos(ma+Math.PI), Math.sin(ma+Math.PI)); I.lod.add(t); I.lodTower=t; }   // v1.60 the lighthouse stands out on the skyline before the isle loads
   if (I.sky){ I.under=ISL.buildSkyUnder(I); OUT.add(I.under); }   // v1.41 seen from everywhere, so it's always there
 }
@@ -1208,7 +1208,7 @@ for (const F of FALLS){
   const rr=mulberry32(hashStr('falls'+F.sx)); for(const s of [-1,1]) for(let i=0;i<3;i++){ const rk=mk(G.dod(0.45+rr()*0.35), M([0x9aa1a8,0x8a9198,0xa8afb5][i],{flatShading:true}), s*(W/2+0.5+rr()*0.8), F.top-0.15+rr()*0.25, 1.7+i*1.2+rr()*0.5, g); rk.rotation.set(rr()*3,rr()*3,0); }
   fallFX.push({ F, splash, mist });
 }
-/* v1.147 the waterfall can be edited like any other ground. While its pool and lip are as they rose, the water falls; once
+/* v1.149 the waterfall can be edited like any other ground. While its pool and lip are as they rose, the water falls; once
    Wendell raises, lowers or floods any square of them, the falling water and the pool go (the ground there is plain ground,
    or your own water), and come back if those squares are put back. */
 function fallsKeys(F){ if (F.keys) return F.keys; const s=new Set();
@@ -1254,7 +1254,7 @@ buildRaisedWater();
    belongs to the nearer one for a tap, and moves with either. */
 const PAD_R = k => k==='museum' ? 8 : k==='board' ? 3.5 : 5.5;
 function structGroups(){ const out=[];
-  { const p=PLACES.plaza; if (Array.isArray(p) && !TRIP){ const cx=p[0], cz=p[1]+1, ks=new Set();   // v1.147 the plaza's flat ground moves in one piece too
+  { const p=PLACES.plaza; if (Array.isArray(p) && !TRIP){ const cx=p[0], cz=p[1]+1, ks=new Set();   // v1.149 the plaza's flat ground moves in one piece too
       for (let i=Math.floor((cx-7.3)/TC); i<=Math.floor((cx+7.3)/TC); i++) for (let j=Math.floor((cz-7.3)/TC); j<=Math.floor((cz+7.3)/TC); j++) if (Math.hypot((i+0.5)*TC-cx, (j+0.5)*TC-cz)<7.3) ks.add(i+','+j);
       out.push({ keys:ks, core:new Set(ks), names:['plaza'], cx, cz }); } }
   for (const kk in PLACES){ const p=PLACES[kk]; if (kk==='plaza' || !Array.isArray(p)) continue;
@@ -1401,7 +1401,7 @@ class Tree extends Ent {
   rebuild(){ const ry=this.obj.rotation.y; this.swap(this.model()); this.obj.rotation.y=ry; this.solid=this.stage>=2; this.refresh(); }
   fruitLeft(){ if(!this.fruit || this.stage<3) return 0; if(!S.day) return 3;
     if (mossbyTollOn()) return 0;   // v1.129 Mossby took the fruit for his cousin's island
-    if (!VISIT && S.fruitPicked && S.fruitPicked[this.key]!==undefined && dayNum(today())-S.fruitPicked[this.key] < FRUIT_REGROW_DAYS) return 0;
+    if (S.fruitPicked && S.fruitPicked[this.key]!==undefined && dayNum(today())-S.fruitPicked[this.key] < FRUIT_REGROW_DAYS) return 0;   // v1.147 visitors too: a tree anyone emptied is empty for everyone
     const v=S.day.fruit[this.key]; return v===undefined?3:v; }
   refresh(){ const n=this.fruitLeft(), fr=this.obj.userData.fruits||[], per=fr.length>3?2:1; fr.forEach((m,i)=>m.visible=i<n*per); }
   label(){ if (S.equip==='axe' && this.stage>=2) return 'Chop'; if (S.equip==='shovel' && this.stage<=1 && !(this.rec && !this.rec.wild)) return 'Dig up';   // v1.71 the shovel leaves trees you planted alone (the garden editor moves them)
@@ -1416,7 +1416,7 @@ class Tree extends Ent {
     if (lab==='Look'){ if (S.equip==='shovel' && this.rec && !this.rec.wild) mineHint(); return; }
     this.shake=1; Snd.rustle(); const tp=this.pos.clone(); tp.y+=2.8; puff(tp, World.season==='winter'?0xffffff:0x6cc050, 6, 0.8, 1, 1.2, 1);
     const n=this.fruitLeft();
-    if (n>0){ track('shake'); S.day.fruit[this.key]=0; if (!VISIT) (S.fruitPicked=S.fruitPicked||{})[this.key]=dayNum(today()); const g=DROP_GRP; for(let i=0;i<n;i++) setTimeout(()=>dropNear(this.fruit, this.pos, 1.6, false, undefined, g), 250+i*120); }
+    if (n>0){ track('shake'); S.day.fruit[this.key]=0; treePicked(this.key); const g=DROP_GRP; for(let i=0;i<n;i++) setTimeout(()=>dropNear(this.fruit, this.pos, 1.6, false, undefined, g), 250+i*120); }
     else if (!S.day.branch[this.key] && Math.random()<0.7){ S.day.branch[this.key]=true; const g=DROP_GRP; setTimeout(()=>dropNear('softwood', this.pos, 1.6, false, undefined, g), 300); }
     const sap=(S.day.sap=S.day.sap||{}); if (!sap[this.key]){ sap[this.key]=1; if (TRIP_THEME==='grove' && !this.rec){ const p=this.pos.clone(), g=DROP_GRP; setTimeout(()=>{ dropNear('goldsap', p, 1.4, false, undefined, g); sparkle(p.clone().add(new THREE.Vector3(0,1.4,0))); }, 380); } else rareRoll('shake', 'goldsap', this.pos); }
     save(); setTimeout(()=>{ this.refresh(); for (const t of [...trees, ...plantEnts]) if (t!==this && t instanceof Tree && t.key===this.key && !t.removed) t.refresh(); },250);   // v1.146 and any other tree with its name
@@ -1440,10 +1440,20 @@ class Tree extends Ent {
      (none while Mossby's toll is on, none if it was shaken in the last 3 days, only what's left if Russet has picked some today).
      It's counted as picked, the same way a shake counts it, so Russet never counts it again. The garden editor's Take out uses
      takeFruit too, and puts the fruit in the bag with the tree. */
-  takeFruit(){ const n=this.fruitLeft(); if (n<=0) return 0; S.day.fruit[this.key]=0; if (!VISIT) (S.fruitPicked=S.fruitPicked||{})[this.key]=dayNum(today()); return n; }
+  takeFruit(){ const n=this.fruitLeft(); if (n<=0) return 0; S.day.fruit[this.key]=0; treePicked(this.key); return n; }
   fellFruit(){ const n=this.takeFruit(); const g=DROP_GRP, p=this.pos.clone(), f=this.fruit; for (let i=0;i<n;i++) setTimeout(()=>dropNear(f, p, 1.6, false, undefined, g), 450+i*120); return n; }
   update(dt,t){ const top=this.obj.userData.top; if(!top) return; top.rotation.z=Math.sin(t*0.9+this.pos.x)*0.012+Math.sin(t*38)*0.07*this.shake; top.rotation.x=Math.cos(t*0.7+this.pos.z)*0.01; if(this.shake>0) this.shake=Math.max(0,this.shake-dt*1.6); }
 }
+/* v1.147 fruit on a tree is the island's, not each player's: once anyone shakes a tree it's bare for everyone there.
+   Owners and residents save it with the island (fruitPicked). Everyone in the live room is told at once, so the tree empties on
+   their screens right away; a visitor can't save the island, so the owner's or a resident's game marks it for them if one is
+   there. (Before, each visitor had their own copy of the fruit: a tree you'd shaken still hung full on your friend's screen,
+   right above the fruit that fell from it.) */
+function treePicked(key){ (S.fruitPicked=S.fruitPicked||{})[key]=dayNum(today()); if (!TRIP && BOOT.sendLive) BOOT.sendLive({ t:'game', d:{ tree:String(key) } }); }
+function treeNet(from, key){
+  if (TRIP || typeof key!=='string') return; const all=ents.filter(x=>x instanceof Tree && !x.removed && x.key===key && x.fruit); const e=all[0]; if (!e) return;
+  const had=e.fruitLeft(); (S.fruitPicked=S.fruitPicked||{})[key]=dayNum(today());
+  if (had>0){ e.shake=1; if (Math.hypot(e.pos.x-player.pos.x, e.pos.z-player.pos.z)<14) Snd.rustle(); for (const t of all) t.refresh(); if (CAN_EDIT) save(); } }
 class Stump extends Ent {
   constructor(rec){ super('stump',rec.x,rec.z,0.45); this.rec=rec; this.solid=true; this.reach=1.4; this.attach(buildStump()); }
   label(){ return S.equip==='shovel' ? 'Dig up' : (typeof gladeStump==='function' && !VISIT && !GUEST && !TRIP && gladeStump(this.rec)) ? 'Knock' : 'Look'; }   // v1.39 Mossby looks over stumps by Lumi's glade
@@ -1850,7 +1860,7 @@ function openChest(rec){
   const cell=(s,i,key)=>`<div class="slot lab" data-${key}="${i}" data-tip="${escAttr(ITEMS[s.id].name+(s.n>1?' x'+s.n:'')+'|'+bagValue(s).replace(/<[^>]+>/g,''))}"><img src="${thumb(s.id)}" alt="">${slotLabel(s.id)}${museumMark(s.id)}${s.n>1?`<span class="n">${s.n}</span>`:''}</div>`;
   const render=()=>{
     const bag=S.inv.map((s,i)=>cell(s,i,'put')).join('') + '<div class="slot empty"></div>'.repeat(Math.max(0,slotsMax()-S.inv.length));
-    const box=rec.store.map((s,i)=>cell(s,i,'take')).join('') + '<div class="slot empty"></div>'.repeat(Math.min(6, CHEST_SLOTS-rec.store.length));
+    const box=rec.store.map((s,i)=>cell(s,i,'take')).join('') + '<div class="slot empty"></div>'.repeat(Math.max(0, Math.min(6, CHEST_SLOTS-rec.store.length)));
     const head=(nm, n, max, id, any)=>`<div style="display:flex;align-items:center;gap:6px"><b>${nm}</b> <span class="muted">${n}/${max}</span><span style="flex:1"></span>${any?sortBtn(id):''}</div>`;
     pBody.innerHTML=`<div class="muted" style="margin-bottom:6px">Tap something in your bag to put it in the chest. Tap something in the chest to take it out. ${isTouchDevice?'Press and hold':'Point at'} anything to see what it's worth.</div>
       ${head('Bag', S.inv.length, slotsMax(), 'csBag', S.inv.length>1)}<div class="grid" style="margin:6px 0 12px">${bag}</div>
@@ -7060,13 +7070,13 @@ function asideNote(o){ if (!o) return ''; const L=[];
    water right there (the height grid and the ground mesh are worked out again for each patch you touch), trees, plants
    and furniture ride along, grass that would end up under water goes, and footbridges appear where new water crosses a
    path. Nothing is saved until the spell is cast. Cancel, Clear all and Before put the island back exactly as it was.
-   v1.147 tools: raise (up a terrace; fills dug water, brings low ground back, and makes land of the sea or the old river),
+   v1.149 tools: raise (up a terrace; fills dug water, brings low ground back, and makes land of the sea or the old river),
    lower (down a terrace; the lowest ground sinks to a low meadow, then to water; land Wendell made goes back to the sea),
    water (digs water; it is river where it joins the sea or a river and a pond where it doesn't), erase, look.
    Square brushes of exactly 1 to 7 squares. Every stroke is one step of undo; redo; clear all. The view turns, tilts and zooms.
    ===================================================================== */
 const LAND_COST=4000, SEA_COST=2500;
-const TERRA_UP=24;   // v1.145 how many terraces a square can go up (13.2 m) from where it started (v1.147 down: as far as the lowest ground)
+const TERRA_UP=24;   // v1.145 how many terraces a square can go up (13.2 m) from where it started (v1.149 down: as far as the lowest ground)
 const landMagicOK = () => (DEV&&S.devMagic) || (S.town.hall||0)>=2;
 const voucherOff = cost => Math.min(cost, (S.rare && S.rare.voucher)|0);   // v1.27: a spell voucher from the Wizard's Garden
 const LAND_PRICES = () => ({ raise:MAGIC.raise, lower:MAGIC.lower, water:MAGIC.water, fill:MAGIC.fill, land:LAND_COST, sea:SEA_COST });
@@ -7077,19 +7087,19 @@ const LAND_HINT = { raise:'Up one terrace. On dug water it fills it in. On the o
   erase:'Takes planned changes off.', look:'Drag to look around. Nothing changes.' };
 const LAND_VIEW = { yaw:0, pitch:0.95, dist:30 };
 const brushLabel = w => `${w}×${w} square${w>1?'s':''}`;
-// v1.147 what the island's own water is at a spot, as it rose from the sea: 'pond' (the pond, pools, a waterfall's pool), 'river' (the river, other streams) or 'sea'
+// v1.149 what the island's own water is at a spot, as it rose from the sea: 'pond' (the pond, pools, a waterfall's pool), 'river' (the river, other streams) or 'sea'
 function natKind(x,z){ const rw=(LAY.riverW||1.7)+1;
   if (Math.hypot(x-POND.x,z-POND.z)<POND.r+1 || POOLS.some(([px,pz,pr])=>Math.hypot(x-px,z-pz)<pr+1) || (FALLS.length && inFallPool(x,z))) return 'pond';
   if (polyDist(x,z,RIVER)<rw || XW.some(W=>polyDist(x,z,W.pts)<W.w+1)) return 'river';
   return 'sea'; }
 // how much of a square is water as it stands now (nine spots across it), not counting water dug in the plan
 function wetShare(i,j){ let n=0; const x=(i+0.5)*TC, z=(j+0.5)*TC; for (const a of [-0.9,0,0.9]) for (const b of [-0.9,0,0.9]) if (rawHeight(x+a,z+b)<-0.05) n++; return n/9; }
-const isWetSquare = (i,j) => wetShare(i,j)>=0.75;   // v1.147 only a square that is mostly water counts as water (a sliver of shore used to)
+const isWetSquare = (i,j) => wetShare(i,j)>=0.75;   // v1.149 only a square that is mostly water counts as water (a sliver of shore used to)
 
 // Land: a grid of squares around the camera
 function drawGrid(){ const M=magicMode; if(!M||M.kind!=='land') return; const g=M.grid; while(g.children.length){ const c=g.children[0]; g.remove(c); c.geometry.dispose(); c.material.dispose(); }
   const ci=Math.floor(M.camT.x/TC), cj=Math.floor(M.camT.z/TC), R=clamp(Math.round(M.dist/TC*0.8)+4, 10, 22), pts=[];
-  const sea = M.tool==='raise' && landMagicOK(), y=(x,z)=>Math.max(groundY(x,z),0.04)+0.06;   // v1.147 Raise makes land of the sea, so the grid reaches out over it
+  const sea = M.tool==='raise' && landMagicOK(), y=(x,z)=>Math.max(groundY(x,z),0.04)+0.06;   // v1.149 Raise makes land of the sea, so the grid reaches out over it
   for (let i=ci-R;i<=ci+R;i++) for (let j=cj-R;j<=cj+R;j++){ const x0=i*TC, z0=j*TC; if (Math.hypot(i-ci,j-cj)>R) continue;
     if (!sea && rawHeight(x0+TC/2,z0+TC/2)<0.1 && !terraAt(x0+1,z0+1)) continue; if (sea && Math.hypot(x0,z0)>HGR) continue;
     pts.push(new THREE.Vector3(x0,y(x0,z0),z0), new THREE.Vector3(x0+TC,y(x0+TC,z0),z0), new THREE.Vector3(x0,y(x0,z0),z0), new THREE.Vector3(x0,y(x0,z0+TC),z0+TC)); }
@@ -7116,7 +7126,7 @@ const PV_SKIP = e => e instanceof Resident || e instanceof Peddler || e instance
 const inBox = (b,x,z) => b && x>=b.x0 && x<=b.x1 && z>=b.z0 && z<=b.z1;
 // how far the ground moved at a spot, from the ground as the island loaded (M.h0)
 const groundShift = (M,x,z) => hillSample(HG.h,x,z) - hillSample(M.h0,x,z) + (ISLE_ED ? isleEd(x,z) - isleEd0(M,x,z) : 0);
-// v1.147 how far an isle's ground had moved when the editor opened
+// v1.149 how far an isle's ground had moved when the editor opened
 function isleEd0(M,x,z){ for (const I of ISLES) if (I.eg && ISL.inBox(I,x,z)){ const h=M.ie0 && M.ie0.get(I); return h ? egSample(I.eg, h, x, z) : 0; } return 0; }
 // v1.145 how far something standing here moves: on a deck it stays with the ground it would have had, not the water's bed
 const standShift = (M,x,z) => { const now=DECKS.length && deckAt(x,z), was=M.decks0 && M.decks0.some(d=>x>=d.x0 && x<=d.x1 && z>=d.z0 && z<=d.z1);
@@ -7141,7 +7151,7 @@ function previewObjects(M, box, k=1){ const K = typeof k==='function' ? k : ()=>
       for (let t=0;t<16;t++) a[q*16+t]=o[q*16+t]; a[q*16+13]=o[q*16+13]+groundShift(M,x,z)*kk; }
     if (ch) c.im.instanceMatrix.needsUpdate=true; } }
 // lay the plan over the island (or take it off: show=false), for the squares in keys (everything the plan touched if none)
-// v1.147 the isles' ground meshes (far and near) for one patch
+// v1.149 the isles' ground meshes (far and near) for one patch
 function islePatch(box){ for (const I of ISLES){ const b=I.box; if (box.x1<b[0] || box.x0>b[2] || box.z1<b[1] || box.z0>b[3]) continue;
   for (const m of [I.lod, I.ground]) if (m && m.userData.T) terrainPatch(box, null, 1, null, m); } }
 function previewApply(M, keys, show=M.showPlan){
@@ -7168,7 +7178,7 @@ function landFlush(M=magicMode){ if (!M || M.kind!=='land') return;
   if (keys.length && !M.stroke) M.aside=M.showPlan ? asideCount(asideList(M)) : 0;   // v1.145 how many of your things are in the way of the water
   if (keys.length || !M.stroke){ M.stranded=strandedNow(M); drawMarks(); renderMagicBar(); } }
 
-/* ---- v1.147 water picks its own kind: dug water that joins the sea or a river is river, water on its own is a pond.
+/* ---- v1.149 water picks its own kind: dug water that joins the sea or a river is river, water on its own is a pond.
    (Rivers used to have to reach other water before the spell would cast. Now a river cut off just turns into a pond.) ---- */
 function naturalCode(V,i,j){ const k=TFC.keyOf(i,j), p=magicMode && magicMode.pend[k]; if (p && p.L===0) return 2; if (V[k] && (V[k].L || V[k].w)) return 0;
   const x=(i+0.5)*TC, z=(j+0.5)*TC; let wet=null;
@@ -7195,7 +7205,7 @@ TBR.push(...TBR0);
 const TBR_G = new THREE.Group(); for (const b of TBR0) TBR_G.add(ISL.buildIsleBridge(b, rawHeight)); OUT.add(TBR_G);
 
 /* ---- can everyone still get around? From the plaza, every front door, the dock and the isle bridges that could be
-   reached before the plan are checked again after it (on foot or over bridges). v1.147 only your house, Wendell's tower and
+   reached before the plan are checked again after it (on foot or over bridges). v1.149 only your house, Wendell's tower and
    the dock have to stay reachable (you wake up at home, come back from trips at the dock, and need Wendell to put things
    right); cutting off anything else is your call, and Wendell just mentions it. ---- */
 function reachTargets(){ const T=[];
@@ -7213,7 +7223,7 @@ function reachCheck(){ const st=1, x0=HG.x0+2, z0=HG.z0+2, nx=Math.floor((HG.nx*
   return reachTargets().map(t=>{ const c=snapTo(t.x,t.z); return { ...t, ok: !!c && !!seen[c[1]*nx+c[0]] }; }); }
 
 /* ---- what a tool does to one square. Returns why it can't ('' to skip quietly), or null when the plan changed.
-   v1.147 the only stops left are the ones that would break something you couldn't fix: the dock's water (boats tie up there),
+   v1.149 the only stops left are the ones that would break something you couldn't fix: the dock's water (boats tie up there),
    a helper's work spot going under water (their stand has no stilts; move them first), the height the magic reaches, the
    edge of the map, and land from the open sea before the town hall's second level. Buildings never stop it: their ground
    moves with them, and water runs under them on stilts. ---- */
@@ -7223,15 +7233,15 @@ function landRule(k, tool, grouped){
   const unset=f=>{ if (cur[f]) pend[f]=0; else delete pend[f]; };
   if (tool==='erase'){ if (!M.pend[k]) return ''; delete M.pend[k]; return null; }
   if (tool!=='raise' && tool!=='lower' && tool!=='water') return '';
-  if (tool!=='water' && !grouped && M.gkey && M.gkey.has(k)) return groupRule(M, M.gkey.get(k), tool);   // v1.145 a building's ground moves in one piece (v1.147 the plaza's too)
+  if (tool!=='water' && !grouped && M.gkey && M.gkey.has(k)) return groupRule(M, M.gkey.get(k), tool);   // v1.145 a building's ground moves in one piece (v1.149 the plaza's too)
   const X={ k, i, j, cx, cz, cur, pend, v, put, unset };
   if (tool==='water') return waterRule(X);
   return liftRule(X, tool); }
-// v1.147 digging water (Water, or Lower on the lowest ground)
+// v1.149 digging water (Water, or Lower on the lowest ground)
 function waterRule(X){ const { i, j, cx, cz, cur, pend, v, put, unset }=X;
   if (v.w) return '';   // already dug water (its kind is worked out when the stroke ends)
   if (v.L){ if (pend.L===1){ delete pend.L; delete pend.d; delete pend.b; return put(); } if (!(inRects(cx,cz,1) || inLotZone(cx,cz,0.5))){ pend.L=0; unset('b'); return put(); } }   // land Wendell made goes back to the sea (under a building it's dug out instead, so the building gets stilts)
-  else if (isWetSquare(i,j) || (FALLS.length && inFallPool(cx,cz))) return '';   // already water: nothing to dig (v1.147 the waterfall's pool too)
+  else if (isWetSquare(i,j) || (FALLS.length && inFallPool(cx,cz))) return '';   // already water: nothing to dig (v1.149 the waterfall's pool too)
   for (const kk in (S.income||{})){ const I=S.income[kk]; if (I && Array.isArray(I.at) && Math.hypot(cx-I.at[0], cz-I.at[1]) < (kk==='boat'?7:3.5)+TC/2) return `${(INCOME[kk]||{}).who||'Someone'} works there, and their stand can't stand in water. Wendell can move them first.`; }
   let lo=rawHeight(cx,cz); for (const [ox,oz] of [[0.9,0.9],[-0.9,0.9],[0.9,-0.9],[-0.9,-0.9]]) lo=Math.min(lo, rawHeight(cx+ox,cz+oz));   // v1.145 dug on high ground, the water stays up there
   if (lo>TIER.off+TIER.step*2.2) pend.wl=Math.max(3, Math.floor((lo-TIER.off)/TIER.step+0.02)); else unset('wl');
@@ -7275,13 +7285,13 @@ function strokePaint(M, x, z){ if (!M.stroke) strokeStart(M);
   if (n){ M.dirty=true; if (!M.stroke.tick){ M.stroke.tick=true; Snd.click(); } } }
 function strokeEnd(M, tap){ const s=M.stroke; if (!s) return; M.stroke=null;
   { const wet=(p,k)=>{ const c=TFC.applyCell(TERRA[k], p[k]); return (c.w?1:0)+(c.L?2:0); }, ch=[...s.done].filter(k=>wet(s.before,k)!==wet(M.pend,k));
-    if (ch.length) fixKinds(M, ch); }   // v1.147 water joined to the sea or a river is river, on its own a pond (worked out again where water came or went)
+    if (ch.length) fixKinds(M, ch); }   // v1.149 water joined to the sea or a river is river, on its own a pond (worked out again where water came or went)
   if (!TFC.samePlan(s.before, M.pend)){ TFC.record(M.hist, s.before); Snd.pop(); }
   else if (s.why){ toast(s.why); Snd.fail(); }
   else if (tap && M.tool==='erase') toast('Nothing planned there.');
   if (s.why && !TFC.samePlan(s.before, M.pend)) toast('Some squares were left out. '+s.why);   // v1.144 a drag that partly worked says why the rest didn't
   landFlush(M); }
-/* a second finger came down while a stroke was going: that's moving the view, not painting. v1.147 the stroke is always taken
+/* a second finger came down while a stroke was going: that's moving the view, not painting. v1.149 the stroke is always taken
    back (it used to stay if it had gone on for half a second), and Redo brings it back if you meant it. */
 function strokeDrop(M){ const s=M.stroke; if (!s) return; M.stroke=null; const painted=M.pend; M.pend=s.before;
   if (!TFC.samePlan(s.before, painted)){ M.hist.redo.length=0; M.hist.redo.push(TFC.snap(painted)); if (performance.now()-s.t>450) toast('Two fingers move the view, so that stroke was taken back. Redo puts it back.'); }
@@ -7327,7 +7337,7 @@ function renderMagicBar(){
   $('#mgOk').onclick=()=>castMagic();
   renderViewBar();
 }
-/* v1.136 the land editor's bar. v1.147: the tool is a drop-down, the brush says exactly how many squares one tap changes
+/* v1.136 the land editor's bar. v1.149: the tool is a drop-down, the brush says exactly how many squares one tap changes
    (1×1 up to 7×7, each square 2.5 m), and Hide folds the bar down to one slim row so you can see the island while you work. */
 function landBar(M, bar){
   const n=Object.keys(M.pend).length, full=pendCost(), off=voucherOff(full), cost=full-off, C=TFC.planCounts(M.pend), P=LAND_PRICES(), short=n && S.clams<cost;
@@ -7380,7 +7390,7 @@ function castMagic(){
     else { const b=pendBounds(); M.camT.set(b.cx, groundY(b.cx,b.cz), b.cz); M.dist=clamp(b.span*1.7+12, 18, 46); }
     Snd.click(); $('#magicBar').classList.remove('show'); renderViewBar();
     const W0 = M.who || WIZARD;
-    const cutLine = M.kind==='land' && M.cutSoft && M.cutSoft.length ? [`Mind you, that leaves no dry way to ${andList(M.cutSoft)}. Your call.`] : [];   // v1.147 a warning, not a stop
+    const cutLine = M.kind==='land' && M.cutSoft && M.cutSoft.length ? [`Mind you, that leaves no dry way to ${andList(M.cutSoft)}. Your call.`] : [];   // v1.149 a warning, not a stop
     dialog(W0.name, W0.voice, M.who ? [M.who.confirm || 'Right there? Looks like a good spot to me.'] : [M.kind==='move' ? (cost ? `There it is. Like that? ${fmt(cost)} clams.` : 'There it is. Like that? This one\'s on the house.') : `That's the plan, then. Like that? ${fmt(cost)} clams.`, ...cutLine, ...(off?[`Bellamy's voucher covers ${fmt(off)} of it. Fancy that, the old goat still remembers me.`]:[])], null, [
       { label: M.who ? 'Yes, right here' : 'Cast it!', fn:()=>{ M.confirmed=true; castMagic(); } },
       { label:'Keep fiddling', alt:true, fn:()=>{ if (magicMode) renderMagicBar(); } } ]);
@@ -7600,6 +7610,12 @@ if (EXT){ const r=mulberry32((S.seed|0)+4545), gen=!!LAY.gen, F=LAY.flora||{ fru
 if (REROUTED) LAMPS=LAMPS.filter(([x,z])=>!trees.some(t=>Math.hypot(t.pos.x-x,t.pos.z-z)<1.4) && !rocks.some(r=>Math.hypot(r.pos.x-x,r.pos.z-z)<1.6));
 placeLamps();
 for (const [x,z] of LAMPS) reserve(x,z,0.8);
+/* v1.148 furniture and things on the ground an older cloud merge saved twice (see merge-core.js), then every piece of
+   furniture and everything on the ground gets a name of its own, so the merge can match them up from now on. */
+MERGE.setStackSize(id=>ITEMS[id]?.stack||30);
+{ const ff=MERGE.fixTwinFurniture(S.placed, id=>!!ITEMS[id]?.flat, CHEST_SLOTS), fg=MERGE.fixTwinGround(S.ground), named=MERGE.mintAll(S);
+  if (ff.dropped||ff.renamed||ff.kept||fg.dropped) console.info('[v1.148] twin furniture', ff, 'ground', fg);
+  if ((ff.dropped||ff.renamed||fg.dropped||named) && !VISIT) setTimeout(()=>save(), 0); }
 /* v1.146 plants an older cloud merge saved twice (see merge-core.js): the copy in the same spot goes, a copy somewhere
    else gets a name of its own, and a stump under a tree you planted that came back goes. */
 { const fx=MERGE.fixTwinPlants(S.plants, S.stumps, rec=>PLANTS[rec.sp]?.ptype==='tree', ()=>'p'+Date.now().toString(36)+Math.floor(Math.random()*1e4));
@@ -7694,11 +7710,11 @@ const ISLE_ROCKS = { meadow:2, dunes:0, bluff:5, crags:12, pines:2, starfall:2 }
 const isleRockId = (I,i) => i<10 ? 200+I.k*10+i : 400+I.k*10+(i-10);
 // the meadow grows a fruit the main island doesn't, the same one every time
 const isleFruit = () => { const pool=NATIVE_FRUITS.filter(f=>f!==S.nativeFruit); return pool[hashStr('isleFruit:'+S.seed)%pool.length]; };
-const isleDrowned = (x,z) => ISLE_ED && (terraWet(x,z)>0 || rawHeight(x,z)<0.1);   // v1.147 Wendell's water (or sea) where an isle tree or rock would stand: it doesn't grow
+const isleDrowned = (x,z) => ISLE_ED && (terraWet(x,z)>0 || rawHeight(x,z)<0.1);   // v1.149 Wendell's water (or sea) where an isle tree or rock would stand: it doesn't grow
 function isleSpot(I, r, minH, maxH, rad, keep=true){   // v1.52 keep=false only looks, so a passing bug doesn't hold the spot (or shift where the isle's trees go)
   const markR = I.kind==='dunes' ? 13 : 7.5, mine=(p)=>String(p.key||'').startsWith('x'+I.k+'_');
   // v1.57 a second, looser look when the first finds nothing (the crags used to lose a rock or two that way). Not on Old Pinewood, so its trees stay put.
-  for (let pass=0; pass<(I.kind==='pines'?1:2); pass++) for (let k=0;k<(pass?160:90);k++){ const a=r()*TAU, d=Math.sqrt(r())*I.r*0.95*ISL.growAt(I,a), x=I.cx+Math.cos(a)*d, z=I.cz+Math.sin(a)*d, h=rawHeightNat(x,z);   // v1.147 the isle as it rose
+  for (let pass=0; pass<(I.kind==='pines'?1:2); pass++) for (let k=0;k<(pass?160:90);k++){ const a=r()*TAU, d=Math.sqrt(r())*I.r*0.95*ISL.growAt(I,a), x=I.cx+Math.cos(a)*d, z=I.cz+Math.sin(a)*d, h=rawHeightNat(x,z);   // v1.149 the isle as it rose
     if (h<minH || h>maxH || ISL.isleSlope(I,x,z)>(pass?1.0:0.7) || islePathDist(I,x,z)<(pass?1.7:2.3)) continue;
     if (Math.hypot(x-I.mark[0],z-I.mark[1])<markR || onBridge(x,z) || XBR.some(b=>Math.hypot(x-b.a[0],z-b.a[1])<4.5 || Math.hypot(x-b.b[0],z-b.b[1])<4.5)) continue;
     if ([I.spires, I.fxSpires].some(L=>L && L.some(([px,pz,pr])=>Math.hypot(x-px,z-pz)<pr*1.3+1.5))) continue;
@@ -7837,7 +7853,7 @@ function updateStreaming(dt,t){
   for (const I of ISLES) if (I.shown && I.swing){ const onIt=!!onBridge(player.pos.x,player.pos.z) && onBridge(player.pos.x,player.pos.z)===I.bridge; I.swingA=lerp(I.swingA||0.015, onIt?0.05:0.015, Math.min(1,dt*2)); I.swing.rotation.x=Math.sin(t*1.3)*I.swingA; }
   if (BLUFF && !PERCH && (bluffT-=dt)<0){ bluffT=1; const I=bluffIsle(); if (I && I.shown) BLUFF.refreshStage(); }   // v1.60 the lighthouse mends as the story moves on
   if ((streamT-=dt)>0) return; streamT=0.35;
-  const C0=magicMode && magicMode.camT && (magicMode.kind==='land' || magicMode.kind==='move') ? magicMode.camT : player.pos, px=C0.x, pz=C0.z;   // v1.147 shaping the land, the isles load around where you look
+  const C0=magicMode && magicMode.camT && (magicMode.kind==='land' || magicMode.kind==='move') ? magicMode.camT : player.pos, px=C0.x, pz=C0.z;   // v1.149 shaping the land, the isles load around where you look
   for (const c of COVER_CHUNKS){ const s=c.boundingSphere; c.visible = Math.hypot(s.center.x-px, s.center.z-pz) < (lowGfx()?60:85)+s.radius; }   // Low graphics: grass and flowers stop nearer
   for (const I of ISLES){ const d=Math.hypot(px-I.cx,pz-I.cz)-I.r;
     if (!I.shown && d<ISLE_IN) loadIsle(I); else if (I.shown && d>ISLE_OUT && !cine) isleShown(I, false); }
@@ -10848,7 +10864,7 @@ function renderIntTab(){
 /* The 3D view while building: turn, tilt and zoom buttons (hold to keep going), on top of drag, pinch and the wheel */
 let viewBar=null, viewHold=null;
 const VB_ICONS={ rl:'<path d="M7 5 3 9l4 4M3 9h10a5 5 0 0 1 0 10h-3"/>', rr:'<path d="M17 5l4 4-4 4M21 9H11a5 5 0 0 0 0 10h3"/>', zi:'<path d="M12 5v14M5 12h14"/>', zo:'<path d="M5 12h14"/>', tu:'<path d="M6 15l6-6 6 6"/>', td:'<path d="M6 9l6 6 6-6"/>', re:'<path d="M4 12a8 8 0 1 0 3-6.2M4 4v4h4"/>' };
-function renderViewBar(){ const B=buildMode, M=!B && magicView3() && $('#magicBar').classList.contains('show') && !magicMode.barHidden ? magicMode : null;   // v1.136 Wendell's spells use it too (v1.147 not while the land editor's bar is folded down)
+function renderViewBar(){ const B=buildMode, M=!B && magicView3() && $('#magicBar').classList.contains('show') && !magicMode.barHidden ? magicMode : null;   // v1.136 Wendell's spells use it too (v1.149 not while the land editor's bar is folded down)
   if (!B && !M){ if (viewBar) viewBar.style.display='none'; placeToasts(); return; }
   if (!viewBar){ viewBar=document.createElement('div'); viewBar.id='bView'; document.body.appendChild(viewBar);
     viewBar.innerHTML=[['rl','Turn left'],['rr','Turn right'],['zi','Zoom in'],['zo','Zoom out'],['tu','Tilt up'],['td','Tilt down'],['re','Reset view']].map(([k,t])=>`<button data-vb="${k}" title="${t}" aria-label="${t}"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${VB_ICONS[k]}</svg></button>`).join('');
@@ -11681,7 +11697,7 @@ canvas.addEventListener('pointermove', e=>{ const p=ptrs.get(e.pointerId); if(!p
   if (placing && placing.drag && placing.drag.id===e.pointerId && Math.hypot(p.x-p.sx,p.y-p.sy)>4){ const g=groundAtScreen(e.clientX,e.clientY); if(g){ const x=g.x+placing.drag.ox, z=g.z+placing.drag.oz; placing.m.position.set(x, World.inside?0:groundY(x,z), z); placing.dragged=true; p.held=true; checkPlace(); } } });
 function endPtr(e){ const p=ptrs.get(e.pointerId); if(!p) return; ptrs.delete(e.pointerId); if (magicMode){ if (ptrs.size<2) magicMode.mid=null; if (magicMode.kind==='land' && magicMode.stroke && ptrs.size===0) strokeEnd(magicMode); } if (p.mg && magicMode && magicMode.kind==='move' && magicMode.at) magicPlace(magicMode.at[0], magicMode.at[1]);   // v1.49 a drag that ends a little off slides to a spot that fits
   const moved=Math.hypot(p.x-p.sx,p.y-p.sy), dt=performance.now()-p.t;
-  const tap = ptrs.size===0 && !p.held && !p.nopaint && moved<14 && dt<450 && !layoutMode;   // v1.147 a finger that was part of a pinch never taps
+  const tap = ptrs.size===0 && !p.held && !p.nopaint && moved<14 && dt<450 && !layoutMode;   // v1.149 a finger that was part of a pinch never taps
   if (tap && dlgState){ if (!dlgChoices.children.length) advanceDialog(); }
   else if (tap && dismissCards()){}
   else if (tap && !scrim.classList.contains('show') && performance.now()>popupCool) handleTap(e.clientX,e.clientY);
@@ -11980,14 +11996,15 @@ function nameTag(text){
 function remoteUpsert(id, name, st){
   let r=remotes.get(id);
   if (!r){ const lk=(st&&st.lk)||''; const obj=buildPlayer({ look:lk||CH.lookCode(CH.residentLook(id,'friend')) }); const tag=nameTag(name||'Friend'); tag.position.y=2.45; obj.add(tag);
-    scene.add(obj); r={ id, name, obj, lk, pos:new THREE.Vector3(), tgt:new THREE.Vector3(), f:0, w:0, in:null, seen:false }; remotes.set(id,r); }
+    scene.add(obj); r={ id, name, obj, lk, pos:new THREE.Vector3(), tgt:new THREE.Vector3(), f:0, w:0, in:null, seen:false, remote:true }; remotes.set(id,r); }
   if (st) remotePos(id, st);
   return r;
 }
-function remotePos(id, st){ const r=remotes.get(id); if(!r) return; if (st.lk && st.lk!==r.lk){ r.lk=st.lk; r.obj=swapLook(r.obj, buildPlayer({ look:st.lk })); r.jel={}; } NETC.remoteVel(r, st, performance.now()/1000); r.tgt.set(st.x, st.y||0, st.z); r.f=st.f||0; r.w=st.w; r.in=st.in||null; r.rg=Array.isArray(st.rg)&&st.rg.length===4?st.rg:null; r.rs=st.rs?1:0; r.st=st.st|0; r.pt=Array.isArray(st.pt)?st.pt:null;
+function remotePos(id, st){ const r=remotes.get(id); if(!r) return; if (st.lk && st.lk!==r.lk){ r.lk=st.lk; r.obj=swapLook(r.obj, buildPlayer({ look:st.lk })); r.jel={}; } NETC.remoteVel(r, st, performance.now()/1000); r.tgt.set(st.x, st.y||0, st.z); r.f=st.f||0; r.w=st.w; r.in=st.in||null; r.rg=Array.isArray(st.rg)&&st.rg.length===4?st.rg:null; r.rs=st.rs?1:0;
+  r.netRg=!!r.rg; if (r.skipRg){ if (r.rg) r.sawRg=true; else if (r.sawRg && !r.rag) r.skipRg=false; if (r.skipRg){ r.rg=null; r.rs=0; } }   // v1.147 already drawing this tumble r.st=st.st|0; r.pt=Array.isArray(st.pt)?st.pt:null;
   const wantBoat=r.st===3; if (wantBoat!==!!r.boat){ if (wantBoat){ r.boat=RF.buildRowboat(); r.boat.position.set(0,-0.34,0.1); r.boat.rotation.y=-Math.PI/2; r.obj.add(r.boat); } else { r.obj.remove(r.boat); r.boat=null; } }   // v1.84 a friend out in their rowboat
   const wantBike=!!st.b; if(wantBike!==!!r.bike){ const u=r.obj.userData; if(wantBike){ r.bike=buildBike(0x5a9ad8); r.obj.add(r.bike); if(u.body) u.body.position.y=0.42; } else { r.obj.remove(r.bike); r.bike=null; if(u.body) u.body.position.y=0; } } if(!r.seen){ r.pos.copy(r.tgt); r.seen=true; } }
-function remoteLeave(id){ PARTY.onLeave(id); CATCH.onLeave(id); RACE.onLeave(id); const r=remotes.get(id); if(!r) return; PETS.remoteGone(r); scene.remove(r.obj); remotes.delete(id); if (r.rl && r.rl.stars) scene.remove(r.rl.stars); }
+function remoteLeave(id){ PARTY.onLeave(id); CATCH.onLeave(id); RACE.onLeave(id); const r=remotes.get(id); if(!r) return; if (r.rag){ if (r.rag.stars) scene.remove(r.rag.stars); ragdolls.delete(r); r.rag=null; } PETS.remoteGone(r); scene.remove(r.obj); remotes.delete(id); if (r.rl && r.rl.stars) scene.remove(r.rl.stars); }
 function remoteEmote(id, e){ const txt=EMOTE_TEXT[e]; if(!txt) return; const pos = id==='me' ? player.pos : remotes.get(id)?.pos; if(!pos) return; const v=pos.clone(); v.y+=0.6; floatText(txt, v); if(id!=='me') Snd.pop(); }
 // Jelly feel: bodies squash and stretch on a little spring, and friends bump each other apart.
 /* Jelly feel (v1.1): every critter is a soft plush on springs.
@@ -12038,6 +12055,8 @@ function updateRemotes(dt,t){
   jelly(player.obj, playerJelly, dt, player.speedFrac>0.05, t, player.speedFrac*(riding?1.6:1));
   { const u=player.obj.userData; playerJelly.crouch=lerp(playerJelly.crouch||0, sneaking() && !World.inside ? 1 : 0, Math.min(1,dt*8)); if (u.body && playerJelly.crouch>0.01){ const c=playerJelly.crouch; u.body.scale.y*=1-0.12*c; u.body.scale.x*=1+0.05*c; u.body.scale.z*=1+0.05*c; u.body.rotation.x+=0.22*c; } }   // v1.77 a little crouch while sneaking
   for (const r of remotes.values()){ r.jel=r.jel||{}; jelly(r.obj, r.jel, dt, !!r.w, t); PETS.remoteUpdate(r, dt, t);
+    if (r.rag){ r.obj.visible = r.seen && (r.in||null)===(World.inside||null);
+      if (!r.sawRg && r.rag.t>1.2){ endRag(r); r.skipRg=false; } else { updateRag(r, dt, t); continue; } }   // v1.147 drawn ahead (they never fell: dropped)
     NETC.remoteStep(r, r.pos, dt, performance.now()/1000, (BOOT.liveLag&&BOOT.liveLag())||0, r.rg?14:NETC.REMOTE_PULL);   // v1.122 friends drawn where they are now
     r.obj.position.copy(r.pos);
     r.obj.visible = r.seen && (r.in||null)===(World.inside||null);
@@ -12069,7 +12088,7 @@ function swingTarget(){
   const look=(px,pz,v)=>{ const dx=px-player.pos.x, dz=pz-player.pos.z, d=Math.hypot(dx,dz); if (d>=bd) return;
     let a=Math.atan2(dx,dz)-player.face; a=Math.atan2(Math.sin(a),Math.cos(a)); if (Math.abs(a)>1.15 && d>0.9) return; best=v; bd=d; };
   for (const e of ents) if (isNpc(e) && Math.abs(e.pos.y-player.pos.y)<4 && !e.rag && !e.talking && npcInSpace(e)) look(e.pos.x, e.pos.z, { npc:e });
-  for (const r of remotes.values()) if (r.obj.visible && !r.rg) look(r.pos.x, r.pos.z, { remote:r });
+  for (const r of remotes.values()) if (r.obj.visible && !r.rg && !r.rag) look(r.pos.x, r.pos.z, { remote:r });
   return best; }
 const TOOL_VERBS = { axe:['Chop','Hit'], shovel:['Dig','Dig up','Hit'], net:['Catch','Swing!'], can:['Water'] };
 function swing(){
@@ -12087,8 +12106,12 @@ function swing(){
   if (PARTY.trySwing(tg ? { d:Math.hypot((tg.npc||tg.remote).pos.x-player.pos.x, (tg.npc||tg.remote).pos.z-player.pos.z) } : null)) return;   // v1.13: Bonk Ball
   if (tg){ const p=tg.npc ? tg.npc.pos : tg.remote.pos, dx=p.x-player.pos.x, dz=p.z-player.pos.z, L=Math.hypot(dx,dz)||1;
     stopMove(); player.face=Math.atan2(dx,dz); player.obj.rotation.y=player.face; player.act=0.4; bonkCool=0.5; Snd.swoosh();
+    /* v1.147 a friend is told the moment you swing, not when it lands: their game knocks them over as soon as it arrives,
+       and yours draws them tumbling at the hit (same seed, same tumble) instead of waiting for their pose to come back */
+    const bk = tg.remote ? { dx:+(dx/L).toFixed(3), dz:+(dz/L).toFixed(3), p:+EN.bonk().toFixed(3), s:(Math.random()*4294967296)>>>0 } : null;
+    if (bk && BOOT.sendLive) BOOT.sendLive({ t:'bonk', to:tg.remote.id, ...bk });
     setTimeout(()=>{ if (tg.npc){ const e=tg.npc; if (!e.removed && !e.rag && npcInSpace(e) && Math.hypot(e.pos.x-player.pos.x, e.pos.z-player.pos.z)<3.2) launchRag(e, dx/L, dz/L, (tool?1:0.7)*EN.bonk()); }
-      else { const r=tg.remote; Snd.boing(); puff(r.pos.clone().add(new THREE.Vector3(0,1.4,0)), 0xffffff, 10, 0.6, 2.4, 0.8, 0.5); floatText('Bonk!', r.pos); if (BOOT.sendLive) BOOT.sendLive({ t:'bonk', to:r.id, dx:+(dx/L).toFixed(3), dz:+(dz/L).toFixed(3), p:+EN.bonk().toFixed(3) }); } }, 120);
+      else predictBonk(tg.remote, bk); }, 120);
     return; }
   // something the tool works on, right in front: use it as usual
   if (tool==='rod'){ if (facingWater()||landAimPt()){ doAction(); return; } }
@@ -12117,26 +12140,38 @@ function starTex(){ if (_starTex) return _starTex; const cv=document.createEleme
   return _starTex=new THREE.CanvasTexture(cv); }
 function starRing(){ const g=new THREE.Group(); for (let i=0;i<3;i++){ const sp=new THREE.Sprite(new THREE.SpriteMaterial({ map:starTex(), transparent:true, depthWrite:false })); sp.scale.setScalar(0.4); sp.userData.a=i/3*TAU; g.add(sp); } scene.add(g); return g; }
 function spinStars(g, at, t){ g.position.copy(at); g.children.forEach(sp=>{ const a=sp.userData.a+t*5; sp.position.set(Math.cos(a)*0.42, Math.sin(t*7+sp.userData.a)*0.08, Math.sin(a)*0.42); }); }
-// a friend hit me (from the live room)
-function bonked(to, from, dx, dz, p=1){
-  if (to==='me'){ launchRag(meBody, dx, dz, clamp(+p||1, 0.5, 1.5)); const r=remotes.get(from); if (r) toast(`${r.name} bonked you!`); }
-  else { const r=remotes.get(to); if (r){ Snd.boing(); puff(r.pos.clone().add(new THREE.Vector3(0,1.4,0)), 0xffffff, 8, 0.6, 2.2, 0.8, 0.5); } } }
-function launchRag(e, dx, dz, power){
-  if (e.rag || e.removed || e.talking) return;
+// a friend hit me, or hit another friend while I watch (from the live room)
+function bonked(to, from, dx, dz, p=1, s){
+  const seed = Number.isFinite(s) ? s : undefined;
+  if (to==='me'){ launchRag(meBody, dx, dz, clamp(+p||1, 0.5, 1.5), seed); const r=remotes.get(from); if (r) toast(`${r.name} bonked you!`); }
+  else { const r=remotes.get(to); if (r) predictBonk(r, { dx, dz, p:clamp(+p||1, 0.5, 1.5), s:seed }); } }
+/* v1.147 a friend's tumble is drawn right away on this screen, with the same physics and seed their own game uses, instead of
+   waiting for their pose to make the trip there and back (that wait was the bonk delay). Their own pose messages for this
+   tumble are skipped until they're up again, so the two never fight. If their game never starts tumbling (they were busy),
+   the guess is dropped after a moment. Sitting, rowing or biking friends just get the old puff. */
+function predictBonk(r, b){
+  const ok = r.obj.visible && !r.rag && !r.rg && !r.st && !r.bike && !r.boat;
+  if (ok && launchRag(r, b.dx, b.dz, b.p||1, b.s)){ r.skipRg=true; r.sawRg=false; return; }
+  Snd.boing(); puff(r.pos.clone().add(new THREE.Vector3(0,1.4,0)), 0xffffff, 8, 0.6, 2.2, 0.8, 0.5); floatText('Bonk!', r.pos); }
+function launchRag(e, dx, dz, power, seed){
+  if (e.rag || e.removed || e.talking) return false;
   e.jel=e.jel||{};
+  // v1.147 a bonk from a friend carries a seed, so the tumble you see and the one they see start out the same
+  const rnd = Number.isFinite(seed) ? mulberry32(seed>>>0) : Math.random;
   const o=e.obj, u=o.userData, h=0.7, yaw=e.me ? player.face : o.rotation.y; o.rotation.set(0,yaw,0);
   if (e.me){ if (riding) setRiding(false); if (sledding) setSled(false); if (Fishing.state!=='idle') reel(); if (CatchMeter.bug) endCatchMeter(); stopMove(); }
   const side=new THREE.Vector3(dz,0,-dx).normalize();     // tumble axis: head goes the way it was hit
   e.rag={ t:0, home: e instanceof Keeper ? e.pos.clone() : null, h, solid:e.solid,
     c:new THREE.Vector3(e.pos.x, e.pos.y+h, e.pos.z),                                   // centre of the body
-    v:new THREE.Vector3(dx*(5+Math.random()*1.5)*power, (4.5+Math.random()*1.5)*power, dz*(5+Math.random()*1.5)*power),
-    w:side.multiplyScalar(-(9+Math.random()*4)*power).add(new THREE.Vector3(0,(Math.random()-0.5)*8,0)),
+    v:new THREE.Vector3(dx*(5+rnd()*1.5)*power, (4.5+rnd()*1.5)*power, dz*(5+rnd()*1.5)*power),
+    w:side.multiplyScalar(-(9+rnd()*4)*power).add(new THREE.Vector3(0,(rnd()-0.5)*8,0)), rnd,
     q:new THREE.Quaternion().setFromEuler(new THREE.Euler(0,yaw,0)), rest:0, up:-1,
     limbs:(u.arms||[]).concat(u.legs||[]).map(()=>({ x:0, vx:0, z:0, vz:0 })), headV:0, headZ:0, stars:null, hit:new Set([e]) };
   if (!e.me) e.solid=false;   // a tumbling islander never blocks anyone (v1.5 bug: you couldn't walk while one lay against you)
   ragdolls.add(e);
   Snd.boing(); puff(e.rag.c.clone().add(new THREE.Vector3(0,0.6,0)), 0xffffff, 10, 0.6, 2.4, 0.8, 0.5);
   floatText(['Bonk!','Boing!','Whee!','Oof!','Wahh!'][Math.floor(Math.random()*5)], e.pos);
+  return true;
 }
 // arms, legs and head on loose springs: wild while spinning, splayed out while lying still
 function ragLimbs(u, L, spin, resting, t, dt){
@@ -12158,7 +12193,7 @@ function updateRag(e, dt, t){
     else { R.c.x=nx; R.c.z=nz; }
     R.c.y+=R.v.y*dt; const gy=groundY(R.c.x,R.c.z)+reach, grounded=R.c.y<=gy+0.02;
     if (R.c.y<gy){ R.c.y=gy;
-      if (R.v.y<-3){ R.v.y*=-0.38; R.w.multiplyScalar(0.7); R.w.x+=(Math.random()-0.5)*4; R.w.z+=(Math.random()-0.5)*4; Snd.thunk(); puff(R.c.clone().setY(gy-reach+0.15), 0xd8c8a8, 6, 0.5, 1.4, 0.8, 0.4); e.jel.v=-3; }
+      if (R.v.y<-3){ R.v.y*=-0.38; R.w.multiplyScalar(0.7); R.w.x+=(R.rnd()-0.5)*4; R.w.z+=(R.rnd()-0.5)*4; Snd.thunk(); puff(R.c.clone().setY(gy-reach+0.15), 0xd8c8a8, 6, 0.5, 1.4, 0.8, 0.4); e.jel.v=-3; }
       else R.v.y=0; }
     if (grounded){ const f=Math.exp(-dt*5); R.v.x*=f; R.v.z*=f; R.w.multiplyScalar(Math.exp(-dt*4));
       // roll onto the back, front or side
@@ -12168,8 +12203,8 @@ function updateRag(e, dt, t){
     // knock over islanders it flies into (never you: you can always keep walking)
     const sp=Math.hypot(R.v.x,R.v.z);
     if (sp>2.2) for (const o2 of ents){ if (!isNpc(o2) || o2.rag || o2.talking || R.hit.has(o2) || !npcInSpace(o2)) continue; const d=Math.hypot(o2.pos.x-R.c.x, o2.pos.z-R.c.z); if (d<0.9){ R.hit.add(o2); launchRag(o2, R.v.x/sp, R.v.z/sp, Math.min(1, sp/6)); R.v.multiplyScalar(0.5); } }
-    if (grounded && sp<0.4 && R.w.length()<1.2 && R.t>0.6){ R.rest+=dt; if (R.rest>(e.me?1.2:1.8)){ R.up=0; R.q0=R.q.clone(); R.c0=R.c.clone();
-        const fy = e.me ? new THREE.Euler().setFromQuaternion(R.q,'YXZ').y : Math.atan2(player.pos.x-R.c.x, player.pos.z-R.c.z); R.q1=new THREE.Quaternion().setFromEuler(new THREE.Euler(0,fy,0)); } }
+    if (grounded && sp<0.4 && R.w.length()<1.2 && R.t>0.6){ R.rest+=dt; if (R.rest>(e.me||e.remote?1.2:1.8)){ R.up=0; R.q0=R.q.clone(); R.c0=R.c.clone();
+        const fy = e.me||e.remote ? new THREE.Euler().setFromQuaternion(R.q,'YXZ').y : Math.atan2(player.pos.x-R.c.x, player.pos.z-R.c.z); R.q1=new THREE.Quaternion().setFromEuler(new THREE.Euler(0,fy,0)); } }
     else R.rest=Math.max(0,R.rest-dt);
   } else {
     R.up+=dt; const k=Math.min(1,R.up/0.45), e2=1-Math.pow(1-k,3);
@@ -12188,7 +12223,7 @@ function endRag(e){
   e.pos.set(R.c.x, groundY(R.c.x,R.c.z), R.c.z); o.position.copy(e.pos); resetLimbs(u);
   e.jel.v=4; Snd.pop(); e.rag=null; ragdolls.delete(e);
   if (e.me){ player.face=yaw; return; }
-  e.solid=R.solid;
+  e.solid=R.solid; if (e.remote){ if (e.sawRg && !e.netRg) e.skipRg=false; return; }   // v1.147 a friend's tumble drawn ahead of their own messages
   floatText(['Hey!','Rude!','Again!','Wheee...','Oof.','Hmph!','Dizzy...'][Math.floor(Math.random()*7)], e.pos);
   if (e instanceof Resident){ e.state='idle'; e.timer=1.5; }
   // shopkeepers and Wendell hop back to their spot
@@ -12198,7 +12233,7 @@ function endRag(e){
 // a friend's tumble, drawn from the pose their game sends: rotation (rg), lying still (rs)
 function remoteRag(r, dt, t){
   const u=r.obj.userData;
-  if (r.rg){ const q=new THREE.Quaternion(r.rg[0],r.rg[1],r.rg[2],r.rg[3]).normalize(); if (!r.rl){ r.rl={ limbs:[], headV:0, headZ:0, q:q.clone() }; r.obj.quaternion.copy(q); }
+  if (r.rg){ const q=new THREE.Quaternion(r.rg[0],r.rg[1],r.rg[2],r.rg[3]).normalize(); if (!r.rl) r.rl={ limbs:[], headV:0, headZ:0, q:r.obj.quaternion.clone() };
     const prev=r.rl.q.clone(); r.obj.quaternion.slerp(q, Math.min(1,dt*12)); r.rl.q.copy(r.obj.quaternion);
     const spin=Math.min(14, 2*Math.acos(Math.min(1,Math.abs(prev.dot(r.rl.q))))/Math.max(dt,1e-3));
     ragLimbs(u, r.rl, Math.max(spin, r.rs?0:3), !!r.rs, t, dt);
@@ -12302,7 +12337,7 @@ function runWorldSync(){
     syncPend.clear();
   }
 }
-window.__game = { v113:{ HOLI, refreshPlazaMid, buildPlaza, festDay, festOn, festLevel, eventTalk, holidayShelf, holidayPresent, holidayGift, refreshFest, get plazaMid(){ return plazaMid; } }, v140:EN.dev, v140b:BN.dev, v123:{ toolPitch, pitchTool, buyTool, talkShop, get storeVisit(){ return storeVisit; } }, v120:{ track, checkAch, achValue, grantWear, ownsWear, openAchievements, makeFavor, rollFavors, favorChoices, npcOf, clothesStock, wardrobeOwned, get Q(){ return Q; } }, party:PARTY, race:RACE, v119:{ tierPick, openChest, townCap:()=>townCap() }, v13:{ shopStock:w=>shopStock(w), learnPlan, rareRoll, knowsPlan, unfoundPlans, stockWeight, RARE_WORK, GroundItem, ShopItem, Furniture }, v1:{ scene, camera, OUT, updateSky, updateHUD, snowPass, SNOW_U, townNewDay, applyTown, talkHall, openHallPanel, buildPlaza, refreshStoreItems, buildStoreAll, buildShop, buildMuseumAll, spawnExhibits, mentorMoment, teachWoodworking, openCraft, doCook, nearStation, toggleSled, setSled, get sledding(){ return sledding; }, sledV, eatFood, Plant, fullBagCatch, KB, landRule, terraLand, LAMPS:()=>LAMPS, hasUpstairs, ShopItem, Stairs, get exhibits(){ return exhibits; }, onDisplay, museumNeeds, museumExpand, museumFitState, get museumTanks(){ return [...museumTanks, ...wingTanks.fish, ...wingTanks.bug]; }, wingTanks, loadWing, museumGo, MUSEUM_ROOMS, museumQ:()=>[exhibitQ.length, exhibitJob], renderer, nearestEnt:()=>nearestEnt(), doAction:()=>doAction(), openTankView, closeTankView, get tankView(){ return tankView; }, KEEPOUT, dayKeyOf, World, startPlacing, checkPlace, get placing(){ return placing; }, FX, homeStock, buyHome, draftUnowned, get homeRack(){ return homeRack; }, openShop, openBuild:(o)=>openBuild(o), closeBuild, get buildMode(){ return buildMode; }, ents, Tree, Stump, Weed, Bug, bugs, player, interact, layoutBar, pickNote, itemToast, reel, Fishing, fishes, spawnFish, WU, relayout, enterRoom:(id)=>enterRoom(id), trees }, get S(){ return S; }, dbg:{ setCine:(c)=>{ cine=c; }, showChoices:(t,c)=>showChoices(t,c), dialog:(...a)=>dialog(...a), setRiding:(v)=>setRiding(v), enterRoom:(id)=>enterRoom(id), openBuild:()=>openBuild(), rooms:()=>Object.keys(ROOMS), get yaw(){ return camYaw; }, set yaw(v){ camYaw=v; }, get riding(){ return riding; }, get snow(){ return SNOW_U.value; }, setWeather:(w)=>{ weatherOverride=w; World.weather=w; snowT=0; }, get dlg(){ return !!dlgState; } }, walkable, blocked, groundY, launchRag, ragdolls, swing, meBody, refreshPortals, portalArches, get portalEnt(){ return portalEnt; }, enterRoom, PLACES, net:{ party:(id,d)=>{ if (d && d.cc) CATCH.onNet(id,d); else if (d && typeof d.k==='string' && d.k.slice(0,2)==='R:') RACE.onNet(id,d); else PARTY.onNet(id,d); }, trip:(id,name,d)=>onTripNet(id,name,d), bonked, visibleRemotes:()=>[...remotes.values()].filter(r=>r.obj.visible).map(r=>[r.name,+r.pos.x.toFixed(1),+r.pos.z.toFixed(1)]), remoteUpsert, remotePos, remoteLeave, remoteEmote, playerState, setInventory, toast:(m)=>toast(m), updateHUD:()=>updateHUD(), get started(){ return started; } }, ITEMS, itemThumb:(id)=>thumb(id), layoutInfo:()=>({ id:LAYOUT_ID, PLACES, PATHS, LOT, rects:RECTS.map(r=>r.slice(0,4)), lot:lotRect() }), terrainH:(x,z)=>rawHeight(x,z), terrainSlope:(x,z)=>hillSlope(x,z), interact, spawnBug:(id,x,z)=>new Bug(id,x,z), tapOdds:()=>Object.fromEntries(Object.keys(TAP_BASE).map(k=>[k, +tapChance({rarity:k}).toFixed(2)])), placingObj:()=>placing&&placing.m, toScreen:v=>{ const p=v.clone().project(camera); return [(p.x*0.5+0.5)*innerWidth, (-p.y*0.5+0.5)*innerHeight]; }, rebuildHome:()=>{ buildPlayerHouse(); rebuildHomeRoom(); }, openBuild, closeBuild, get buildMode(){ return buildMode; }, talkShop, openDonate, talkCurator, spawnMossby, onFelled, findPath, startPlacing, LOT, RECTS, shopEnts, museumEnt, houseEnt:()=>houseEnt, Time, player, ents, ITEMS, residents, World, ROOMS, goTo, handleTap, doAction, updateSky, rollDay, spawnDaily, castAt, Fishing, fishes, bugs, openBag, openBook, openShop, openBoard, openMenu, openCraft, doCraft, WOODWORK, enterRoom, exitRoom, equip, startLayout, endLayout, trees, applyControls, magic:{ startMagic, endMagic, landTap, magicPlace, castMagic, get mode(){ return magicMode; }, raiseTower, talkWizard, drinkPotion, potionOn, luckW, rollFavors, Q, favorChoices, findTowerSpot, get tower(){ return towerEnt; }, PLACES, TERRA, FALLS } };
+window.__game = { v113:{ HOLI, refreshPlazaMid, buildPlaza, festDay, festOn, festLevel, eventTalk, holidayShelf, holidayPresent, holidayGift, refreshFest, get plazaMid(){ return plazaMid; } }, v140:EN.dev, v140b:BN.dev, v123:{ toolPitch, pitchTool, buyTool, talkShop, get storeVisit(){ return storeVisit; } }, v120:{ track, checkAch, achValue, grantWear, ownsWear, openAchievements, makeFavor, rollFavors, favorChoices, npcOf, clothesStock, wardrobeOwned, get Q(){ return Q; } }, party:PARTY, race:RACE, v119:{ tierPick, openChest, townCap:()=>townCap() }, v13:{ shopStock:w=>shopStock(w), learnPlan, rareRoll, knowsPlan, unfoundPlans, stockWeight, RARE_WORK, GroundItem, ShopItem, Furniture }, v1:{ scene, camera, OUT, updateSky, updateHUD, snowPass, SNOW_U, townNewDay, applyTown, talkHall, openHallPanel, buildPlaza, refreshStoreItems, buildStoreAll, buildShop, buildMuseumAll, spawnExhibits, mentorMoment, teachWoodworking, openCraft, doCook, nearStation, toggleSled, setSled, get sledding(){ return sledding; }, sledV, eatFood, Plant, fullBagCatch, KB, landRule, terraLand, LAMPS:()=>LAMPS, hasUpstairs, ShopItem, Stairs, get exhibits(){ return exhibits; }, onDisplay, museumNeeds, museumExpand, museumFitState, get museumTanks(){ return [...museumTanks, ...wingTanks.fish, ...wingTanks.bug]; }, wingTanks, loadWing, museumGo, MUSEUM_ROOMS, museumQ:()=>[exhibitQ.length, exhibitJob], renderer, nearestEnt:()=>nearestEnt(), doAction:()=>doAction(), openTankView, closeTankView, get tankView(){ return tankView; }, KEEPOUT, dayKeyOf, World, startPlacing, checkPlace, get placing(){ return placing; }, FX, homeStock, buyHome, draftUnowned, get homeRack(){ return homeRack; }, openShop, openBuild:(o)=>openBuild(o), closeBuild, get buildMode(){ return buildMode; }, ents, Tree, Stump, Weed, Bug, bugs, player, interact, layoutBar, pickNote, itemToast, reel, Fishing, fishes, spawnFish, WU, relayout, enterRoom:(id)=>enterRoom(id), trees }, get S(){ return S; }, dbg:{ setCine:(c)=>{ cine=c; }, showChoices:(t,c)=>showChoices(t,c), dialog:(...a)=>dialog(...a), setRiding:(v)=>setRiding(v), enterRoom:(id)=>enterRoom(id), openBuild:()=>openBuild(), rooms:()=>Object.keys(ROOMS), get yaw(){ return camYaw; }, set yaw(v){ camYaw=v; }, get riding(){ return riding; }, get snow(){ return SNOW_U.value; }, setWeather:(w)=>{ weatherOverride=w; World.weather=w; snowT=0; }, get dlg(){ return !!dlgState; } }, walkable, blocked, groundY, launchRag, ragdolls, swing, meBody, refreshPortals, portalArches, get portalEnt(){ return portalEnt; }, enterRoom, PLACES, net:{ party:(id,d)=>{ if (d && d.tree) treeNet(id, d.tree); else if (d && d.cc) CATCH.onNet(id,d); else if (d && typeof d.k==='string' && d.k.slice(0,2)==='R:') RACE.onNet(id,d); else PARTY.onNet(id,d); }, trip:(id,name,d)=>onTripNet(id,name,d), bonked, visibleRemotes:()=>[...remotes.values()].filter(r=>r.obj.visible).map(r=>[r.name,+r.pos.x.toFixed(1),+r.pos.z.toFixed(1)]), remoteUpsert, remotePos, remoteLeave, remoteEmote, playerState, setInventory, toast:(m)=>toast(m), updateHUD:()=>updateHUD(), get started(){ return started; } }, ITEMS, itemThumb:(id)=>thumb(id), layoutInfo:()=>({ id:LAYOUT_ID, PLACES, PATHS, LOT, rects:RECTS.map(r=>r.slice(0,4)), lot:lotRect() }), terrainH:(x,z)=>rawHeight(x,z), terrainSlope:(x,z)=>hillSlope(x,z), interact, spawnBug:(id,x,z)=>new Bug(id,x,z), tapOdds:()=>Object.fromEntries(Object.keys(TAP_BASE).map(k=>[k, +tapChance({rarity:k}).toFixed(2)])), placingObj:()=>placing&&placing.m, toScreen:v=>{ const p=v.clone().project(camera); return [(p.x*0.5+0.5)*innerWidth, (-p.y*0.5+0.5)*innerHeight]; }, rebuildHome:()=>{ buildPlayerHouse(); rebuildHomeRoom(); }, openBuild, closeBuild, get buildMode(){ return buildMode; }, talkShop, openDonate, talkCurator, spawnMossby, onFelled, findPath, startPlacing, LOT, RECTS, shopEnts, museumEnt, houseEnt:()=>houseEnt, Time, player, ents, ITEMS, residents, World, ROOMS, goTo, handleTap, doAction, updateSky, rollDay, spawnDaily, castAt, Fishing, fishes, bugs, openBag, openBook, openShop, openBoard, openMenu, openCraft, doCraft, WOODWORK, enterRoom, exitRoom, equip, startLayout, endLayout, trees, applyControls, magic:{ startMagic, endMagic, landTap, magicPlace, castMagic, get mode(){ return magicMode; }, raiseTower, talkWizard, drinkPotion, potionOn, luckW, rollFavors, Q, favorChoices, findTowerSpot, get tower(){ return towerEnt; }, PLACES, TERRA, FALLS } };
 window.__game.net.applyWorld = applyWorld;
 window.__game.landEdit = { get M(){ return magicMode; }, natKind, isWetSquare, pendCost, isleRegen, islePatch, isleEd, loadIsle:I=>loadIsle(I,true), refreshFalls, landRule, landTap, strokeStart, strokePaint, strokeEnd, strokeDrop, landUndo, landClear, landCancel, setShowPlan, landFlush, castMagic, reachCheck, landCutOff, planBridges, strandedNow, previewRestore, TBR, get TBR0(){ return TBR0; }, fromIndoors, backInside, terrainHeights, get TV(){ return TV; }, TERRA, HG, terrain, magicPan, magicKeys, renderViewBar, groundAtScreen, get viewBar(){ return viewBar; }, WL_G, get WL_FALLS(){ return WL_FALLS; }, wlAt, wlTop, buildRaisedWater, TERRA_UP, get camLift(){ return camLift; }, get camPull(){ return camPull; }, asideSpot, drowned, structGroups, get DECKS(){ return DECKS; }, deckAt, DECK_G, buildDecks, homeProblem, hillSlope, blocked, inRects, inLotZone, gardenAtXZ };   // v1.136 tests (v1.145 raised water, taller hills)
 window.__game.mailbox = { refresh:()=>refreshMail(), open:()=>openMailbox(), get mail(){ return netMail; }, get ent(){ return mailEnt; }, get pkg(){ return pkgEnt; } };

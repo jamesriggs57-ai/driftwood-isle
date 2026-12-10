@@ -532,7 +532,8 @@ export class IslandRoom {
         const to = String(m.to); if (to === me.id || !this.here(to)) return;
         const dx = Math.max(-1, Math.min(1, +m.dx || 0)), dz = Math.max(-1, Math.min(1, +m.dz || 0));
         const p = Math.max(0.5, Math.min(1.5, +m.p || 1));   // v1.40: Ultrabonk launch power from the sender's tool
-        this.broadcast({ t: 'bonk', id: me.id, to, dx, dz, p }, ws); break; }
+        const s = (+m.s >>> 0) || 0;   // v1.147 seed, so everyone draws the same tumble right away
+        this.broadcast({ t: 'bonk', id: me.id, to, dx, dz, p, s }, ws); break; }
       case 'game': {   // party games (v1.14): the host's game state, ball hits, join/leave. Relayed as-is; nothing here touches saves.
         if (!this.allowed(me.id)) return;
         if (!m.d || typeof m.d !== 'object' || Array.isArray(m.d) || JSON.stringify(m.d).length > 1500) return;

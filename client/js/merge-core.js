@@ -16,7 +16,7 @@
    ===================================================================== */
 export const J = v => JSON.stringify(v ?? null);
 const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
-/* v1.147 every list in the island part that the merge can double, by where it sits. id: the field that names an item.
+/* v1.148 every list in the island part that the merge can double, by where it sits. id: the field that names an item.
    mint: the item has no name of its own (furniture, things on the ground), so it gets one in 'uid', worked out from its
    contents the first time it's seen, the same on every device (see mintIds). key: a name made from the item.
    Furniture's chest contents ('store') are merged by how many of each thing, not stack by stack. revive: when one side
@@ -38,7 +38,7 @@ export const RULES = {
 let stackOf = () => 30;
 export function setStackSize(fn) { if (typeof fn === 'function') stackOf = fn; }
 
-/* v1.147 a short name worked out from an item's contents (cyrb53), so two devices that name the same unnamed chair
+/* v1.148 a short name worked out from an item's contents (cyrb53), so two devices that name the same unnamed chair
    give it the same name. */
 export function hashStr(str) {
   let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
@@ -47,7 +47,7 @@ export function hashStr(str) {
   h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
   return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
 }
-/* v1.147 gives every item in a list that has no name yet (field f) one made from its contents. A second item with
+/* v1.148 gives every item in a list that has no name yet (field f) one made from its contents. A second item with
    exactly the same contents gets the same name with .2 on the end, and so on, so names in one list never repeat.
    Items that already have a name keep it. Returns how many were named. */
 export function mintIds(list, f = 'uid') {
@@ -94,7 +94,7 @@ export function mergeList(b, l, s) {
    - one side added it: it's added
    Their order is kept, with our additions after. A name that shows up twice in a list keeps only its first. Items
    without a name (none should be) are merged the old way among themselves.
-   v1.147 idf can also be a function that makes the name from the item; path says where the list sits, so lists inside
+   v1.148 idf can also be a function that makes the name from the item; path says where the list sits, so lists inside
    the items (a chest's contents) get their own rule. */
 export function mergeById(b, l, s, idf, path, revive) {
   const idOf = typeof idf === 'function' ? (x => { const v = idf(x); return v === null || v === undefined ? null : String(v); })
@@ -109,7 +109,7 @@ export function mergeById(b, l, s, idf, path, revive) {
   const loose = a => a.filter(x => idOf(x) === null);
   return out.concat(mergeList(loose(b), loose(l), loose(s)));
 }
-/* v1.147 a chest's contents, merged by how many of each thing there are rather than stack by stack. If you took 10
+/* v1.148 a chest's contents, merged by how many of each thing there are rather than stack by stack. If you took 10
    wood out of a stack of 30 and someone else put 5 wood in the same stack, there are 25, not a stack of 20 and a stack
    of 25. Things with their own details (a tool with wear or enchantments, field m) count as their own kind. Our stacks
    are kept and topped up or emptied from the end; new kinds come in their stacks after ours. */
@@ -154,7 +154,7 @@ export function fixTwinPlants(plants, stumps, isPlantedTree, newId) {
   return res;
 }
 
-/* v1.147 on load: furniture an older merge saved twice. Furniture had no name of its own before v1.147, so a piece that
+/* v1.148 on load: furniture an older merge saved twice. Furniture had no name of its own before v1.148, so a piece that
    both sides changed (moved on one, rotated or a chest filled on the other) came out twice. Twins are the same kind of
    thing standing within half a metre of each other; two solid pieces can't be placed that close on purpose. Rugs and
    other flat things can overlap, so for those the twin must also face the same way. A twin goes only if nothing is
@@ -189,7 +189,7 @@ export function fixTwinFurniture(placed, isFlat = () => false, slots = 40) {
   if (res.renamed) mintIds(placed, 'uid');
   return res;
 }
-/* v1.147 on load: things lying on the ground saved twice: the same thing in exactly the same spot (to the centimetre).
+/* v1.148 on load: things lying on the ground saved twice: the same thing in exactly the same spot (to the centimetre).
    Dropped and washed-up things land at random spots, so two real ones never sit on the very same centimetre. */
 export function fixTwinGround(ground) {
   const res = { dropped: 0 }; if (!Array.isArray(ground)) return res;

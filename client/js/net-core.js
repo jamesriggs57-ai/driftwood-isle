@@ -35,6 +35,7 @@ export const posFlags = st => [st.w ? 1 : 0, st.b ? 1 : 0, st.in || '', st.st | 
 export function posDue(st, sent, now) {
   if (!sent || posFlags(st) !== sent.flags) return true;
   const since = now - sent.t; if (since >= POS_SLOW - 5) return true; if (since < POS_FAST - 5) return false;
+  if (st.rg && !st.rs) return true;   // v1.147 tumbling through the air: the spin changes every moment, so 10 a second
   const a = Math.min(REMOTE_AHEAD, since / 1000);
   return Math.hypot(st.x - (sent.x + sent.vx * a), st.z - (sent.z + sent.vz * a)) > POS_ERR;
 }

@@ -4,7 +4,7 @@
    ===================================================================== */
 import { api, apiUrl, signUpScreen } from './boot.js';
 import * as NETC from './net-core.js';
-import * as MERGE from './merge-core.js';   // v1.146 plants matched by name when the island is merged (v1.147 and everything else in a list)
+import * as MERGE from './merge-core.js';   // v1.146 plants matched by name when the island is merged (v1.148 and everything else in a list)
 
 const SAVE_KEY = 'driftwood-isle-save-v1';
 const PLAYER_KEYS = ['player','clams','inv','seen','rec','friend','pack','tools','toolEver','toolOffer','equip','stats','craft','craftHint','caught','settings','quests','potions','bike','cook','fed','rare','wardrobe','ach','look','contacts','letters','talk','woodLater','pet','petStray','petHint','petMet'];   // v1.67 pets go with you
@@ -36,7 +36,7 @@ const snap = d => Object.fromEntries(WORLD_KEYS.map(k => [k, JSON.stringify(d[k]
 // Beach finds respawn every day on their own; when visiting they are your own copy and never sent back
 const worldForPush = S => { const w = pick(S, WORLD_KEYS); if (B.mode === 'visit' && Array.isArray(w.ground)) w.ground = w.ground.filter(g => !g.beach).concat(JSON.parse(base.ground || '[]').filter(g => g.beach)); return w; };
 /* v1.34 the island part is merged three ways when someone else changed it meanwhile. v1.146 the merge lives in
-   merge-core.js (so tests can run it), and plants, stumps and garden beds are matched by their own name. v1.147 so are
+   merge-core.js (so tests can run it), and plants, stumps and garden beds are matched by their own name. v1.148 so are
    furniture, things on the ground, fence pieces, house rooms and steam vents (merge-core.js RULES). */
 const J = MERGE.J;
 function mergeWorld(S, server) {
@@ -113,7 +113,7 @@ async function doFlush() {
 async function pushNow() {
   if (!G() || !G().S) return false;   // the game isn't running yet
   {
-    const S = G().S; MERGE.mintAll(S);   // v1.147 every piece of furniture and thing on the ground goes out with its name
+    const S = G().S; MERGE.mintAll(S);   // v1.148 every piece of furniture and thing on the ground goes out with its name
     if (B.mode === 'account') {
       for (let tries = 0; tries < 3; tries++) {
         const sentW = snap(S), sentP = psnap(S);   // v1.110 what this push sends; the game keeps changing S while it is in flight
@@ -221,7 +221,7 @@ function onLive(m) {
     case 'pos': { const p = peers.get(m.id); if (p) { p.st = m.lk || !p.st ? m : { ...m, lk: p.st.lk }; net.remoteUpsert(m.id, p.name, m); } break; }
     case 'emote': net.remoteEmote(m.id === myId ? 'me' : m.id, m.e); break;
     case 'game': if (m.id !== myId && m.d) { if (m.d.trip) { if (net.trip) net.trip(m.id, peers.get(m.id)?.name || 'A friend', m.d); } else net.party(m.id, m.d); } break;   // party games (v1.14), group trips (v1.34)
-    case 'bonk': if (m.id === myId) break; if (m.to === myId) net.bonked('me', m.id, +m.dx || 0, +m.dz || 0, +m.p || 1); else if (peers.has(m.to)) net.bonked(m.to, m.id, +m.dx || 0, +m.dz || 0); break;
+    case 'bonk': if (m.id === myId) break; if (m.to === myId) net.bonked('me', m.id, +m.dx || 0, +m.dz || 0, +m.p || 1, m.s === undefined ? undefined : +m.s); else if (peers.has(m.to)) net.bonked(m.to, m.id, +m.dx || 0, +m.dz || 0, +m.p || 1, m.s === undefined ? undefined : +m.s); break;
     case 'world': pullWorld(); break;   // v1.34: someone changed the island: fetch and show it live
     case 'gift': openMail(true, m.name); break;
     case 'mail': if (m.to === myId) mailChanged(); break;   // a friend posted something to you while you're home

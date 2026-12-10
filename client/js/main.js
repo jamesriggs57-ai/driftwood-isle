@@ -34,6 +34,7 @@ import * as XT from './extend.js';   // v1.58 the far shore: one side of the isl
 import * as RF from './reef.js';
 import * as RC from './row-core.js';
 import * as GB from './gillboats.js';   // v1.150 Gill's Dinghy and Trawler
+import * as GTC from './gilltrip-core.js';   // v1.151 Gill's guided fishing trips
 import * as TFC from './terraform-core.js';   // v1.136 Wendell's land editor: the plan, undo and the river check
 import * as ORC from './orchard-core.js';   // v1.130 Russet picks your real fruit trees
 import * as MERGE from './merge-core.js';   // v1.146 plants saved twice are cleaned up on load
@@ -2109,7 +2110,7 @@ function fullBagCatch(id, meta, kept){
   dialog('Your bag is full', 500, [], null, [
     { label:'Swap something out', fn:()=>openBag('swap', slot=>{ const s=S.inv[slot]; if(!s) return; const o=ITEMS[s.id], m=s.m, n=s.n; removeAt(slot,n);   // the whole stack, so the slot is free
         if (o.kind==='fish'||o.kind==='bug') toast(`You let the ${o.name} go.`);
-        else if (rowingNow()){ const [lx,lz]=rowLandAt(), at=new THREE.Vector3(lx,0,lz); for (let i=0;i<n;i++) dropNear(s.id, at, 1.2+i*0.04, false, m); toast(`Left the ${o.name} on the shore.`, thumb(s.id), '', rowLandNote()); }   // v1.128 out in the rowboat
+        else if (afloat()){ const [lx,lz]=rowLandAt(), at=new THREE.Vector3(lx,0,lz); for (let i=0;i<n;i++) dropNear(s.id, at, 1.2+i*0.04, false, m); toast(`Left the ${o.name} on the shore.`, thumb(s.id), '', rowLandNote()); }   // v1.128 out in the rowboat
         else for (let i=0;i<n;i++) dropNear(s.id, player.pos, 1.2+i*0.04, false, m);
         panelClose=null; closePanel(); const r=addItem(id, meta); if (r) kept(r); else letGo(); }, letGo) },
     { label:'Let it go', alt:true, fn:letGo } ]);
@@ -2239,28 +2240,28 @@ const FISH_NEAR=2, FISH_MAX=5, FISH_RATE=0.15;
 function updateFishing(dt,t){
   feedFishShadows(dt); if (World.inside) return;
   const near=fishes.filter(f=>f.m.position.distanceTo(player.pos)<22).length, fastHere=!!SR.hotNear('marlo', player.pos.x, player.pos.z, TIPS.near, 'fast');   // v1.82 near today's fast-biting water: more fish, sooner
-  if (near<FISH_NEAR+(fastHere?TIPS.fast.near:0) && fishes.length<FISH_MAX+(fastHere?TIPS.fast.near:0) && Math.random()<dt*FISH_RATE*(fastHere?TIPS.fast.rate:1)) spawnFish();
+  if (!gtIsle() && near<FISH_NEAR+(fastHere?TIPS.fast.near:0) && fishes.length<FISH_MAX+(fastHere?TIPS.fast.near:0) && Math.random()<dt*FISH_RATE*(fastHere?TIPS.fast.rate:1)) spawnFish();   // v1.151 on Gill's trip only his spot's fish
   for (let i=fishes.length-1;i>=0;i--){ const f=fishes[i]; f.ph+=dt;
     if (f.state==='swim'){ if(f.m.position.distanceTo(player.pos)>45){ f.state='flee'; f.t=0.9; continue; } const x=f.home.x+Math.sin(f.ph*0.3)*1.8, z=f.home.z+Math.cos(f.ph*0.23)*1.8; if(isFishWater(x,z)){ const a=Math.atan2(z-f.m.position.z, x-f.m.position.x); f.m.position.x=x; f.m.position.z=z; f.m.rotation.y=-a; } }
     else if (f.state==='approach'){ f.hes=(f.hes||0)-dt; const d=Fishing.pt.clone().sub(f.m.position); d.y=0; const L=d.length();
       if (f.hes>0 && !f.fast){ f.m.rotation.y+=Math.sin(t*3+f.ph)*dt*0.6; }   // hesitating, deciding whether it's worth it (not in fast-biting water)
       else if(L>0.55){ d.normalize(); f.m.position.addScaledVector(d, dt*(TRIP && S.day.tx && S.day.tx.soak>0 ? 2.2 : 0.75*(f.fast?TIPS.fast.speed:1))); f.m.rotation.y=-Math.atan2(d.z,d.x); if (!f.fast && Math.random()<dt*0.2) f.hes=0.4+Math.random()*0.9; }
-      else { f.state='nibble'; f.t=0.9+Math.random()*1.4; const rar=ITEMS[f.id].rarity; f.nib=2+Math.floor(Math.random()*(rar<1.5?5:4)); if (f.fast){ f.nib=Math.floor(Math.random()*(TIPS.fast.nib+1)); f.t*=0.6; } if (TRIP && S.day.tx && S.day.tx.soak>0){ f.nib=0; f.t=0.4; } } }
+      else { f.state='nibble'; f.t=0.9+Math.random()*1.4; const rar=ITEMS[f.id].rarity; f.nib=2+Math.floor(Math.random()*(rar<1.5?5:4)); if (f.fast){ f.nib=Math.floor(Math.random()*(TIPS.fast.nib+1)); f.t*=0.6; } if (f.guide){ f.nib=Math.floor(Math.random()*2); f.t*=0.5; } if (TRIP && S.day.tx && S.day.tx.soak>0){ f.nib=0; f.t=0.4; } } }
     else if (f.state==='nibble'){ f.t-=dt; if(f.t<=0){
         if (f.nib>0 && Math.random()<0.04*EN.sure('rod').lose){ loseInterest(f); continue; }   // sometimes it just swims off
         if(f.nib>0){ f.nib--; f.t=(0.5+Math.random()*1.6)*(f.fast?0.5:1); Snd.plip(); ripple(bobber.position.x,bobber.position.z,0.5); Fishing.dip=0.22; } else { f.state='bite'; Fishing.state='bite'; Fishing.t=0; Fishing.win=biteWindow(f); Snd.splash(); ripple(bobber.position.x,bobber.position.z,1.3); } } }
     else if (f.state==='flee'){ f.t+=dt; f.m.position.x+=dt*5; if(f.t>1.2){ f.m.parent && f.m.parent.remove(f.m); fishes.splice(i,1); } }
   }
   if (Fishing.state==='idle') return;
-  const hand = rowingNow() ? player.pos.clone().add(new THREE.Vector3(Math.sin(player.face)*0.4, 1.3, Math.cos(player.face)*0.4))   // v1.128 sitting in the rowboat
+  const hand = afloat() ? player.pos.clone().add(new THREE.Vector3(Math.sin(player.face)*0.4, 1.3, Math.cos(player.face)*0.4))   // v1.128 sitting in the rowboat
     : player.pos.clone().add(new THREE.Vector3(Math.sin(player.face)*0.9, 1.9, Math.cos(player.face)*0.9));
   Fishing.t+=dt;
   if (Fishing.state==='cast'){ const k=Math.min(1,Fishing.t/0.5); bobber.position.lerpVectors(hand, Fishing.pt, k); bobber.position.y+=Math.sin(k*Math.PI)*1.5; if(k>=1){ Fishing.state='wait'; Fishing.t=0; Snd.plip(); ripple(Fishing.pt.x,Fishing.pt.z); } }
   else if (Fishing.state==='wait'){ bobber.position.set(Fishing.pt.x, Math.sin(t*2)*0.03-Fishing.dip, Fishing.pt.z); Fishing.dip=Math.max(0,Fishing.dip-dt);
     // Fish only notice a bobber that lands close by, and not every fish is hungry. Landing right on top of one scares it off.
-    if (!Fishing.fish && Fishing.t>0.6 && Fishing.t-(Fishing.lastLook||0)>1.2){ Fishing.lastLook=Fishing.t; const su=EN.sure('rod'); let best=null, bd=4.6*su.notice;
+    if (!Fishing.fish && Fishing.t>0.6 && Fishing.t-(Fishing.lastLook||0)>(gtIsle()?0.6:1.2)){ Fishing.lastLook=Fishing.t; const su=EN.sure('rod'); let best=null, bd=(gtIsle()?6:4.6)*su.notice;   // v1.151 Gill's spots: they notice twice as quick
       for(const f of fishes){ if(f.state!=='swim' || f.ignore===Fishing.cast) continue; const d=Math.hypot(f.m.position.x-Fishing.pt.x, f.m.position.z-Fishing.pt.z); if(d<bd){ bd=d; best=f; } }
-      if (best){ const rar=ITEMS[best.id].rarity??5, want=clamp(0.6+rar*0.06+su.want+(best.fast?TIPS.fast.want:0),0.65,0.98);
+      if (best){ const rar=ITEMS[best.id].rarity??5, want=best.guide ? 0.98 : clamp(0.6+rar*0.06+su.want+(best.fast?TIPS.fast.want:0),0.65,0.98);   // v1.151 Gill's fish are always hungry
         if (bd<0.5 && Fishing.t<1.4 && Math.random()<0.3*su.scare){ best.state='flee'; best.t=0; Snd.splash(); toast('Splash! You scared it off.'); }
         else if (Math.random()<want){ best.state='approach'; best.hes=0.4+Math.random()*1.0; Fishing.fish=best; }
         else best.ignore=Fishing.cast; } }
@@ -2394,7 +2395,7 @@ const CLAIM_MS=2500;   // longer than the slowest delayed drop (fruit, plans and
 function dropGroup(g, fn){ DROP_CLAIMED.delete(g); const o=DROP_GRP; DROP_GRP=g; try { return fn(); } finally { DROP_GRP=o; } }
 function dropNear(id, at, rad=1.4, exact=false, meta, grp=DROP_GRP){
   // v1.128 a find while you're out in the rowboat (a rare find, a scroll off the hook) goes straight into your bag; with no room it waits on land
-  const boat = rowingNow() && !walkable(at.x, at.z); if (boat){ const [lx,lz]=rowLandAt(); at=new THREE.Vector3(lx, 0, lz); exact=false; }
+  const boat = afloat() && !walkable(at.x, at.z); if (boat){ const [lx,lz]=rowLandAt(); at=new THREE.Vector3(lx, 0, lz); exact=false; }
   let x=at.x, z=at.z, fallback=null;
   // look for open ground on the camera's side first, and never tuck it behind a tree, rock or building
   const a0=Math.atan2(Math.cos(camYaw), Math.sin(camYaw))-Math.PI/2;   // v1.81 the half circle toward the camera, whichever way it faces
@@ -3229,14 +3230,11 @@ function buildIncomeProps(k, tier, at){
     else if (tier<=1){   // v1.150 the Dinghy and the Trawler (gillboats.js), floating at sea level, tied to a stake on the beach
       const gy=groundY(at[0],at[1]), d=4+tier*1.2, B=GB.buildGillBoat(tier); B.rotation.order='YXZ'; B.position.set(ox*d, -gy, oz*d); B.rotation.y=-a+Math.PI/2; g.add(B);
       if (lowGfx()) B.traverse(o=>{ if (o.userData.hiOnly) o.visible=false; });
-      const sx=ox*1.3+oz*1.4, sz=oz*1.3-ox*1.4; GB.mooring(g, B, [sx, groundY(at[0]+sx, at[1]+sz)-gy, sz], -gy);
+      const sx=ox*1.3+oz*1.4, sz=oz*1.3-ox*1.4; g.userData.rope=GB.mooring(g, B, [sx, groundY(at[0]+sx, at[1]+sz)-gy, sz], -gy); g.userData.boat=B;   // v1.151 hidden while she's out on a trip
       g.userData.ride=gillRide(B, at[0]+ox*d, at[1]+oz*d, a, -gy); }
-    else { const B=new THREE.Group(); B.position.set(ox*(4+tier*1.2), 0, oz*(4+tier*1.2)); B.rotation.y=-a+Math.PI/2; g.add(B);
-      const sz=[[2.4,1.1,0.5,0x5a8ab0],[3.6,1.5,0.7,0xe8e0d0],[5,2.1,0.9,0x3a6a8a]][tier]; const h=hull(...sz); h.position.y=-0.35; B.add(h);
-      if (tier>=1){ mk(G.cyl(0.06,0.07,3.2,6), wood, 0,1.9,0,B); const sail=mk(G.box(0.04,2.2,1.4), cloth, 0,2.1,0.75,B); sail.castShadow=true; }
-      if (tier>=2){ mk(G.box(1.4,1.0,1.4), M(0xf4f0e8), -1.1,0.8,0,B); mk(G.box(1.6,0.12,1.6), red, -1.1,1.36,0,B); }
+    else { const B=GB.buildQueen(); B.position.set(ox*(4+tier*1.2), 0, oz*(4+tier*1.2)); B.rotation.y=-a+Math.PI/2; g.add(B); g.userData.boat=B;   // v1.151 the Driftwood Queen (gillboats.js), the same model as before
       // the mooring rope back to the beach
-      mk(G.cyl(0.02,0.02,4,4), M(0xc8b088), -ox*0, 0.2, 0, B).rotation.z=Math.PI/2; }
+      g.userData.rope=mk(G.cyl(0.02,0.02,4,4), M(0xc8b088), -ox*0, 0.2, 0, B); g.userData.rope.rotation.z=Math.PI/2; }
     // the catch crate by the fisherman
     mk(G.box(0.8,0.5,0.6), wood, -oz*1.1, 0.25, ox*1.1, g); g.userData.crate=mk(G.box(0.7,0.12,0.5), M(0x7ab0c8), -oz*1.1, 0.52, ox*1.1, g); }
   if (k==='bees'){ const n=[1,1,3,5,7][tier+1];
@@ -3271,7 +3269,7 @@ function refreshIncome(){
     if (props.userData.crate) props.userData.crate.visible=(I.acc||0)>0;
     const D=INCOME[k], spec={ name:D.who, voice:D.voice, build:()=>buildAnimal({ look:CH.lookCode(CH.residentLook(S.seed, 'inc:'+k)), acc:D.acc, accC:D.accC }) };
     const kp=new (k==='orchard' ? Picker : Keeper)(spec, x, z, ()=>talkIncome(k)); kp.rest = k==='boat' ? Math.atan2(Math.cos(a), Math.sin(a)) : 0;   // v1.130 Russet walks his rounds (Picker)
-    incEnts[k]={ tier:I.tier, props, keeper:kp }; } }
+    incEnts[k]={ tier:I.tier, props, keeper:kp }; if (k==='boat' && gtOn()) gtMoored(false); } }
 function incCollect(k){
   const I=incOf(k), D=INCOME[k]; let n=Math.floor(I.acc||0); if (n<=0) return 0; let got=0;
   if (k==='books'){ addClams(n); track('earned',n); I.acc=0; Snd.coin(); updateHUD(); save(); return n; }
@@ -3738,6 +3736,7 @@ function talkGill(){
           takeFor(need); S.clams-=nx.cost; I.tier++; I.since=nowD; if (I.tier===0){ I.last=nowD; I.acc=0; } updateHUD(); save(); Snd.fanfare(); refreshIncome();
           dialog(nm, v, [`A ${nx.name}! I'll be out at first light.`, `It fills up over about ${INC_DAYS} days, then I'll keep it for you.`], back); } },
       { label:'Not yet', alt:true, fn:back } ]) }); }
+  ch.push(...gtChoices(back));   // v1.151 guided fishing trips
   ch.push(...SR.gillChoices({ name:nm, voice:v }, back));   // v1.44 what's biting in the bay
   ch.push(sideChat('gill', nm, v, back, incBond('boat')));   // v1.129
   ch.push({ label:'Bye!', alt:true, fn:()=>{} });
@@ -3919,13 +3918,15 @@ function rowAct(){ if (!ROW.on) return; if (Fishing.state!=='idle'){ reel(); ret
    Reel brings it in. Cay Bay's fishing is its own and unchanged. */
 const ROW_CAST_AIM = 9, ROW_CAST_FAR = 4.2;
 function rowingNow(){ try { return !!ROW.on; } catch(e){ return false; } }   // safe to ask before this part of the file has run
+const afloat = () => rowingNow() || gtIsle();   // v1.151 or out on one of Gill's trips
 let rowLandKind='shore';
 // where a find you have no room for waits: the shore beside the boat, or else by the dock
-function rowLandAt(){ const sp=rowboatEnt && rowShoreSpot(); if (sp){ rowLandKind='shore'; return sp; }
+function rowLandAt(){ if (gtIsle()){ rowLandKind='gill'; return gtBeach(); }   // v1.151 on Gill's trip: on his beach
+  const sp=rowboatEnt && rowShoreSpot(); if (sp){ rowLandKind='shore'; return sp; }
   rowLandKind='dock'; const [mx,mz]=rowMooring();
   for (let d=0; d<=12+1e-6; d+=0.5) for (let k=0;k<16;k++){ const a=k/16*TAU, x=mx+Math.cos(a)*d, z=mz+Math.sin(a)*d; if (walkable(x,z) && !blocked(x,z,0.3)) return [x,z]; }
   return [mx,mz]; }
-const rowLandNote = () => rowLandKind==='shore' ? 'Right beside the boat.' : 'By the dock, where Gill ties up the boat.';
+const rowLandNote = () => rowLandKind==='shore' ? 'Right beside the boat.' : rowLandKind==='gill' ? 'On the beach by Gill.' : 'By the dock, where Gill ties up the boat.';
 const rowCastOk = (x,z) => castSpotOk(x,z);
 function rowCastPt(){ const e=rowboatEnt, B=ROW.B, x=e.pos.x, z=e.pos.z;
   const best=fishNear(x, z, ROW_CAST_AIM); if (best){ const p=fishCastPt(best, x, z); if (p) return p; }   // v1.143 the same aim as on land (fishCastPt)
@@ -4046,11 +4047,14 @@ function bayTipIds(){ const own=[...baySpecies(), ...nightBay(), ...bayMore()]; 
 function baySpawnShadow(){ const R=BAYR, B=R.B, grownPlots=R.plots.filter(q=>q.rec && coralSettled(q.rec)); if (!grownPlots.length) return;   // v1.85 settled coral draws fish
   const hot=Math.random()<TIPS.bias ? SR.hotNear('gill', R.pos.x, R.pos.z) : null, hotPlots=hot ? grownPlots.filter(q=>hot.Z.has(q.p.x, q.p.z)) : [], from=hotPlots.length ? hotPlots : grownPlots;   // v1.82 a tipped patch draws the fish while you're near it
   const q=from[Math.floor(Math.random()*from.length)], a=Math.random()*TAU, d=1+Math.random()*4, x=q.p.x+Math.cos(a)*d, z=q.p.z+Math.sin(a)*d;
-  const pool=bayPool(); if (!pool.length) return; const sp=SR.tipSwap(tierPick(Math.random, pool, i=>luckW(i,'fish'), 'fish'), pool, 'gill', x, z), meta=rollStats(sp.id), sz=({S:0.6,M:0.85,L:1.15,XL:1.55}[sp.size]||0.85)*(0.8+0.45*(meta.f||0));
+  const pool=bayPool(); if (!pool.length) return; const sp=SR.tipSwap(tierPick(Math.random, pool, i=>luckW(i,'fish'), 'fish'), pool, 'gill', x, z);
+  bayShadowAt(x, z, sp, rollStats(sp.id), SR.fastAt('gill', x, z)); }
+// a fish shadow in the bay at (x,z): species sp, its length meta (v1.151 split out so Gill's trips can stock a spot)
+function bayShadowAt(x, z, sp, meta, fast){ const R=BAYR, sz=({S:0.6,M:0.85,L:1.15,XL:1.55}[sp.size]||0.85)*(0.8+0.45*(meta.f||0));
   const m=new THREE.Mesh(G.sph(0.5,14,6), new THREE.MeshBasicMaterial({ color:0x163040, transparent:true, opacity:0.0, depthWrite:false })); m.scale.set(sz*1.6,0.05,sz*0.8); m.position.set(x,-0.12,z); m.renderOrder=3; R.life.add(m);
-  R.shadows.push({ id:sp.id, meta, m, home:new THREE.Vector3(x,0,z), ph:Math.random()*10, state:'swim', t:0, age:0, size:sz, fast:SR.fastAt('gill', x, z) }); }
+  const s={ id:sp.id, meta, m, home:new THREE.Vector3(x,0,z), ph:Math.random()*10, state:'swim', t:0, age:0, size:sz, fast }; R.shadows.push(s); return s; }
 
-function enterBay(){
+function enterBay(guide){   // v1.151 guide: on one of Gill's trips, in his boat
   if (VISIT || GUEST || noEdit()) return; if (riding) setRiding(false); if (sledding) setSled(false); stopMove(); if (Fishing.state!=='idle') reel();
   if (!BAYR) bayBuild();
   fade(()=>{ const R=BAYR; R.on=true; S.reef.visits=(S.reef.visits||0)+1; save();
@@ -4058,10 +4062,11 @@ function enterBay(){
     for (const o of [sky, stars, moon, hemi, sun, sun.target]) R.scn.add(o);
     bayPopulate(); R.pos.set(R.B.start[0],0,R.B.start[1]); R.vel.set(0,0); R.head=-Math.PI/2; R.fish.state='idle'; R.bob.visible=R.line.visible=R.ex.visible=false;
     const seat=R.boat.userData.seat; R.boat.add(player.obj); player.obj.position.set(seat[0]-0.05, seat[1]-0.02, seat[2]); player.obj.rotation.set(0, Math.PI/2, 0);
+    if (guide===true && gtOn()) gtBayBoard(R);   // v1.151 Gill's boat instead, with him at the helm
     const u=player.obj.userData; (u.legs||[]).forEach(l=>l.rotation.x=-1.35);
     $('#hud').classList.add('inbay'); actLabel=''; actBtn.classList.remove('show'); hideHint();
     updateSky(); bayCam(1);
-    const st=reefStage(); setTimeout(()=>toast('Cay Bay', null, '', st===0 ? 'The old reef lies grey and still. Row over a patch of rubble to drop a coral starter.' : `The reef: ${REEF_STAGES[st]}.`), 500); });
+    const st=reefStage(); if (guide!==true) setTimeout(()=>toast('Cay Bay', null, '', st===0 ? 'The old reef lies grey and still. Row over a patch of rubble to drop a coral starter.' : `The reef: ${REEF_STAGES[st]}.`), 500); });
   Snd.swoosh(); }
 function exitBay(){
   const R=BAYR; if (!R || !R.on || R.leaving) return; if (R.fish.state!=='idle') bayReel(true);
@@ -4069,7 +4074,10 @@ function exitBay(){
   R.leaving=true; bayHomeHide(); fade(()=>{ R.on=false; R.leaving=false; bayHomeHide(); for (const o of [sky, stars, moon, hemi, sun, sun.target]) scene.add(o);
     R.saved.parent.add(player.obj); const u=player.obj.userData; resetLimbs(u); (u.legs||[]).forEach(l=>l.rotation.x=0);
     rowBoatHome();   // v1.84 wherever you got in, you row home to the dock
-    const x=DOCK.x0+5.2, z=DOCK.z-0.4; player.pos.set(x, groundY(x,z), z); player.obj.position.copy(player.pos); player.face=Math.PI; player.obj.rotation.set(0,Math.PI,0);
+    const guided=gtOn() && GT.mode==='bay'; if (guided) gtBayLeave(R);
+    for (let i=R.shadows.length-1;i>=0;i--) if (R.shadows[i].guide){ R.life.remove(R.shadows[i].m); R.shadows.splice(i,1); }
+    const [x,z]=guided ? gtBeach() : [DOCK.x0+5.2, DOCK.z-0.4]; player.pos.set(x, groundY(x,z), z); player.obj.position.copy(player.pos); player.face=Math.PI; player.obj.rotation.set(0,Math.PI,0);   // v1.151 off Gill's boat you're back on his beach
+    if (guided){ const [mx,mz]=gtMooring(); player.face=Math.atan2(mx-x, mz-z); player.obj.rotation.set(0,player.face,0); gtMoored(true); setTimeout(()=>gtSay(['Good day out on the reef. Come back any time.','Not bad at all. Same time tomorrow?'][Math.floor(Math.random()*2)]), 500); }
     $('#hud').classList.remove('inbay'); camTarget.copy(player.pos); updateSky(); updateCamera(1); save(); });
   Snd.swoosh(); }
 const _bc=new THREE.Vector3();
@@ -4088,7 +4096,7 @@ function bayHomeMark(){ const R=BAYR;
     bayHomeEl.onclick=e=>{ e.stopPropagation(); if (!bayOn() || dlgState || scrim.classList.contains('show') || (BAYR && (BAYR.dropping || BAYR.fish.state!=='idle'))) return; exitBay(); };
     document.body.appendChild(bayHomeEl); }
   const el=bayHomeEl, B=R.B, near=Math.hypot(R.pos.x-B.buoy[0], R.pos.z-B.buoy[1])<BAY_HOME_R;
-  if (!bayOn() || R.leaving || near || dlgState || scrim.classList.contains('show')){ el.style.display='none'; return; }
+  if (!bayOn() || R.leaving || near || gtOn() || dlgState || scrim.classList.contains('show')){ el.style.display='none'; return; }   // v1.151 not on Gill's trip: he takes you home
   _bh.set(B.buoy[0], 4.3, B.buoy[1]).project(camera);
   const W=innerWidth, H=innerHeight, m=46, top=150, bot=isTouchDevice ? 175 : 60, behind=_bh.z>1;   // clear of the buttons at the top and the joystick and action button at the bottom
   let sx=(_bh.x+1)/2*W, sy=(1-_bh.y)/2*H; if (behind){ sx=W-sx; sy=H-sy; }
@@ -4100,6 +4108,7 @@ function bayHomeHide(){ if (bayHomeEl) bayHomeEl.style.display='none'; }
 // what the action button does right now
 function bayTarget(){ const R=BAYR; if (R.dropping || R.leaving) return null;
   if (R.fish.state==='bite' || R.fish.state==='wait' || R.fish.state==='cast') return { lab:'Reel', fn:()=>bayReel() };
+  if (gtOn()) return GT.state==='land' ? null : { lab:'Gill', fn:()=>gtBayMenu() };   // v1.151 on Gill's trip the action button talks to him
   if (Math.hypot(R.pos.x-R.B.buoy[0], R.pos.z-R.B.buoy[1])<BAY_HOME_R) return { lab:'Row home', fn:()=>exitBay() };
   const have=START_IDS.some(id=>countItem(id));
   let best=null, bd=2.3; for (const q of R.plots){ if (q.rec || q.locked) continue; const d=Math.hypot(q.p.x-R.pos.x, q.p.z-R.pos.z); if (d<bd){ bd=d; best=q; } }
@@ -4119,7 +4128,7 @@ function bayDrop(q){
   if (kinds.length===1) go(kinds[0]);
   else showChoices('Drop which coral?', [...kinds.map(k=>({ label:`${CORAL_NAMES[k]} (${countItem('starter_'+k)})`, fn:()=>go(k) })), { label:'Never mind', alt:true, fn:()=>{} }]); }
 function bayRipple(x,z,s=1){ const m=new THREE.Mesh(G.tor(0.5,0.04,4,24), new THREE.MeshBasicMaterial({ color:0xffffff, transparent:true, opacity:0.8, depthWrite:false })); m.rotation.x=Math.PI/2; m.position.set(x,0.06,z); m.scale.setScalar(0.3*s); m.renderOrder=4; BAYR.scn.add(m); BAYR.rip.push({ m, t:0, s }); }
-function bayCast(){ const R=BAYR, F=R.fish; if (F.state!=='idle' || !needTool('rod')) return;
+function bayCast(){ const R=BAYR, F=R.fish; if (F.state!=='idle') return; if (gtOn() && GT.state!=='fish'){ toast('Wait till Gill stops the boat.'); return; } if (!needTool('rod')) return;
   const fx=Math.cos(R.head), fz=-Math.sin(R.head); let pt=new THREE.Vector3(R.pos.x+fx*4.2, 0, R.pos.z+fz*4.2);
   // aim at a nearby shadow if there's one roughly ahead
   let best=null, bd=7; for (const s of R.shadows){ if (s.state!=='swim') continue; const d=Math.hypot(s.m.position.x-R.pos.x, s.m.position.z-R.pos.z); if (d<bd){ bd=d; best=s; } }
@@ -4135,14 +4144,15 @@ function bayReel(quiet){ const R=BAYR, F=R.fish, f=F.fish;
 function bayUpdate(dt, t){
   const R=BAYR, B=R.B, F=R.fish; tickDialog(dt);
   // rowing: the joystick or keys point where you want to go, the boat turns and glides there
-  let ix=0, iz=0; const busy=dlgState || scrim.classList.contains('show') || R.dropping || F.state!=='idle';
+  let ix=0, iz=0; const busy=dlgState || scrim.classList.contains('show') || R.dropping || F.state!=='idle' || gtOn();   // v1.151 Gill does the steering on his trip
+  if (gtOn()) gtBayFrame(dt, t);
   if (!busy){ const jm=Math.hypot(joy.x,joy.y); if (joy.active && jm>0.15){ ix=joy.x; iz=joy.y; } else { ix=(keys['d']||keys['arrowright']?1:0)-(keys['a']||keys['arrowleft']?1:0); iz=(keys['s']||keys['arrowdown']?1:0)-(keys['w']||keys['arrowup']?1:0); } }
   const im=Math.min(1,Math.hypot(ix,iz));
   if (im>0.05){ const want=Math.atan2(-iz, ix); let d=want-R.head; d=Math.atan2(Math.sin(d),Math.cos(d)); R.head+=d*Math.min(1,dt*3.2); const thrust=im*Math.max(0.2, Math.cos(d))*5.2;
     R.vel.x+=Math.cos(R.head)*thrust*dt*1.6; R.vel.y+=-Math.sin(R.head)*thrust*dt*1.6; R.row+=dt*im*5.5; }
   const sp=R.vel.length(), max=5.8; if (sp>max) R.vel.multiplyScalar(max/sp); R.vel.multiplyScalar(Math.exp(-dt*1.4));
   const nx=R.pos.x+R.vel.x*dt, nz=R.pos.z+R.vel.y*dt;
-  if (RF.bayOpen(B,nx,nz)){ R.pos.x=nx; R.pos.z=nz; } else if (RF.bayOpen(B,nx,R.pos.z)){ R.pos.x=nx; R.vel.y*=0.3; } else if (RF.bayOpen(B,R.pos.x,nz)){ R.pos.z=nz; R.vel.x*=0.3; } else R.vel.multiplyScalar(0.2);
+  if (gtOn()){} else if (RF.bayOpen(B,nx,nz)){ R.pos.x=nx; R.pos.z=nz; } else if (RF.bayOpen(B,nx,R.pos.z)){ R.pos.x=nx; R.vel.y*=0.3; } else if (RF.bayOpen(B,R.pos.x,nz)){ R.pos.z=nz; R.vel.x*=0.3; } else R.vel.multiplyScalar(0.2);
   R.bg.position.set(R.pos.x, Math.sin(t*1.3)*0.04, R.pos.z); R.bg.rotation.set(Math.sin(t*1.1)*0.03, R.head, Math.sin(t*0.9)*0.035);
   // oars and arms follow the stroke
   const ph=R.row, u=player.obj.userData, rowing=im>0.05;
@@ -4167,17 +4177,17 @@ function bayUpdate(dt, t){
   const night=World.night;
   for (let i=R.shadows.length-1;i>=0;i--){ const s=R.shadows[i]; s.ph+=dt; s.age+=dt; s.m.material.color.setHex(0x163040).lerp(FISH_NIGHT, smooth(0.2,0.5,night)); s.m.material.opacity=Math.min(0.45, s.age*0.4)*(s.state==='flee'?Math.max(0,1-s.t/1.1):1);
     if (s.state==='swim'){ const x=s.home.x+Math.sin(s.ph*0.3)*1.8, z=s.home.z+Math.cos(s.ph*0.23)*1.8, a=Math.atan2(z-s.m.position.z, x-s.m.position.x); s.m.position.x=x; s.m.position.z=z; s.m.rotation.y=-a; }
-    else if (s.state==='approach'){ const d=F.pt.clone().sub(s.m.position); d.y=0; const L=d.length(); if (L>0.55){ d.normalize(); s.m.position.addScaledVector(d, dt*0.8*(s.fast?TIPS.fast.speed:1)); s.m.rotation.y=-Math.atan2(d.z,d.x); } else { s.state='nibble'; s.t=(0.9+Math.random()*1.2)*(s.fast?0.6:1); s.nib=s.fast ? Math.floor(Math.random()*(TIPS.fast.nib+1)) : 2+Math.floor(Math.random()*4); } }
+    else if (s.state==='approach'){ const d=F.pt.clone().sub(s.m.position); d.y=0; const L=d.length(); if (L>0.55){ d.normalize(); s.m.position.addScaledVector(d, dt*0.8*(s.fast?TIPS.fast.speed:1)); s.m.rotation.y=-Math.atan2(d.z,d.x); } else { s.state='nibble'; s.t=(0.9+Math.random()*1.2)*(s.fast?0.6:1); s.nib=s.guide ? Math.floor(Math.random()*2) : s.fast ? Math.floor(Math.random()*(TIPS.fast.nib+1)) : 2+Math.floor(Math.random()*4); if (s.guide) s.t*=0.5; } }
     else if (s.state==='nibble'){ s.t-=dt; if (s.t<=0){ if (s.nib>0){ s.nib--; s.t=(0.5+Math.random()*1.4)*(s.fast?0.5:1); Snd.plip(); bayRipple(R.bob.position.x,R.bob.position.z,0.5); F.dip=0.22; } else { s.state='bite'; F.state='bite'; F.t=0; F.win=biteWindow(s); Snd.splash(); bayRipple(R.bob.position.x,R.bob.position.z,1.3); } } }
     else if (s.state==='flee'){ s.t+=dt; s.m.position.x+=dt*4; if (s.t>1.2){ R.life.remove(s.m); R.shadows.splice(i,1); } } }
   { const fastHere=!!SR.hotNear('gill', R.pos.x, R.pos.z, TIPS.near, 'fast');   // v1.82 Gill's fast-biting patch: more fish, sooner
-    if (R.shadows.length<[0,2,3,5,7,8,10][reefStage()]+(fastHere?TIPS.fast.near:0) && Math.random()<dt*0.15*(fastHere?TIPS.fast.rate:1)) baySpawnShadow(); }
+    if (!gtOn() && R.shadows.length<[0,2,3,5,7,8,10][reefStage()]+(fastHere?TIPS.fast.near:0) && Math.random()<dt*0.15*(fastHere?TIPS.fast.rate:1)) baySpawnShadow(); }   // v1.151 on Gill's trip only his spot's fish
   // fishing from the boat
   if (F.state!=='idle'){ const hand=new THREE.Vector3(R.pos.x+Math.cos(R.head)*0.4, 1.3, R.pos.z-Math.sin(R.head)*0.4); F.t+=dt;
     if (F.state==='cast'){ const k=Math.min(1,F.t/0.5); R.bob.position.lerpVectors(hand, F.pt, k); R.bob.position.y+=Math.sin(k*Math.PI)*1.4; if (k>=1){ F.state='wait'; F.t=0; Snd.plip(); bayRipple(F.pt.x,F.pt.z); } }
     else if (F.state==='wait'){ R.bob.position.set(F.pt.x, Math.sin(t*2)*0.03-(F.dip||0), F.pt.z); F.dip=Math.max(0,(F.dip||0)-dt);
-      if (!F.fish && F.t>0.6 && F.t-(F.lastLook||0)>1.2){ F.lastLook=F.t; let best=null, bd=5; for (const s of R.shadows){ if (s.state!=='swim' || s.ignore===F.cast) continue; const d=Math.hypot(s.m.position.x-F.pt.x, s.m.position.z-F.pt.z); if (d<bd){ bd=d; best=s; } }
-        if (best){ if (Math.random()<(best.fast?0.8+TIPS.fast.want*0.6:0.8)){ best.state='approach'; F.fish=best; } else best.ignore=F.cast; } }
+      if (!F.fish && F.t>0.6 && F.t-(F.lastLook||0)>(gtOn()?0.6:1.2)){ F.lastLook=F.t; let best=null, bd=5; for (const s of R.shadows){ if (s.state!=='swim' || s.ignore===F.cast) continue; const d=Math.hypot(s.m.position.x-F.pt.x, s.m.position.z-F.pt.z); if (d<bd){ bd=d; best=s; } }
+        if (best){ if (Math.random()<(best.guide?0.98:best.fast?0.8+TIPS.fast.want*0.6:0.8)){ best.state='approach'; F.fish=best; } else best.ignore=F.cast; } }
       if (F.t>25 && !F.fish){ bayReel(true); toast('Nothing biting.'); } }
     else if (F.state==='bite'){ R.bob.position.set(F.pt.x, -0.22, F.pt.z); R.ex.visible=true; R.ex.position.set(R.pos.x, 2.6, R.pos.z);
       if (F.t>F.win){ R.ex.visible=false; toast('It got away!'); Snd.fail(); const f=F.fish; if (f){ f.state='flee'; f.t=0; } F.fish=null; F.state='wait'; F.t=0; } }
@@ -4190,6 +4200,214 @@ function bayUpdate(dt, t){
   $('#hud').classList.toggle('uihide', !!(dlgState || scrim.classList.contains('show')));
   const sl = F.state!=='idle' ? 'Reel' : 'Cast'; if (swingBtn.textContent!==sl) swingBtn.textContent=sl;
 }
+
+/* =====================================================================
+   v1.151 GILL'S GUIDED FISHING TRIPS. Once Gill has a boat of his own (the Dinghy or bigger) and you have a rod, ask him
+   for a fishing trip (a fee by boat, GTC.GT_FEE). Pick "Around the island" or "Out in Cay Bay".
+   Around the island: you hop aboard at his beach and he sails you out to a spot on the open sea, GTC.GT_NEAR to
+   GTC.GT_FAR metres from shore. Every spot has GTC.GT_FISH fish waiting round the boat, and they bite fast. Cast with the
+   swing button (or tap the water); the action button talks to Gill: "Next spot" sails on to the next of the day's spots
+   (GTC.GT_SPOTS of them), "Take me home" sails you back to his beach. Every move is a real trip across the water: the boat
+   finds its way round the land on the rowing sea map (rowGrid) and sails there. No other fish turn up while you're out.
+   Out in Cay Bay: the screen fades out to the bay as when you row there, and he takes you round the reef patches that have
+   come back (GTC.GT_BAY_SPOTS at most). "Take me home" sails back to the bay's entrance and you come home to his beach.
+   A bigger boat is faster, has more spots and more fish at each, and each fish is the best of more rolls (GTC.GT_PICK).
+   Rules and numbers are in gilltrip-core.js.
+   ===================================================================== */
+const GT={ on:false, mode:null, tier:0, boat:null, gill:null, B:{ s:0, v:0, head:0, x:0, z:0 }, way:null, state:'idle', spots:[], i:-1, nav:null, navKey:'', start:null,
+  hop:null, done:false, saved:null, beach:null, actT:0 };
+const gtOn = () => { try { return !!GT.on; } catch(e){ return false; } };   // safe to ask before this part of the file has run
+const gtIsle = () => gtOn() && GT.mode==='isle';
+const gtFee = tier => GTC.GT_FEE[GTC.gtTier(tier)];
+// where Gill's boat sits at his mooring, and which way it points
+function gtMooring(){ const I=incOf('boat'), [x,z,a]=I.at, d=4+GTC.gtTier(I.tier)*1.2; return [x+Math.cos(a)*d, z+Math.sin(a)*d, -a+Math.PI/2]; }
+// the beach spot by Gill where you step on and off
+function gtBeach(){ const I=incOf('boat'), [x,z]=I.at, [mx,mz]=gtMooring(); let best=null, bd=1e9;
+  for (let d=1.2; d<=4+1e-6; d+=0.4) for (let k=0;k<20;k++){ const a=k/20*TAU, px=x+Math.cos(a)*d, pz=z+Math.sin(a)*d;
+    if (!walkable(px,pz) || blocked(px,pz,0.35) || groundY(px,pz)>2.6) continue; const m=Math.hypot(px-mx,pz-mz); if (m<bd){ bd=m; best=[px,pz]; } }
+  return best || [x,z]; }
+// the way-finding map for round the island: open sea, clear of the shore, bridges and the dock, inside the main sheet of water
+function gtNav(){ const G=rowGrid(); if (GT.nav && GT.navKey===ROW.gridKey) return GT.nav;
+  const xz=k=>[G.x0+(k%G.nx)*G.step, G.z0+Math.floor(k/G.nx)*G.step];
+  GT.nav=GTC.makeNav({ x0:G.x0, z0:G.z0, step:G.step, nx:G.nx, nz:G.nz,
+    ok:k=>{ if (!G.sea[k] || G.dist[k]<GTC.GT_CLEAR) return false; const [x,z]=xz(k); return Math.abs(x)<=GTC.GT_BOX && Math.abs(z)<=GTC.GT_BOX && !onBridge(x,z) && !onDock(x,z); },
+    cost:k=>1+Math.max(0, 12-G.dist[k])*0.25 });
+  GT.navKey=ROW.gridKey; return GT.nav; }
+const gtSee = (x,z) => ROW.grid.distAt(x,z)>=GTC.GT_SEE && !onBridge(x,z) && !onDock(x,z);
+const gtOk = (x,z) => ROW.grid.distAt(x,z)>=2 && rowWetAt(x,z) && !onBridge(x,z);
+// the day's spots round the island, in the order Gill visits them
+function gtIsleSpots(tier, sx, sz){ const nav=gtNav(), G=ROW.grid, s=nav.nearOpen(sx,sz,14), seen=nav.reach(s), c=[];
+  for (let j=0;j<G.nz;j+=2) for (let i=0;i<G.nx;i+=2){ const k=j*G.nx+i; if (!seen[k]) continue; const d=G.dist[k]; if (d<GTC.GT_NEAR || d>GTC.GT_FAR) continue;
+    const [x,z]=nav.at(k); if (Math.abs(x)>GTC.GT_BOX-10 || Math.abs(z)>GTC.GT_BOX-10 || !castSpotOk(x,z) || waterType(x,z)!=='sea' || rowGround(x,z)>-1) continue; c.push([x,z]); }
+  const r=mulberry32(hashStr(today()+':gilltrip:'+S.seed)+(incOf('boat').trips||0));
+  return GTC.tourOrder(GTC.pickSpots(c, GTC.GT_SPOTS[tier], GTC.GT_GAP, r, [sx,sz]), sx, sz); }
+// Gill himself, to ride along: the same look as on the beach
+function gtGillModel(){ const D=INCOME.boat; return buildAnimal({ look:CH.lookCode(CH.residentLook(S.seed, 'inc:boat')), acc:D.acc, accC:D.accC }); }
+function gtBoatModel(tier){ const B=GB.buildGillBoat(tier); B.rotation.order='YXZ'; if (lowGfx()) B.traverse(o=>{ if (o.userData.hiOnly) o.visible=false; }); return B; }
+function gtSeatGill(B, tier){ const g=gtGillModel(), h=B.userData.helm; g.position.set(h[0], h[1]-(B.userData.sitHelm?0.02:0), h[2]); g.rotation.y=Math.PI/2; B.add(g);
+  if (B.userData.sitHelm) (g.userData.legs||[]).forEach(l=>l.rotation.x=-1.35); return g; }
+// the moored boat on the beach hides while she's out
+function gtMoored(show){ const E=incEnts.boat; if (!E) return; const u=E.props.userData; if (u.boat) u.boat.visible=show; if (u.rope) u.rope.visible=show; if (E.keeper && E.keeper.obj) E.keeper.obj.visible=show; }
+function gtSay(line, sub){ toast(`Gill: "${line}"`, null, '', sub); }
+const gtActName = () => isTouchDevice ? 'the Gill button' : keyName(KB().act);
+
+// talking to Gill: the trip choices
+function gtChoices(back){
+  const I=incOf('boat'); if (VISIT || GUEST || TRIP || I.tier<0 || !I.at) return [];
+  const D=INCOME.boat, v=D.voice, nm=D.who, tier=GTC.gtTier(I.tier), fee=gtFee(tier);
+  return [{ label:`Fishing trip (${fmt(fee)})`, fn:()=>{
+    if (!hasTool('rod')){ dialog(nm, v, ['Bring a rod and I\'ll take you out. Can\'t fish with your hands. Well. You can. I wouldn\'t.'], back); return; }
+    const bayOk = !!SY.reef && !!SY.reef.rowboat && bayGrownPatches().length>0;
+    dialog(nm, v, [`I know where they're biting. ${fmt(fee)} clams and I'll take you out in the ${D.tiers[tier].name.toLowerCase()}.`, 'Round the island, or out in Cay Bay?'], null, [
+      { label:'Around the island', fn:()=>gtPay(fee, ()=>gtStart(), back) },
+      { label:'Out in Cay Bay', fn:()=>{ if (!bayOk){ dialog(nm, v, [SY.reef && SY.reef.rowboat ? 'Nothing\'s come back to the reef out there yet. Get some coral growing and I\'ll take you.' : 'Cay Bay? Nothing lives out there anymore. Not yet.'], back); return; } gtPay(fee, ()=>gtBayStart(), back); } },
+      { label:'Not now', alt:true, fn:back } ]); } }]; }
+function gtPay(fee, go, back){ const D=INCOME.boat; if (noEdit()) return;
+  if (S.clams<fee){ dialog(D.who, D.voice, [`It's ${fmt(fee)} clams. Fuel isn't free. Come back when you've got it.`], back); return; }
+  if (go()===false) return; S.clams-=fee; incOf('boat').trips=(incOf('boat').trips||0)+1; track('gilltrip'); updateHUD(); save(); }
+
+/* ---------- round the island ---------- */
+function gtStart(){
+  if (GT.on || ROW.on || bayOn() || VISIT || GUEST || TRIP || World.inside) return false;
+  const I=incOf('boat'), tier=GTC.gtTier(I.tier); if (!I.at) return false;
+  rowGrid(); const [mx,mz,mh]=gtMooring(), spots=gtIsleSpots(tier, mx, mz);
+  if (!spots.length){ dialog(INCOME.boat.who, INCOME.boat.voice, ['Sea\'s no good for it today. Not a fish worth the fuel out there. Ask me another day.']); return false; }
+  if (riding) setRiding(false); if (sledding) setSled(false); if (sneakOn) setSneak(false); if (player.seat) standUp(true); stopMove(); if (Fishing.state!=='idle') reel();
+  const B=gtBoatModel(tier); B.position.set(mx,0,mz); B.rotation.y=mh; OUT.add(B);
+  Object.assign(GT, { on:true, mode:'isle', tier, boat:B, gill:gtSeatGill(B, tier), spots, i:-1, way:null, done:false, state:'board', beach:gtBeach(), start:[mx,mz,mh] });
+  Object.assign(GT.B, { s:0, v:0, head:mh, x:mx, z:mz }); gtMoored(false);
+  GT.hop={ t:0, from:player.pos.clone(), dir:1 }; marker.visible=false;
+  $('#hud').classList.add('inboat'); actLabel=''; actBtn.classList.remove('show'); hideHint(); Snd.pop();
+  setTimeout(()=>gtSay('Hop in. Hold on to something.', `He'll stop where they're biting. Cast with the ${isTouchDevice?'Cast button':'swing key'}, and talk to him with ${gtActName()} when you want to move on or go home.`), 300);
+  return true; }
+// the seat in the boat, in the world
+const _gts=new THREE.Vector3();
+function gtSeatPt(){ const B=GT.boat; B.updateMatrix(); return _gts.set(...B.userData.seat).applyMatrix4(B.matrix); }
+function gtSit(t){ const p=gtSeatPt(), o=player.obj, B=GT.B; player.pos.set(B.x, 0, B.z); player.face=B.head+Math.PI/2;
+  o.position.set(p.x, p.y+0.02, p.z); o.rotation.set(0, player.face, 0); const u=o.userData; (u.legs||[]).forEach(l=>l.rotation.x=-1.35); if (u.body) u.body.position.y=0; }
+function gtGo(to, kind){ const B=GT.B, nav=gtNav(), w=GTC.findWay(nav, B.x, B.z, to[0], to[1], gtSee, gtOk);
+  if (!w) return false; GT.way=GTC.wayOf(w); B.s=0; GT.state=kind; GT.done=false; GT.actT=0;
+  for (let i=fishes.length-1;i>=0;i--){ const f=fishes[i]; if (f.guide && f.state==='swim'){ f.state='flee'; f.t=0.6; } }   // the ones you left behind swim off
+  return true; }
+function gtNext(){ if (Fishing.state!=='idle') reel(); const n=GT.i+1; if (n>=GT.spots.length) return gtHome();
+  GT.i=n; if (!gtGo(GT.spots[n], 'sail')){ GT.spots.splice(n,1); GT.i--; return gtNext(); }
+  Snd.pop(); return true; }
+function gtHome(){ if (Fishing.state!=='idle') reel(); const [mx,mz]=GT.start; if (!gtGo([mx,mz], 'home')){ gtLand(true); return; } gtSay(['Right, home it is.','Back we go.','Home, then. Good haul.'][Math.floor(Math.random()*3)]); }
+// fish waiting at the spot: GT_FISH of them in a ring round the boat, fast to bite, each the best of GT_PICK rolls
+function gtStock(){ const n=GTC.GT_FISH[GT.tier], k=GTC.GT_PICK[GT.tier], B=GT.B; let made=0;
+  for (let tries=0; tries<n*12 && made<n; tries++){ const a=Math.random()*TAU, d=GTC.GT_RING[0]+Math.random()*(GTC.GT_RING[1]-GTC.GT_RING[0]), x=B.x+Math.cos(a)*d, z=B.z+Math.sin(a)*d;
+    if (!castSpotOk(x,z) || waterType(x,z)!=='sea' || rowGround(x,z)>-0.45) continue;
+    const pool=fishPool('sea', x, z).filter(allowedFind); if (!pool.length) break;
+    const sp=GTC.bestOf(k, ()=>tierPick(Math.random, pool, i=>luckW(i,'fish'), 'fish'), i=>i.price||0); if (!sp) break;
+    const meta=rollStats(sp.id), sz=(SIZE_SCALE[sp.size]||0.85)*(0.8+0.45*(meta.f||0));
+    const m=new THREE.Mesh(shadowGeo, shadowMat); m.scale.set(sz*1.6,0.05,sz*0.8); m.position.set(x,-0.25,z); m.visible=false; OUT.add(m);
+    fishes.push({ id:sp.id, meta, m, size:sz, age:0, home:new THREE.Vector3(x,0,z), ph:Math.random()*10, state:'swim', t:0, nib:0, fast:true, guide:true, spot:GT.i }); made++; }
+  return made; }
+const gtLeft = () => fishes.filter(f=>f.guide && f.spot===GT.i && f.state!=='flee').length;
+function gtArrive(){
+  if (GT.state==='home'){ GT.state='land'; GT.hop={ t:0, to:GT.beach, dir:-1 }; return; }
+  GT.state='fish'; const n=gtStock(), last=GT.i>=GT.spots.length-1;
+  gtSay(GT.i===0 ? 'Here we are. Drop your line, they\'re hungry.' : ['This is the spot. They\'re biting.','Here. Look at them all down there.','Try here. Quick, before they get bored.'][Math.floor(Math.random()*3)],
+    n ? `${n} fish round the boat${last?'. This is the last spot today.':'.'}` : 'Hm. Quiet here after all.'); }
+// cast from the boat: just short of the nearest fish within reach, or off the bow
+function gtCastPt(){ const B=GT.B; const f=fishNear(B.x, B.z, ROW_CAST_AIM); if (f){ const p=fishCastPt(f, B.x, B.z); if (p) return p; }
+  for (const da of [0, 0.5, -0.5, 1, -1, 1.6, -1.6, Math.PI]) for (const d of [ROW_CAST_FAR, 3]){ const a=B.head+da, px=B.x+Math.cos(a)*d, pz=B.z-Math.sin(a)*d; if (castSpotOk(px,pz)) return new THREE.Vector3(px,0,pz); }
+  return null; }
+function gtCast(){ if (!gtIsle() || Fishing.state!=='idle') return; if (GT.state!=='fish'){ toast('Wait till Gill stops the boat.'); return; } if (!needTool('rod')) return;
+  const pt=gtCastPt(); if (!pt){ toast('Too shallow here to fish.'); return; } castAt(pt); }
+function gtTap(cx,cy){ if (Fishing.state!=='idle'){ reel(); return; } if (GT.state!=='fish' || !hasTool('rod')) return;
+  const p=pickAt(cx,cy), pt=(p && (p.water||p.ground||p.point)) || groundAtScreen(cx,cy); if (!pt) return;
+  if (castSpotOk(pt.x,pt.z) && Math.hypot(pt.x-GT.B.x, pt.z-GT.B.z)<12){ castAt(snapCast(new THREE.Vector3(pt.x,0,pt.z))); } }
+// the action button: talk to Gill (or reel in)
+function gtMenu(){ const D=INCOME.boat, nm=D.who, v=D.voice, more=GT.i<GT.spots.length-1, ch=[];
+  if (GT.state==='fish'){ if (more) ch.push({ label:'Next spot', fn:()=>{ gtNext(); gtSay(['On to the next one.','Hold on. I know another spot.','Right. Somewhere better.'][Math.floor(Math.random()*3)]); } });
+    ch.push({ label:'Take me home', fn:()=>gtHome() }, { label:'Keep fishing', alt:true, fn:()=>{} });
+    dialog(nm, v, [more ? (gtLeft() ? 'Want to move on? There\'s still a few here.' : 'Fished out. Want to try the next spot?') : 'That\'s the last of my spots for today. Head home when you\'re ready.'], null, ch); return; }
+  if (GT.state==='sail'){ dialog(nm, v, ['Nearly there.'], null, [{ label:'Take me home instead', fn:()=>gtHome() }, { label:'Keep going', alt:true, fn:()=>{} }]); return; }
+  if (GT.state==='home'){ const c=[]; if (GT.i<GT.spots.length-1) c.push({ label:'One more spot', fn:()=>gtNext() }); c.push({ label:'Keep going', alt:true, fn:()=>{} });
+    dialog(nm, v, ['Heading in.'], null, c); return; } }
+function gtAct(){ if (Fishing.state!=='idle'){ reel(); return; } if (GT.state==='board' || GT.state==='land') return; gtMenu(); }
+function gtActLabel(){ if (dlgState || scrim.classList.contains('show')) return ''; if (Fishing.state!=='idle') return 'Reel'; return GT.state==='board' || GT.state==='land' ? '' : 'Gill'; }
+// step off on his beach: the trip's over
+function gtLand(now){ const sp=GT.beach||gtBeach(), B=GT.B;
+  if (GT.boat){ OUT.remove(GT.boat); GT.boat=null; } GT.gill=null; GT.on=false; GT.mode=null; GT.state='idle'; GT.way=null; GT.hop=null; gtMoored(true);
+  for (let i=fishes.length-1;i>=0;i--){ const f=fishes[i]; if (f.guide){ f.m.parent && f.m.parent.remove(f.m); fishes.splice(i,1); } }
+  $('#hud').classList.remove('inboat','boatrod'); const u=player.obj.userData; resetLimbs(u); if (u.body) u.body.position.y=0;
+  player.pos.set(sp[0], groundY(sp[0],sp[1]), sp[1]); player.obj.position.copy(player.pos); player.face=Math.atan2(sp[0]-B.x, sp[1]-B.z); player.obj.rotation.set(0, player.face, 0);
+  playerJelly.v=(playerJelly.v||0)+1.2; camTarget.lerp(player.pos, 0.5); if (!now) gtSay(['Same time tomorrow?','Good day out. Come back any time.','Not bad at all. You\'ve got the knack.'][Math.floor(Math.random()*3)]); save(); Snd.pop(); }
+function gtFrame(dt,t){
+  const B=GT.B, g=GT.boat; if (!g || World.inside){ gtLand(true); return; }
+  if (GT.state==='sail' || GT.state==='home'){ if (GTC.sail(B, GT.way, GTC.GT_SPEED[GT.tier], dt)) gtArrive(); }
+  const mv=Math.min(1, B.v/4);
+  g.position.set(B.x, Math.sin(t*1.3)*0.04+mv*0.04, B.z); g.rotation.set(Math.sin(t*1.1)*0.025, B.head, Math.sin(t*0.9)*0.03+mv*0.05);
+  if (g.userData.anim && !lowGfx()) g.userData.anim(t);
+  if (B.v>1.5 && Math.random()<dt*6){ const L=(g.userData.len||3)*0.5; puff(new THREE.Vector3(B.x-Math.cos(B.head)*L, 0.04, B.z+Math.sin(B.head)*L), 0xffffff, 1, 0.25, 0.6, 0.5, 0.4); }
+  // hopping on and off
+  if (GT.hop){ const H=GT.hop; H.t+=dt; const k=Math.min(1, H.t/0.6), seat=gtSeatPt(), o=player.obj;
+    const a=H.dir>0 ? H.from : seat.clone(), b=H.dir>0 ? seat : new THREE.Vector3(H.to[0], groundY(H.to[0],H.to[1]), H.to[1]);
+    if (H.dir<0 && !H.a) H.a=a.clone(); const p0=H.dir<0 ? H.a : a;
+    o.position.lerpVectors(p0, b, k); o.position.y+=Math.sin(k*Math.PI)*0.8; o.rotation.set(0, Math.atan2(b.x-p0.x, b.z-p0.z), 0);
+    player.pos.set(o.position.x, 0, o.position.z);
+    if (k>=1){ if (H.dir>0){ GT.hop=null; gtSit(t); gtNext(); } else { gtLand(false); return; } } }
+  else gtSit(t);
+  player.speedFrac=0; player.act=0;
+  const u=player.obj.userData; if (u.arms && !GT.hop){ const a=Fishing.state!=='idle' ? -1.1 : -0.5; u.arms[0].rotation.x=lerp(u.arms[0].rotation.x, a, Math.min(1,dt*8)); u.arms[1].rotation.x=lerp(u.arms[1].rotation.x, a, Math.min(1,dt*8)); }
+  // a spot fished out: Gill says so once
+  if (GT.state==='fish' && !GT.done && Fishing.state==='idle' && gtLeft()===0){ GT.done=true; const more=GT.i<GT.spots.length-1;
+    gtSay(more ? 'That\'s this spot fished out.' : 'That\'s the lot. Nothing left round here.', `${more ? 'Next spot or home?' : 'Ready to go home?'} Talk to him with ${gtActName()}.`); } }
+
+/* ---------- out in Cay Bay ---------- */
+// the reef patches with settled coral on them (where the fish are)
+function bayGrownPatches(){ const B=bayPlan(), out=new Set(); for (const [i,p] of Object.entries((S.reef&&S.reef.plots)||{})) if (coralSettled(p) && B.plots[i]) out.add(B.plots[i].patch); return [...out]; }
+function gtBayNav(B){ if (B.gtNav) return B.gtNav;
+  const G=RC.seaGrid({ x0:-96, z0:-96, x1:96, z1:96, step:2, height:(x,z)=>Math.hypot(x,z)>=92 ? 1 : RF.bayFloor(B,x,z)+0.5 });
+  B.gtGrid=G; B.gtNav=GTC.makeNav({ x0:G.x0, z0:G.z0, step:G.step, nx:G.nx, nz:G.nz, ok:k=>G.dist[k]>=3, cost:k=>1+Math.max(0, 8-G.dist[k])*0.25 }); return B.gtNav; }
+function gtBayStart(){
+  if (GT.on || ROW.on || bayOn() || VISIT || GUEST || TRIP || World.inside) return false;
+  const I=incOf('boat'), tier=GTC.gtTier(I.tier); if (!BAYR) bayBuild(); const B=BAYR.B, nav=gtBayNav(B), s=nav.nearOpen(B.start[0], B.start[1], 14), seen=nav.reach(s);
+  const c=bayGrownPatches().map(p=>{ const [cx,cz]=B.centers[p], k=nav.nearOpen(cx,cz,10); return k>=0 && seen[k] ? nav.at(k) : null; }).filter(Boolean);
+  const r=mulberry32(hashStr(today()+':gillbay:'+S.seed)+(I.trips||0)), spots=GTC.tourOrder(GTC.pickSpots(c, GTC.GT_BAY_SPOTS[tier], 8, r, null), B.start[0], B.start[1]);
+  if (!spots.length){ dialog(INCOME.boat.who, INCOME.boat.voice, ['Can\'t get the boat in over the reef today. Another time.']); return false; }
+  Object.assign(GT, { on:true, mode:'bay', tier, spots, i:-1, way:null, done:false, state:'board', start:[B.start[0], B.start[1]] });
+  enterBay(true); return true; }
+const gtBay = () => gtOn() && GT.mode==='bay' && bayOn();
+// called by enterBay: swap the rowboat for Gill's boat, Gill at the helm, you on the seat
+function gtBayBoard(R){ const tier=GT.tier, gb=gtBoatModel(tier); R.bg.add(gb); R.boat.visible=false; GT.boat=gb; GT.gill=gtSeatGill(gb, tier);
+  const seat=gb.userData.seat; gb.add(player.obj); player.obj.position.set(seat[0], seat[1]+0.02, seat[2]); player.obj.rotation.set(0, Math.PI/2, 0);
+  for (const s of R.shadows) R.life.remove(s.m); R.shadows.length=0;   // only Gill's spots have fish on a guided trip
+  Object.assign(GT.B, { s:0, v:0, head:R.head, x:R.pos.x, z:R.pos.z }); GT.state='fish'; GT.i=-1; gtBayNext();
+  setTimeout(()=>gtSay('The reef\'s coming back. I know just where to look.', `Cast with the ${isTouchDevice?'Cast button':'swing key'}, and talk to him with ${gtActName()} when you want to move on or go home.`), 600); }
+function gtBayLeave(R){ if (GT.boat){ R.bg.remove(GT.boat); } R.boat.visible=true; GT.boat=null; GT.gill=null; GT.on=false; GT.mode=null; GT.state='idle'; GT.way=null; }
+function gtBayGo(to, kind){ const R=BAYR, B=GT.B, nav=gtBayNav(R.B), G=R.B.gtGrid, w=GTC.findWay(nav, B.x, B.z, to[0], to[1], (x,z)=>G.distAt(x,z)>=4, (x,z)=>G.distAt(x,z)>=1.5 && RF.bayOpen(R.B,x,z));
+  if (!w) return false; GT.way=GTC.wayOf(w); B.s=0; GT.state=kind; GT.done=false;
+  for (const s of R.shadows) if (s.guide && s.state==='swim'){ s.state='flee'; s.t=0; }
+  return true; }
+function gtBayNext(){ const R=BAYR; if (R.fish.state!=='idle') bayReel(true); const n=GT.i+1; if (n>=GT.spots.length) return gtBayHome();
+  GT.i=n; if (!gtBayGo(GT.spots[n], 'sail')){ GT.spots.splice(n,1); GT.i--; return gtBayNext(); } return true; }
+function gtBayHome(){ const R=BAYR; if (R.fish.state!=='idle') bayReel(true); if (!gtBayGo(GT.start, 'home')){ exitBay(); return; } gtSay(['Right, home it is.','Back we go.'][Math.floor(Math.random()*2)]); }
+function gtBayStock(){ const R=BAYR, B=GT.B, n=GTC.GT_FISH[GT.tier], k=GTC.GT_PICK[GT.tier], pool=bayPool(); let made=0; if (!pool.length) return 0;
+  for (let tries=0; tries<n*12 && made<n; tries++){ const a=Math.random()*TAU, d=GTC.GT_RING[0]+Math.random()*(GTC.GT_RING[1]-GTC.GT_RING[0]), x=B.x+Math.cos(a)*d, z=B.z+Math.sin(a)*d; if (!RF.bayOpen(R.B,x,z)) continue;
+    const sp=GTC.bestOf(k, ()=>tierPick(Math.random, pool, i=>luckW(i,'fish'), 'fish'), i=>i.price||0); if (!sp) break;
+    const s=bayShadowAt(x, z, sp, rollStats(sp.id), true); s.guide=true; s.spot=GT.i; made++; }
+  return made; }
+const gtBayLeft = () => BAYR.shadows.filter(s=>s.guide && s.spot===GT.i && s.state!=='flee').length;
+function gtBayArrive(){ if (GT.state==='home'){ GT.state='land'; exitBay(); return; }
+  GT.state='fish'; const n=gtBayStock(), last=GT.i>=GT.spots.length-1;
+  gtSay(['This patch has come back lovely. Try here.','Here. Look at them all.','Right over the coral. Drop your line.'][Math.floor(Math.random()*3)], n ? `${n} fish round the boat${last?'. This is the last spot today.':'.'}` : 'Hm. Quiet here after all.'); }
+// each frame in the bay on a guided trip: Gill sails, you fish
+function gtBayFrame(dt, t){ const R=BAYR, B=GT.B;
+  if ((GT.state==='sail' || GT.state==='home') && GT.way){ if (GTC.sail(B, GT.way, GTC.GT_SPEED[GT.tier], dt)) gtBayArrive(); }
+  R.pos.x=B.x; R.pos.z=B.z; R.head=B.head; R.vel.set(0,0);
+  if (B.v>1.5 && Math.random()<dt*4){ const L=(GT.boat && GT.boat.userData.len||3)*0.5; bayRipple(B.x-Math.cos(B.head)*L, B.z+Math.sin(B.head)*L, 0.8); }
+  if (GT.boat && GT.boat.userData.anim && !lowGfx()) GT.boat.userData.anim(t);
+  if (GT.state==='fish' && !GT.done && R.fish.state==='idle' && gtBayLeft()===0){ GT.done=true; const more=GT.i<GT.spots.length-1;
+    gtSay(more ? 'That\'s this patch fished out.' : 'That\'s the lot for today.', `${more ? 'Next spot or home?' : 'Ready to go home?'} Talk to him with ${gtActName()}.`); } }
+function gtBayMenu(){ const D=INCOME.boat, nm=D.who, v=D.voice, more=GT.i<GT.spots.length-1;
+  if (GT.state==='fish'){ const ch=[]; if (more) ch.push({ label:'Next spot', fn:()=>{ gtBayNext(); gtSay(['On to the next patch.','Hold on. There\'s another one over there.'][Math.floor(Math.random()*2)]); } });
+    ch.push({ label:'Take me home', fn:()=>gtBayHome() }, { label:'Keep fishing', alt:true, fn:()=>{} });
+    dialog(nm, v, [more ? (gtBayLeft() ? 'Want to move on? There\'s still a few here.' : 'Fished out. Want to try the next patch?') : 'That\'s the last patch for today. Head home when you\'re ready.'], null, ch); return; }
+  if (GT.state==='sail'){ dialog(nm, v, ['Nearly there.'], null, [{ label:'Take me home instead', fn:()=>gtBayHome() }, { label:'Keep going', alt:true, fn:()=>{} }]); return; }
+  if (GT.state==='home'){ const c=[]; if (more) c.push({ label:'One more spot', fn:()=>gtBayNext() }); c.push({ label:'Keep going', alt:true, fn:()=>{} }); dialog(nm, v, ['Heading in.'], null, c); } }
 
 /* =====================================================================
    BRAMBLE'S WORKSHOP on Old Pinewood
@@ -8001,7 +8219,7 @@ rollDay(); spawnDaily();
 const PETS = createPets({ Ent, GroundItem, ents, player, S:()=>S, save:()=>save(), toast:(...a)=>toast(...a), dialog:(...a)=>dialog(...a), Snd, floatText:(t,p)=>floatText(t,p),
   walkable, blocked, groundY, rawHeight, SAND_H, OUT, ROOMS, roomAt, World, VISIT, TRIP, today, coastR:a=>islandR0(a), inRects, PLACES, ITEMS, scene,
   countItem:id=>countItem(id), removeItem:(id,n)=>removeItem(id,n), addItem:(id,m)=>addItem(id,m), canAdd:(id,m)=>canAdd(id,m), thumb:id=>thumb(id), noEdit:()=>noEdit(),
-  takeGround:e=>{ const i=S.ground.indexOf(e.rec); if (i>=0) S.ground.splice(i,1); e.remove(); }, started:()=>started, riding:()=>riding, rowing:()=>ROW.on });
+  takeGround:e=>{ const i=S.ground.indexOf(e.rec); if (i>=0) S.ground.splice(i,1); e.remove(); }, started:()=>started, riding:()=>riding, rowing:()=>ROW.on || gtIsle() });
 // v1.71 the garden editor (gardenedit.js): move plants you planted, or a whole garden, and take plants out
 const GE = createGardenEdit({ S:()=>S, save:()=>save(), toast:(...a)=>toast(...a), Snd, scene, CELL, groundY, rawHeight, walkable, onDock, onBridge, visPathDist, blocked, SAND_H, trees, PLANTS, ITEMS,
   fencesOf:g=>{ const e=new Set(outsideEdges(g.cells)); return (S.fences||[]).filter(f=>e.has(f.k)); },
@@ -10226,7 +10444,7 @@ const plantedTrees = () => S.plants.filter(q=>!q.wild && PLANTS[q.sp] && PLANTS[
 const clearCut = c => Array.isArray(c) && c[0]>=CLEAR_MIN && c[0]>=c[1]*CLEAR_SHARE;
 function mossbyTollOn(){ return !VISIT && !TRIP && S.mossbyToll!==undefined && dayNum(today())<=S.mossbyToll; }   // a function, since trees ask before this line runs
 function mossbyWhenFree(){ const D=S.mossbyDue; if (!D || TRIP || VISIT) return;
-  if ((mossby && !mossby.removed) || dlgState || placing || buildMode || magicMode || World.inside || ROW.on || bayOn() || scrim.classList.contains('show')){ setTimeout(mossbyWhenFree, 1500); return; }
+  if ((mossby && !mossby.removed) || dlgState || placing || buildMode || magicMode || World.inside || ROW.on || gtOn() || bayOn() || scrim.classList.contains('show')){ setTimeout(mossbyWhenFree, 1500); return; }
   spawnMossby(player.pos.clone(), D.mood); }
 function mossbyAtLoad(){ if (TRIP || VISIT || !CAN_EDIT) return;
   if (!GUEST && !S.mossbyOrchard && !S.mossbyDue && plantedTrees()>=MOSSBY_ORCHARD){ S.mossbyDue={ mood:'orchard' }; save(); }
@@ -10334,7 +10552,7 @@ function houseFrame(d){ const plan=d.plan; let x0=1e9,z0=1e9,x1=-1e9,z1=-1e9; fo
 const ownedFloors = () => { let m=1; for (const [v] of BUILD.stories) if (styleOwned('stories', v)) m=Math.max(m, v); return m; };
 function maxFloors(){ const B=buildMode, d=B.draft; let m=ownedFloors(); if (d.ext.stories>m) m=d.ext.stories; return Math.min(NFLOORS, Math.max(m, topFloor(d.plan)+1)); }
 
-function openBuild(opts){ if (ROW.on) return; if (VISIT){ toast('You can only build on your own island for now.'); Snd.fail(); return; }
+function openBuild(opts){ if (ROW.on || gtOn()) return; if (VISIT){ toast('You can only build on your own island for now.'); Snd.fail(); return; }
   if (GUEST){ toast('Guests can\'t build. Make an account to get a house.'); Snd.fail(); return; }
   if (!S.home.built){ toast('Your first house comes from a home loan.', null, '', 'Talk to Clementine at the town hall.'); Snd.fail(); return; }
   if (buildMode || dlgState) return; if (placing) endPlacing(); stopMove(); endCatchMeter(); if (Fishing.state!=='idle') reel();
@@ -11490,7 +11708,7 @@ addEventListener('keydown', e=>{ if(e.target.tagName==='INPUT'||e.target.tagName
   if (scrim.classList.contains('show')){ if (k===kb.bag && !menuOpen) closePanel(); return; }
   if (k===kb.north && !PERCH && !buildMode){ snapNorth(); return; }   // v1.81
   if (PERCH) return;   // v1.39 fixes: no bike, sled, tools or bag on the lighthouse stair or gallery
-  if (k===kb.sneak && !isTouchDevice){ if (!ROW.on) setSneak(!sneakOn); return; }   // v1.77
+  if (k===kb.sneak && !isTouchDevice){ if (!ROW.on && !gtOn()) setSneak(!sneakOn); return; }   // v1.77
   if (k===kb.tool) cycleTool(); else if (k===kb.bike) toggleBike(); else if (k===kb.sled) toggleSled(); else if (k===kb.bag && !buildMode && !placing) openBag(); });
 let keyCapture=null;   // set while Menu > Controls waits for you to press a new key
 /* v1.34: while a pop-up is up (a panel, the Friends panel, the tool or More menu, or a big announcement card),
@@ -11562,6 +11780,7 @@ function findPath(sx,sz,gx,gz,goalR,ent){
 function handleTap(cx,cy){
   if (cine || bayOn() || RACE.on) return;
   if (ROW.on){ rowTap(cx,cy); return; }   // v1.84 tap where to row
+  if (gtIsle()){ gtTap(cx,cy); return; }   // v1.151 on Gill's trip: tap the water to cast
   if (PERCH){ PERCH.tap(pickAt(cx,cy)); return; }
   if (magicMode){ magicTap(cx,cy); return; }
   if (buildMode) return;
@@ -11591,7 +11810,7 @@ function farClickHint(){}
 function interact(e, mode='tap'){ if(!ents.includes(e)) return; if (e.rag) return; player.face=Math.atan2(e.pos.x-player.pos.x, e.pos.z-player.pos.z); if(!(e instanceof Bug)) player.act=0.35; hideHint(); e.act(mode); }
 function nearestEnt(){ let best=null, bd=1e9; for(const e of ents){ if(e.removed||!e.label()||Math.abs(e.pos.y-player.pos.y)>4) continue; const d=Math.hypot(e.pos.x-player.pos.x,e.pos.z-player.pos.z); if(d<e.reach+0.3 && d<bd && entVisible(e)){ bd=d; best=e; } } return best; }
 function facingWater(){ if(World.inside) return null; for(const d of [2.5,3.5,4.5]){ const x=player.pos.x+Math.sin(player.face)*d, z=player.pos.z+Math.cos(player.face)*d; if(isFishWater(x,z)) return new THREE.Vector3(x,0,z); } return null; }
-function doAction(){ if(performance.now()<popupCool || cardsUp().length) { dismissCards(); return; } if (RACE.on){ RACE.act(); return; } if(cine||dlgState||scrim.classList.contains('show')||placing||layoutMode||buildMode||magicMode) return; if (bayOn()){ bayAct(); return; } if (ROW.on){ rowAct(); return; } if (PERCH){ PERCH.act(); return; } if (player.seat){ standUp(); return; } if(riding) setRiding(false); if (sledding){ setSled(false); return; } if(CatchMeter.bug){ resolveSwing(); return; } if(Fishing.state!=='idle'){ reel(); return; } if (knockedDown()) return; if (PARTY.tryAct()) return; const e=nearestEnt(); if(e){ stopMove(); interact(e,'manual'); return; } const w=landAimPt()||facingWater(); if(w){ castAt(w); hideHint(); } }   // v1.143 aim assist
+function doAction(){ if(performance.now()<popupCool || cardsUp().length) { dismissCards(); return; } if (RACE.on){ RACE.act(); return; } if(cine||dlgState||scrim.classList.contains('show')||placing||layoutMode||buildMode||magicMode) return; if (bayOn()){ bayAct(); return; } if (ROW.on){ rowAct(); return; } if (gtIsle()){ gtAct(); return; } if (PERCH){ PERCH.act(); return; } if (player.seat){ standUp(); return; } if(riding) setRiding(false); if (sledding){ setSled(false); return; } if(CatchMeter.bug){ resolveSwing(); return; } if(Fishing.state!=='idle'){ reel(); return; } if (knockedDown()) return; if (PARTY.tryAct()) return; const e=nearestEnt(); if(e){ stopMove(); interact(e,'manual'); return; } const w=landAimPt()||facingWater(); if(w){ castAt(w); hideHint(); } }   // v1.143 aim assist
 $('#act').addEventListener('click', e=>{ e.stopPropagation(); if(layoutMode) return; doAction(); });
 let hintHidden=false; function hideHint(){ if(hintHidden) return; hintHidden=true; $('#hint').style.opacity=0; }
 
@@ -11676,7 +11895,7 @@ const OUT_KEEP=1.2;
 let moveFrame=null;
 const following = () => !!CT().followCam && !World.inside;
 function moveYaw(pushing){ if (!pushing || !following()){ moveFrame=null; return camYaw; } if (moveFrame===null || camYawHeld) moveFrame=camYaw; return moveFrame; }
-function followCam(dt){ if (!following() || camYawHeld || player.seat || ROW.on || knockedDown()) return;
+function followCam(dt){ if (!following() || camYawHeld || player.seat || ROW.on || gtIsle() || knockedDown()) return;
   northGoal=null; camYaw += wrapA(player.obj.rotation.y+Math.PI-camYaw); }
 function camOut(face=0){ camYaw=face+clamp(wrapA(outYaw-face), -OUT_KEEP, OUT_KEEP); northGoal=null; }
 canvas.addEventListener('contextmenu', e=>e.preventDefault());
@@ -11739,6 +11958,7 @@ function updateHold(dt){ if(CT().move!=='tap') return; holdAcc+=dt; if(holdAcc<0
 /* ---------- Movement and camera ---------- */
 function movePlayer(dt,t){
   if (ROW.on){ rowMove(dt,t); return; }   // v1.84 in Gill's rowboat
+  if (gtIsle()){ gtFrame(dt,t); return; }   // v1.151 out with Gill
   if (PERCH && PERCH.move(dt,t)) return;
   if (player.seat && seatHold(dt)) return;   // v1.77 sitting or lying down
   const u=player.obj.userData; let mv=null; if(riding && (World.inside||buildMode)) setRiding(false); if (sledding && (World.inside||buildMode||!snowyEnough())) setSled(false); const speed=(riding?10.2:5.4)*(wellFed()?1.15:1); let spd=1;
@@ -11836,6 +12056,9 @@ function updateActButton(){
   if (magicMode) return;
   if (ROW.on){ const lab=(dlgState||scrim.classList.contains('show')) ? '' : rowActLabel(); if (lab!==actLabel){ actLabel=lab; if (lab){ actBtn.textContent=lab; actBtn.classList.add('show'); } else actBtn.classList.remove('show'); }   // v1.84 in the rowboat
     const rod=hasTool('rod'), hud=$('#hud'); if (hud.classList.contains('boatrod')!==rod) hud.classList.toggle('boatrod', rod);   // v1.128 with a rod in your bag the swing button casts from the boat
+    const sl=Fishing.state!=='idle' ? 'Reel' : 'Cast'; if (swingBtn.textContent!==sl){ swingBtn.textContent=sl; swingBtn.setAttribute('aria-label', sl); } return; }
+  if (gtIsle()){ const lab=gtActLabel(); if (lab!==actLabel){ actLabel=lab; if (lab){ actBtn.textContent=lab; actBtn.classList.add('show'); } else actBtn.classList.remove('show'); }   // v1.151 on Gill's trip
+    const rod=hasTool('rod') && (GT.state==='fish' || Fishing.state!=='idle'), hud=$('#hud'); if (hud.classList.contains('boatrod')!==rod) hud.classList.toggle('boatrod', rod);   // cast only once he's stopped
     const sl=Fishing.state!=='idle' ? 'Reel' : 'Cast'; if (swingBtn.textContent!==sl){ swingBtn.textContent=sl; swingBtn.setAttribute('aria-label', sl); } return; }
   const nearHome = homeFloorOf(World.inside)>=0 || (!World.inside && Math.hypot(player.pos.x-LOT.x, player.pos.z-LOT.z)<12);
   if (nearHome!==updateActButton.nh){ updateActButton.nh=nearHome; $('#bBuild').style.display=nearHome?'':'none'; }
@@ -11951,7 +12174,7 @@ function setRiding(on){
   else { if(bikeObj) player.obj.remove(bikeObj); if(u.body) u.body.position.y=0; }
   const b=$('#bBike'); if(b) b.classList.toggle('on', riding);
 }
-function toggleBike(){ if(!S.bike || bayOn() || ROW.on) return; if (sledding) setSled(false); if(World.inside){ toast('Park your bike outside first.'); return; } if(dlgState||placing||buildMode) return; setRiding(!riding); }
+function toggleBike(){ if(!S.bike || bayOn() || ROW.on || gtOn()) return; if (sledding) setSled(false); if(World.inside){ toast('Park your bike outside first.'); return; } if(dlgState||placing||buildMode) return; setRiding(!riding); }
 function bikeSpin(d){ if(bikeObj) for(const w of bikeObj.userData.wheels) w.rotation.x+=d/0.3; }
 function setBikeBtn(){
   if (!S.bike || $('#bBike')) return;
@@ -11967,7 +12190,7 @@ setTimeout(()=>{ setBikeBtn(); setSledBtn(); }, 0);
 let sledding=false, sledObj=null; const sledV=new THREE.Vector2();
 const snowyEnough = () => World.season==='winter' || weatherOverride==='snow';
 function toggleSled(){
-  if (bayOn() || ROW.on) return;
+  if (bayOn() || ROW.on || gtOn()) return;
   if (!countItem('sled')){ toast('You need a sled.'); Snd.fail(); return; }
   if (sledding){ setSled(false); return; }
   if (World.inside){ toast('Sleds are for snowy hills, not living rooms.'); return; } if (dlgState||placing||buildMode||magicMode) return;
@@ -12112,6 +12335,7 @@ const TOOL_VERBS = { axe:['Chop','Hit'], shovel:['Dig','Dig up','Hit'], net:['Ca
 function swing(){
   if (RACE.on){ RACE.swing(); return; }
   if (ROW.on){ if (Fishing.state!=='idle') reel(); else if (!(cine||dlgState||scrim.classList.contains('show'))) rowCast(); return; }   // v1.84 no tools in the rowboat, but v1.128 you can fish from it
+  if (gtIsle()){ if (Fishing.state!=='idle') reel(); else if (!(cine||dlgState||scrim.classList.contains('show'))) gtCast(); return; }   // v1.151 on Gill's trip, the same
   if (PERCH) return;   // v1.39 fixes: no tools on the lighthouse stair or gallery
   if (cine||dlgState||scrim.classList.contains('show')||placing||layoutMode||buildMode||magicMode||meBody.rag||bonkCool>0) return;
   if (player.seat){ standUp(); return; }   // v1.77
@@ -12265,7 +12489,7 @@ const lkSend = () => { const lk=S.look||''; if (lk.indexOf('~')<0) return lk; co
 const playerState = () => { const R=meBody.rag, P = R||player.seat||ROW.on ? player.obj.position : player.pos;
   const st={ lk:lkSend(), b:riding?1:0, x:+P.x.toFixed(2), z:+P.z.toFixed(2), y:+P.y.toFixed(2), f:+player.face.toFixed(2), w:player.speedFrac>0.05?1:0, in:World.inside||null };
   if (player.seat) st.st=player.seat.lie?2:1;   // v1.77 friends see you sitting or lying down
-  if (ROW.on) st.st=3;   // v1.84 or rowing
+  if (ROW.on || gtIsle()) st.st=3;   // v1.84 or rowing (v1.151 on Gill's trip friends see you in a rowboat too)
   if (R){ const q=player.obj.quaternion; st.rg=[+q.x.toFixed(3),+q.y.toFixed(3),+q.z.toFixed(3),+q.w.toFixed(3)]; st.rs=R.resting?1:0; }
   const pt=PETS.netState(); if (pt) st.pt=pt;   // v1.67 your pet, for friends to see
   return st; };
@@ -12309,7 +12533,7 @@ const RACE = createRaces({ player, remotes, BOOT, toast, dialog, dialogOpen:()=>
   get S(){ return S; }, hud:$('#hud'),
   addItem:(id)=>addItem(id), dropNear:(id,at)=>dropNear(id,at), buddies:(n)=>PARTY_BUDDIES(n),
   buildChar:(id)=>{ const r=remotes.get(id); return buildPlayer({ look:(r&&r.lk)||CH.lookCode(CH.residentLook(id,'friend')) }); },
-  partyBusy:()=>PARTY.active || PARTY.coop.some(g=>g.mine) || CATCH.mine || bayOn() || ROW.on || !!World.inside || !!PERCH || !!TRIP,
+  partyBusy:()=>PARTY.active || PARTY.coop.some(g=>g.mine) || CATCH.mine || bayOn() || ROW.on || gtOn() || !!World.inside || !!PERCH || !!TRIP,
   knockedDown:()=>knockedDown(),
   prep:()=>{ if (riding) setRiding(false); if (sledding) setSled(false); if (Fishing.state!=='idle') reel(); if (CatchMeter.bug) endCatchMeter(); stopMove(); if (player.seat) standUp(); actLabel=''; actBtn.classList.remove('show'); hideHint(); },
   borrowSky:(scn)=>{ raceSaved={ parent:player.obj.parent, pos:player.pos.clone(), rot:player.obj.rotation.y }; for (const o of [sky, stars, moon, hemi, sun, sun.target]) scn.add(o); },
@@ -12419,6 +12643,7 @@ window.__game.tether = { TQ, matCount, matTake, sortList, cookMax:r=>cookMax(r),
 window.__game.v181 = { moveYaw, followCam, snapNorth, camIn, camOut, get outYaw(){ return outYaw; }, get moveFrame(){ return moveFrame; }, OUT_KEEP };   // v1.81 test hooks
 window.__game.gfx = { low:()=>lowGfx(), set:setGfx, renderer, OUT, World, player, sun, clouds, rainGeo, snowGeo, puff, parts, COVER_CHUNKS, applyCover, streaming:()=>updateStreaming(0,0), precip:dt=>updatePrecip(dt,0) };   // v1.123 graphics Low or High (tests)
 window.__game.v1150 = { GB, incSpot, buildIncomeProps, gillRide, gillBoatFrame, refreshIncome, incOf, incEnts, applyGfx, setGfx, lowGfx, groundY, get S(){ return S; } };   // v1.150 Gill's boats (tests)
+window.__game.v1151 = { get dlg(){ return dlgState; }, closeDialog, GT, GTC, gtChoices, gtPay, bayPlan, reefStage, gtStart, gtBayStart, gtFrame, gtNext, gtHome, gtMenu, gtAct, gtActLabel, gtCast, gtCastPt, gtLeft, gtBayLeft, gtBayMenu, gtBayNext, gtBayHome, gtNav, gtIsleSpots, gtBeach, gtMooring, gtBayNav, bayGrownPatches, talkGill, rowGrid, rowWetAt, playerState, updateActButton:()=>updateActButton(), get actLabel(){ return actLabel; }, get BAYR(){ return BAYR; }, bayUpdate:(dt,t)=>bayUpdate(dt,t), bayCast, bayReel, bayTarget, exitBay, movePlayer:(dt,t)=>movePlayer(dt,t), updateFishing:(dt,t)=>updateFishing(dt,t), Fishing, fishes, reel, swing:()=>swing(), doAction:()=>doAction(), hasTool, incOf, incEnts, refreshIncome, get S(){ return S; }, get player(){ return player; }, get SY(){ return SY; }, bayOn, ITEMS };   // v1.151 Gill's guided trips (tests)
 window.__game.v1135 = { onStump, stumpDugOut, STUMP_CLEAR, trees, get ents(){ return ents; } };   // v1.135 no wild tree on a stump (tests)
 window.__game.v1138 = { LUCK, addItem, countItem, luckRoll, luckStart, luckDone, get luck(){ return SY.luck; }, relicHave, relicAttune, rollTripRelic, rollTripChart, pearlsWanted, pearlHave, pearlLuck, sailclothWanted, wantedRelics, isleQuest, RELIC_THEME };   // v1.138 bad-luck guarantee
 window.__game.v1137 = { ripeYield, Plant, Tree, plantEnts, trees, CROPS, PLANTS, get ground(){ return S.ground; } };   // v1.137 chopping and digging drop what was on the plant (tests)

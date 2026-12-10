@@ -360,6 +360,38 @@ ${note('If the islander a story favor was written for doesn\'t live on your isla
 <h3>Cay Bay</h3>
 <p><b>Row out to Cay Bay</b> takes you to the reef as before. When you row home from the bay, the boat is back at the dock.</p>
 `},
+{ id:'gilltrips', group:'island', title:'Fishing trips with Gill', html:`
+<p>Once you've funded Gill's first boat, the Dinghy (see Passive income), he'll take you out fishing in it. Talk to him on his beach and pick <b>Fishing trip</b>. He takes you to spots where fish are gathered and biting fast, and you fish from his boat while he drives.</p>
+<h3>Going out</h3>
+<ul>
+<li>You need a fishing rod in your bag. Gill won't take you without one.</li>
+<li>Pick <b>Around the island</b> or <b>Out in Cay Bay</b>. Cay Bay needs Gill's old rowboat lent to you and at least one reef patch with grown coral (see The Reef and Cay Bay).</li>
+<li>The trip is paid when you set off. If you're short, he tells you the price and you don't go. There's no limit on how many trips you take a day.</li>
+<li>Around the island, you hop into his boat where it's moored off his beach. For Cay Bay, the trip starts in the bay in his boat, the same way rowing out there does.</li>
+</ul>
+<table class="t"><tr><th>Gill's boat</th><th>Trip price</th><th>Spots around the island</th><th>Spots in Cay Bay</th><th>Fish at each spot</th><th>Top speed</th></tr>
+<tr><td>Dinghy</td><td>1,000</td><td>up to 4</td><td>up to 3</td><td>5</td><td>7 m/s</td></tr>
+<tr><td>Trawler</td><td>2,500</td><td>up to 5</td><td>up to 4</td><td>7</td><td>8.5 m/s</td></tr>
+<tr><td>Driftwood Queen</td><td>5,000</td><td>up to 6</td><td>up to 5</td><td>9</td><td>10 m/s</td></tr>
+</table>
+<h3>The spots</h3>
+<ul>
+<li>Around the island, the spots are out on the open sea between 14 and 40 m from the nearest land, at least 20 m apart. Gill picks new ones for every trip and visits them in order, nearest first.</li>
+<li>In Cay Bay, each spot is over a reef patch where coral has grown, so the number of spots is also limited by how many patches have grown coral.</li>
+<li>Gill drives the boat himself, around the land and the shallows, the whole way there. Nothing is skipped: you see the trip.</li>
+<li>When he stops, fish shadows are waiting around the boat, 3.5 to 8 m out. They are the same kinds you could catch there anyway (sea fish around the island, bay fish in the bay), in season and at their hours. With the Trawler he finds the better of two fish for each shadow, by price, and with the Driftwood Queen the best of three.</li>
+<li>These fish bite fast. They notice your line from further away, nearly always come to it, and take the bait after fewer nibbles.</li>
+</ul>
+<h3>Fishing and moving on</h3>
+<ul>
+<li>Cast with the swing button (or tap the water). You can only cast while the boat is stopped. The line lands just short of the nearest fish, the same aim as fishing from the rowboat. Catches go into your bag as usual; if the bag is full, extra finds wait on Gill's beach.</li>
+<li>The action button says <b>Gill</b>. At a spot he offers <b>Next spot</b>, <b>Take me home</b> or <b>Keep fishing</b>. Any fish still at the spot swim off when you leave.</li>
+<li>While he's driving you can ask him to <b>Take me home instead</b>. On the way home you can ask for <b>One more spot</b> if there are spots left.</li>
+<li>When a spot is fished out, he says so. At the last spot, Next spot isn't offered.</li>
+<li>Going home is a real trip too: he drives you back to his mooring and you hop out on his beach. From Cay Bay he drives back to where the bay begins and you're back on his beach.</li>
+<li>On a trip you can't use other tools, the bike, the sled or building. Friends visiting see you in a boat.</li>
+</ul>
+`},
 
 { id:'enchanting', group:'island', title:'Enchanting tools', data:'enchanting', html:`
 <p>Enchantments make a tool better at something. You learn each one once, like a plan, then put it on a tool whenever you have the ingredients. The game never shows exact strengths: only "slightly", "moderately" or "greatly increased".</p>
@@ -1262,6 +1294,7 @@ export const SUMS = {
   shops: "Every shop, what it sells, backing shopkeepers and your share of the takings",
   tools: "Tool tiers, how long they last, bags and the bike",
   rowboat: "Rowing round the island up to 100 m from land, fishing from the boat, getting out anywhere",
+  gilltrips: "Paid trips on Gill's boat to spots where the fish bite fast, around the island or in Cay Bay",
   enchanting: "Every enchantment, its cost and what it does",
   garden: "Planting, the garden editor, crops and flowers",
   crafting: "Learning woodworking and every plan",

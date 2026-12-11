@@ -1042,3 +1042,11 @@ Wendell's land editor has a new **Presets** tool: ready-made landscapes with rou
 - **Filled in under it**: a hill, waterfall or lookout fills in dug water, raised water and low ground under its raised squares, and a waterfall or lookout first levels squares raised or lowered under it, so its top sits where it shows (`featFills`). The ghost shows this, the cast saves it into the squares, and the preset's price covers it.
 - **Half price**: every island edit costs half (`MAGIC` in `content.js`, `LAND_COST`, `SEA_COST`): raise and lower 750 per terrace (was 1,500), dig water and fill 1,250 (was 2,500), land from the sea 2,000 (was 4,000), back to sea 1,250 (was 2,500). Presets and taking presets away follow, since they are priced from these. Moving buildings is unchanged.
 - Tests: `presets/t-sea.mjs`, `t-sea-reload.mjs` and `t-fill.mjs`, added to `editor-easy/run-all.sh`; tests that had the old prices written in now read `LAND_PRICES()`. Node test harness only, not played in a browser or on a phone.
+
+## v1.156: Presets have the same freedom as the square by square tools
+
+- Presets are no longer refused for being near the island's waterfall, for overlapping other presets, for reaching a bridge or a spot kept for a building or story, or for having their middle in the water. They stop only where Raise, Lower and Water stop (the dock's water, a helper's work spot going under water, land from the open sea before town hall level 2, the magic's reach), plus buildings, your lot and the isles, which presets can't bend round.
+- A preset over the waterfall's pool or lip stops the water falling, as raising or flooding those squares does, and presets are laid over the waterfall's own ground.
+- Overlapping presets: the newest hill, waterfall or lookout covers the water and beach of presets under it.
+- Tapping a preset already there offers Remove, and Place too when the preset you picked fits there.
+

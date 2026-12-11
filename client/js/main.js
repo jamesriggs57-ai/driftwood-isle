@@ -11962,12 +11962,12 @@ const magicDist = (M, d) => clamp(d, M.kind==='land'?12:(M.minD||14), M.kind==='
 addEventListener('pointerup', e=>{ if(rotPtr && e.pointerId===rotPtr.id) rotPtr=null; });
 function groundAtScreen(cx,cy){ const rect=canvas.getBoundingClientRect(); ndc.set((cx-rect.left)/rect.width*2-1, -(cy-rect.top)/rect.height*2+1); ray.setFromCamera(ndc,camera); return rayGround(ray.ray); }
 canvas.addEventListener('pointerdown', e=>{ canvas.focus(); ptrs.set(e.pointerId,{ x:e.clientX, y:e.clientY, t:performance.now(), sx:e.clientX, sy:e.clientY, held:false, btn:e.button }); if(ptrs.size===2){ const [a,b]=[...ptrs.values()]; pinch0=Math.hypot(a.x-b.x,a.y-b.y); dist0=camDist; twist0=Math.atan2(b.y-a.y,b.x-a.x); yaw0=camYaw; if(placing) placing.drag=null;
-    const M=magicView3(); if (M){ M.yaw0=M.yaw; M.mid=[(a.x+b.x)/2,(a.y+b.y)/2]; if (M.kind==='land'){ if (M.stroke) strokeDrop(M); for (const q of ptrs.values()) q.nopaint=true; } } }   // v1.136 a second finger: that's moving the view, not painting
+    const M=magicView3(); if (M){ M.yaw0=M.yaw; M.mid=[(a.x+b.x)/2,(a.y+b.y)/2]; M.two=twoStart(a,b,M); if (M.kind==='land'){ if (M.stroke) strokeDrop(M); for (const q of ptrs.values()) q.nopaint=true; } } }   // v1.136 a second finger: that's moving the view, not painting
   if (buildMode && ptrs.size===1 && buildMode.brush && buildMode.view==='out'){ buildMode.stroke=new Set(); mossPaintAt(e.clientX,e.clientY); }
   if (buildMode && ptrs.size===2){ const [a,b]=[...ptrs.values()]; buildMode.mid=[(a.x+b.x)/2,(a.y+b.y)/2]; buildMode.stroke=null; }
   if (placing && ptrs.size===1 && !dlgState){ const g=groundAtScreen(e.clientX,e.clientY); if(g){ const m=placing.m.position; const near = placing.mode==='grid' ? onGridPatch(g.x, g.z) : Math.hypot(g.x-m.x,g.z-m.z)<2.2; placing.drag={ id:e.pointerId, ox:near?m.x-g.x:0, oz:near?m.z-g.z:0 }; placing.dragged=false; } } });
-canvas.addEventListener('pointermove', e=>{ const p=ptrs.get(e.pointerId); if(!p){ if (magicMode && magicMode.kind==='land' && e.pointerType==='mouse' && !rotPtr) landCursor(e.clientX,e.clientY); return; } const px=p.x; p.x=e.clientX; p.y=e.clientY; if(ptrs.size===2){ const [a,b]=[...ptrs.values()]; const pd=Math.hypot(a.x-b.x,a.y-b.y); if(buildMode){ const B=buildMode; if(p.pd) B.dist=clamp(B.dist*p.pd/pd,6,140); p.pd=pd; const mid=[(a.x+b.x)/2,(a.y+b.y)/2]; if (B.mid) buildPan(mid[0]-B.mid[0], mid[1]-B.mid[1]); B.mid=mid; } else if(magicMode){ const M=magicMode, V=magicView3(); if(p.pd) M.dist=V ? magicDist(M, M.dist*p.pd/pd) : clamp(M.dist*p.pd/pd,M.minD||14,60); p.pd=pd;
-    if (V){ let da=Math.atan2(b.y-a.y,b.x-a.x)-twist0; da=Math.atan2(Math.sin(da),Math.cos(da)); M.yaw=(M.yaw0||0)-da; const mid=[(a.x+b.x)/2,(a.y+b.y)/2]; if (M.mid) magicPan(mid[0]-M.mid[0], mid[1]-M.mid[1]); M.mid=mid; } } else { camDist=clamp(dist0*pinch0/pd,11,36); let da=Math.atan2(b.y-a.y,b.x-a.x)-twist0; da=Math.atan2(Math.sin(da),Math.cos(da)); camYaw=yaw0-da; } return; }
+canvas.addEventListener('pointermove', e=>{ const p=ptrs.get(e.pointerId); if(!p){ if (magicMode && magicMode.kind==='land' && e.pointerType==='mouse' && !rotPtr) landCursor(e.clientX,e.clientY); return; } const px=p.x; p.x=e.clientX; p.y=e.clientY; if(ptrs.size===2){ const [a,b]=[...ptrs.values()]; const pd=Math.hypot(a.x-b.x,a.y-b.y); if(buildMode){ const B=buildMode; if(p.pd) B.dist=clamp(B.dist*p.pd/pd,6,140); p.pd=pd; const mid=[(a.x+b.x)/2,(a.y+b.y)/2]; if (B.mid) buildPan(mid[0]-B.mid[0], mid[1]-B.mid[1]); B.mid=mid; } else if(magicMode){ const M=magicMode, V=magicView3(); if(p.pd && !V) M.dist=clamp(M.dist*p.pd/pd,M.minD||14,60); p.pd=pd;
+    if (V){ twoMove(M, a, b, pd); const mid=[(a.x+b.x)/2,(a.y+b.y)/2]; if (M.mid) magicPan(mid[0]-M.mid[0], mid[1]-M.mid[1]); M.mid=mid; } } else { camDist=clamp(dist0*pinch0/pd,11,36); let da=Math.atan2(b.y-a.y,b.x-a.x)-twist0; da=Math.atan2(Math.sin(da),Math.cos(da)); camYaw=yaw0-da; } return; }
   if (buildMode && ptrs.size===1){ const B=buildMode, py=p.py??p.sy; p.py=e.clientY;
     if (B.brush && B.view==='out') mossPaintAt(e.clientX,e.clientY);
     else if (B.view==='out'){ B.yaw -= (e.clientX-px)*0.008; B.pitch=clamp(B.pitch+(e.clientY-py)*0.004,0.12,1.4); }
@@ -11985,7 +11985,24 @@ canvas.addEventListener('pointermove', e=>{ const p=ptrs.get(e.pointerId); if(!p
       if (p.mg){ const g=groundAtScreen(e.clientX,e.clientY); if(g){ if (magicMode.kind==='garden') GE.drag(g); else magicPlace(g.x,g.z,true); } } else magicPan(e.clientX-px, e.clientY-py); p.held=true; } return; }
   if (e.pointerType==='mouse' && ptrs.size===1 && !(placing && placing.drag) && Math.hypot(p.x-p.sx,p.y-p.sy)>5){ camYaw-=(e.clientX-px)*0.008; lookDragT=performance.now(); p.held=true; return; }   // computer: drag to look around
   if (placing && placing.drag && placing.drag.id===e.pointerId && Math.hypot(p.x-p.sx,p.y-p.sy)>4){ const g=groundAtScreen(e.clientX,e.clientY); if(g){ const x=g.x+placing.drag.ox, z=g.z+placing.drag.oz; placing.m.position.set(x, World.inside?0:groundY(x,z), z); placing.dragged=true; p.held=true; checkPlace(); } } });
-function endPtr(e){ const p=ptrs.get(e.pointerId); if(!p) return; ptrs.delete(e.pointerId); if (magicMode){ if (ptrs.size<2) magicMode.mid=null; if (magicMode.kind==='land' && magicMode.stroke && ptrs.size===0) strokeEnd(magicMode); } if (p.mg && magicMode && magicMode.kind==='move' && magicMode.at) magicPlace(magicMode.at[0], magicMode.at[1]);   // v1.49 a drag that ends a little off slides to a spot that fits
+/* v1.153 two fingers in the island editor and when moving a building: a slide stays a slide. On a phone the fingers drift apart
+   and twist a little as they slide, and before this every bit of that zoomed and turned the view, so it zoomed and turned
+   instead of sliding, and jumped (each finger's zoom also counted the other finger's movement). Now the view slides with
+   the fingers from the start; it only zooms once they spread or pinch clearly (by about a fifth), and only turns once they
+   twist clearly (about 20 degrees). Twice that once the fingers have slid a fair way first, since that is a slide. Zoom
+   and turn then follow the fingers from where they began, with no jump. */
+const TWO_ZOOM=Math.log(1.2), TWO_TURN=0.35, TWO_SLID=40;
+function twoStart(a,b,M){ const d=Math.hypot(a.x-b.x,a.y-b.y)||1, ang=Math.atan2(b.y-a.y,b.x-a.x);
+  return { d0:d, a0:ang, mid0:[(a.x+b.x)/2,(a.y+b.y)/2], zoom:null, turn:null, slid:false }; }
+function twoMove(M, a, b, pd){ const G=M.two; if (!G) return; pd=pd||1;
+  const ang=Math.atan2(b.y-a.y,b.x-a.x), wrap=v=>Math.atan2(Math.sin(v),Math.cos(v)), mid=[(a.x+b.x)/2,(a.y+b.y)/2];
+  if (!G.zoom && !G.turn && Math.hypot(mid[0]-G.mid0[0], mid[1]-G.mid0[1])>TWO_SLID) G.slid=true;
+  const k=G.slid?2:1;
+  if (!G.zoom && Math.abs(Math.log(pd/G.d0))>TWO_ZOOM*k) G.zoom={ d:pd, dist:M.dist };
+  if (!G.turn && Math.abs(wrap(ang-G.a0))>TWO_TURN*k) G.turn={ a:ang, yaw:M.yaw||0 };
+  if (G.zoom) M.dist=magicDist(M, G.zoom.dist*G.zoom.d/pd);
+  if (G.turn) M.yaw=G.turn.yaw-wrap(ang-G.turn.a); }
+function endPtr(e){ const p=ptrs.get(e.pointerId); if(!p) return; ptrs.delete(e.pointerId); if (magicMode){ if (ptrs.size<2){ magicMode.mid=null; magicMode.two=null; } if (magicMode.kind==='land' && magicMode.stroke && ptrs.size===0) strokeEnd(magicMode); } if (p.mg && magicMode && magicMode.kind==='move' && magicMode.at) magicPlace(magicMode.at[0], magicMode.at[1]);   // v1.49 a drag that ends a little off slides to a spot that fits
   const moved=Math.hypot(p.x-p.sx,p.y-p.sy), dt=performance.now()-p.t;
   const tap = ptrs.size===0 && !p.held && !p.nopaint && moved<14 && dt<450 && !layoutMode;   // v1.149 a finger that was part of a pinch never taps
   if (tap && dlgState){ if (!dlgChoices.children.length) advanceDialog(); }

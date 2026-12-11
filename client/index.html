@@ -347,6 +347,9 @@ body.compact #bMore{display:flex;position:relative}
 #hud:has(>.mgMine.show) #northBtn{top:calc(env(safe-area-inset-top) + var(--mgH,64px) + 74px)}
 #hud:has(>.mgMine.show) #picks{top:calc(env(safe-area-inset-top) + var(--mgH,64px) + 76px)}
 #hud.turned:has(>.mgMine.show) #picks{top:calc(env(safe-area-inset-top) + var(--mgH,64px) + 120px)}
+/* v1.152 island editor Preview: only the island shows, plus one button to go back to editing */
+body.lgPreview #hud,body.lgPreview #magicBar,body.lgPreview #bView,body.lgPreview #toasts,body.lgPreview .floatTxt,body.lgPreview #invTip{display:none!important}
+#lgPrevExit{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(18px + env(safe-area-inset-bottom));z-index:30;padding:10px 20px;font-size:16px;opacity:.92}
 </style>
 <script>try{ if (sessionStorage.getItem('dw-magic') || sessionStorage.getItem('dw-portal')){ document.documentElement.classList.add('magicret'); setTimeout(function(){ document.documentElement.classList.remove('magicret'); }, 12000); } }catch(e){}</script>
 </head>

@@ -1223,32 +1223,69 @@ refreshFalls();
 /* v1.145 raised water: the surface of each raised pond or river square, and a sheet of falling water (with foam at the
    bottom) on every edge where it meets lower ground or lower water. Built from TV, so the editor's preview shows it too. */
 const WL_G = new THREE.Group(); WL_G.name='raisedWater'; OUT.add(WL_G);
-const wlSurfMat = (()=>{ const m=poolWaterMat.clone(); m.roughness=0.18; return m; })();
-const wlFallMat = new THREE.MeshBasicMaterial({ map:fallTex, color:0xe6f8ff, transparent:true, opacity:0.9, side:THREE.DoubleSide, depthWrite:false });
-const wlFoamMat = new THREE.MeshBasicMaterial({ color:0xffffff, transparent:true, opacity:0.5, depthWrite:false });
-let WL_FALLS=[];   // the drops, for tests: { x, z, top, bot }
-// how high the water or ground is just over one edge of square i,j (a,b: which edge)
-function wlBeyond(i, j, a, b){ const n=TV[(i+a)+','+(j+b)];
-  if (n && n.w) return n.wl ? wlTop(n.wl) : -0.02;
-  let lo=1e9; for (const t of [0.2,0.5,0.8]){ const x=a ? (a>0?(i+1)*TC+0.5:i*TC-0.5) : (i+t)*TC, z=b ? (b>0?(j+1)*TC+0.5:j*TC-0.5) : (j+t)*TC; lo=Math.min(lo, rawHeight(x,z)); }
-  return Math.max(lo, -0.02); }
+// v1.152 less glossy than a pond (at 0.18 a whole square near a lamp lit up white, like a sheet of glass)
+const wlSurfMat = (()=>{ const m=poolWaterMat.clone(); m.roughness=0.55; return m; })();
+/* v1.152 the falling water and its foam are lit like everything else (they no longer glow white at night), the sheet curls
+   over the lip, and the foam is a soft patch that fades out instead of a flat white board. */
+const wlFallMat = new THREE.MeshStandardMaterial({ map:fallTex, color:0xd4ecf8, transparent:true, opacity:0.88, roughness:0.35, metalness:0, side:THREE.DoubleSide, depthWrite:false, emissive:0x1c3442, emissiveIntensity:0.35 });
+const wlFoamTex = (()=>{ const cv=document.createElement('canvas'); cv.width=64; cv.height=64; const x=cv.getContext('2d');
+  const g=x.createLinearGradient(0,0,0,64); g.addColorStop(0,'rgba(255,255,255,0.95)'); g.addColorStop(0.35,'rgba(255,255,255,0.55)'); g.addColorStop(1,'rgba(255,255,255,0)'); x.fillStyle=g; x.fillRect(0,0,64,64);
+  const r=mulberry32(11); x.globalCompositeOperation='destination-out'; for (let i=0;i<40;i++){ x.fillStyle=`rgba(0,0,0,${0.2+r()*0.4})`; x.beginPath(); x.arc(r()*64, 10+r()*54, 2+r()*5, 0, Math.PI*2); x.fill(); }
+  const t=new THREE.CanvasTexture(cv); t.wrapS=THREE.RepeatWrapping; t.wrapT=THREE.ClampToEdgeWrapping; return t; })();
+const wlFoamMat = new THREE.MeshStandardMaterial({ map:wlFoamTex, color:0xffffff, transparent:true, opacity:0.75, roughness:0.6, metalness:0, depthWrite:false, emissive:0x22323c, emissiveIntensity:0.3 });
+let WL_FALLS=[];   // the drops, for tests: { x, z, top, bot, dir, len } (one for each run of falling water along an edge)
+/* What is just over one edge of square i,j (a,b: which edge), at a fraction t along it: the water's surface if the next square
+   is water, or else the ground 0.6 m out. Read along the edge, so a bank that is high in the middle and drops away at a corner
+   (the next terrace down) is seen as it is, not as one low number for the whole side. */
+const WL_SEG = 5;   // half a meter each, the ground's own grid step
+function wlBeyondAt(i, j, a, b, t){ const n=TV[(i+a)+','+(j+b)];
+  if (n && n.w) return { y:n.wl ? wlTop(n.wl) : -0.02, wet:true };
+  let lo=1e9; for (const o of [0.15,0.6]){ const x=a ? (a>0?(i+1)*TC+o:i*TC-o) : (i+t)*TC, z=b ? (b>0?(j+1)*TC+o:j*TC-o) : (j+t)*TC; lo=Math.min(lo, rawHeight(x,z)); }
+  return { y:Math.max(lo, -0.02), wet:lo<-0.15 }; }
+// the ground 0.45 m out stays above the surface from one end of a stretch to the other (so a surface reaching under it is hidden)
+function wlBuried(i, j, a, b, t0, t1, y){ for (const t of [t0+0.02, (t0+t1)/2, t1-0.02]) if (!wlUnder(i, j, a, b, t, y)) return false; return true; }
+function wlUnder(i, j, a, b, t, y){ const x=a ? (a>0?(i+1)*TC+0.45:i*TC-0.45) : (i+t)*TC, z=b ? (b>0?(j+1)*TC+0.45:j*TC-0.45) : (j+t)*TC; return rawHeight(x,z)>=y+0.02; }
+// the bank stays up for half a meter past an end of a stretch (dir -1: past its start, 1: past its end)
+const wlEndHeld = (i, j, a, b, t, dir, y) => [0, 0.25, 0.5].every(d=>wlUnder(i, j, a, b, t+dir*d/TC, y));
+/* For each raised water square: its surface, reaching under the bank only where there is a bank (so it never sticks out
+   over a drop), and along every stretch of edge where what lies beyond is lower, a sheet of water that curls over the lip and
+   falls to it, with foam where it lands in water. */
 function buildRaisedWater(){
   while (WL_G.children.length){ const c=WL_G.children[0]; WL_G.remove(c); c.geometry.dispose(); }
   WL_FALLS=[]; if (!TERRA_ANY) return;
-  const sp=[], fp=[], fu=[], op=[], quad=(arr, a, b, c, d)=>arr.push(...a,...b,...c, ...a,...c,...d);
+  const sp=[], fp=[], fu=[], op=[], ou=[], quad=(arr, a, b, c, d)=>arr.push(...a,...b,...c, ...a,...c,...d), quv=(arr,a,b,c,d)=>arr.push(...a,...b,...c, ...a,...c,...d);
   for (const k in TV){ const c=TV[k]; if (!c || !c.w || !c.wl) continue; const [i,j]=k.split(',').map(Number), y=wlTop(c.wl);
-    const ex={}; for (const [a,b] of [[1,0],[-1,0],[0,1],[0,-1]]){ const n=TV[(i+a)+','+(j+b)]; ex[a+','+b] = (n && n.w) ? 0.02 : 0.45; }   // under the bank on dry sides, so no gap shows
-    const x0=i*TC-ex['-1,0'], x1=(i+1)*TC+ex['1,0'], z0=j*TC-ex['0,-1'], z1=(j+1)*TC+ex['0,1'];
+    const x0=i*TC, x1=(i+1)*TC, z0=j*TC, z1=(j+1)*TC;
     quad(sp, [x0,y,z0], [x0,y,z1], [x1,y,z1], [x1,y,z0]);
-    for (const [a,b] of [[1,0],[-1,0],[0,1],[0,-1]]){ const bot=wlBeyond(i,j,a,b); if (bot>y-0.15) continue;
-      // the edge, a hand's width out from the square, from one end to the other
-      const ex0 = a ? (a>0?(i+1)*TC:i*TC)+a*0.06 : i*TC, ex1 = a ? ex0 : (i+1)*TC, ez0 = b ? (b>0?(j+1)*TC:j*TC)+b*0.06 : j*TC, ez1 = b ? ez0 : (j+1)*TC, h=y-bot;
-      quad(fp, [ex0,y+0.02,ez0], [ex1,y+0.02,ez1], [ex1,bot-0.05,ez1], [ex0,bot-0.05,ez0]); fu.push(0,0, 1,0, 1,h/1.6, 0,0, 1,h/1.6, 0,h/1.6);
-      const fx0=Math.min(ex0,ex0+a*1.1), fx1=Math.max(ex1,ex1+a*1.1), fz0=Math.min(ez0,ez0+b*1.1), fz1=Math.max(ez1,ez1+b*1.1), fy=bot+0.04;
-      quad(op, [fx0,fy,fz0], [fx0,fy,fz1], [fx1,fy,fz1], [fx1,fy,fz0]);
-      WL_FALLS.push({ x:(ex0+ex1)/2, z:(ez0+ez1)/2, top:y, bot }); } }
+    for (const [a,b] of [[1,0],[-1,0],[0,1],[0,-1]]){
+      const n=TV[(i+a)+','+(j+b)], nWet=!!(n && n.w);
+      // the edge from P(0) to P(1), and out = the way across it
+      const P=(t,o)=> a ? [ (a>0?x1:x0)+a*o, (j+t)*TC ] : [ (i+t)*TC, (b>0?z1:z0)+b*o ];
+      // each stretch is a bank (the ground beyond rises over the surface: the surface reaches 0.45 m under it, so no gap shows),
+      // or a fall (anything lower beyond it, down to a little spill at a corner where the bank drops away), or level water
+      const segs=[]; for (let s=0;s<WL_SEG;s++){ const t0=s/WL_SEG, t1=(s+1)/WL_SEG, bank=!nWet && wlBuried(i,j,a,b,t0,t1,y);
+        if (bank){ segs.push({ t0, t1, bank, fall:false }); continue; }   // (a bank needs nothing more read, which keeps this quick)
+        const q=wlBeyondAt(i,j,a,b,(t0+t1)/2); segs.push({ t0, t1, bot:q.y, wet:q.wet, bank, fall:nWet ? q.y<y-0.15 : q.y<y-0.04 }); }
+      const under=g=>!g.fall && (g.bank || nWet);
+      for (let s=0;s<WL_SEG;){ if (!under(segs[s])){ s++; continue; } let e=s; while (e+1<WL_SEG && under(segs[e+1])) e++;
+        // where the bank drops away just past an end of the stretch, the part under it stops half a meter short, so it can't poke out
+        const ex=nWet ? 0.02 : 0.45, t0=segs[s].t0, t1=segs[e].t1, half=(t1-t0)/2, in0=!nWet && !wlEndHeld(i,j,a,b,t0,-1,y) ? Math.min(half, 0.5/TC) : 0, in1=!nWet && !wlEndHeld(i,j,a,b,t1,1,y) ? Math.min(half, 0.5/TC) : 0;
+        const A=P(t0+in0,0), B=P(t1-in1,0), C=P(t1-in1,ex), D=P(t0+in0,ex);
+        quad(sp, [A[0],y,A[1]], [D[0],y,D[1]], [C[0],y,C[1]], [B[0],y,B[1]]); s=e+1; }
+      // runs of falling water
+      for (let s=0;s<WL_SEG;){ if (!segs[s].fall){ s++; continue; } let e=s; while (e+1<WL_SEG && segs[e+1].fall && Math.abs(segs[e+1].bot-segs[s].bot)<0.3) e++;
+        const t0=segs[s].t0, t1=segs[e].t1, bot=Math.min(...segs.slice(s,e+1).map(g=>g.bot)), h=y-bot, wet=segs.slice(s,e+1).some(g=>g.wet), u0=t0*TC, u1=t1*TC;
+        // the profile across the edge: over the lip, then down, a little further out at the bottom
+        // (a short spill at a corner, where the bank beside a fall drops away, runs straight down the side, close to it)
+        const lip=Math.min(0.3, h*0.25), kk=(t1-t0)*TC<=0.5 ? 0.12 : clamp(h/1.2,0.15,1), prof=[[0.0,y+0.03],[0.1*kk,y+0.01],[0.18*kk,y-lip*0.5],[0.24*kk,y-lip],[(0.28+Math.min(0.25,h*0.04))*kk,bot-0.06]];
+        let v=0; for (let r=0;r<prof.length-1;r++){ const [o0,y0]=prof[r], [o1,y1]=prof[r+1], A=P(t0,o0), B=P(t1,o0), C=P(t1,o1), D=P(t0,o1), dv=Math.hypot(o1-o0,y1-y0)/1.6;
+          quad(fp, [A[0],y0,A[1]], [B[0],y0,B[1]], [C[0],y1,C[1]], [D[0],y1,D[1]]); quv(fu, [u0,v],[u1,v],[u1,v+dv],[u0,v+dv]); v+=dv; }
+        if (wet){ const fy=bot+0.035, o0=0.12, o1=1.05, w0=t0+Math.min(0.06,(t1-t0)/4), w1=t1-Math.min(0.06,(t1-t0)/4), A=P(w0,o0), B=P(w1,o0), C=P(w1,o1), D=P(w0,o1);
+          quad(op, [A[0],fy,A[1]], [B[0],fy,B[1]], [C[0],fy,C[1]], [D[0],fy,D[1]]); quv(ou, [w0*TC/1.2,0],[w1*TC/1.2,0],[w1*TC/1.2,1],[w0*TC/1.2,1]); }
+        const m=P((t0+t1)/2, 0.06); WL_FALLS.push({ x:+m[0].toFixed(2), z:+m[1].toFixed(2), top:y, bot, dir:[a,b], len:+((t1-t0)*TC).toFixed(2) });
+        s=e+1; } } }
   const mesh=(pos, mat, uv)=>{ if (!pos.length) return; const g=new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos,3)); if (uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(uv,2)); g.computeVertexNormals(); const m=new THREE.Mesh(g, mat); m.castShadow=false; m.receiveShadow=mat===wlSurfMat; WL_G.add(m); return m; };
-  mesh(sp, wlSurfMat); mesh(fp, wlFallMat, fu); const o=mesh(op, wlFoamMat); if (o) o.renderOrder=2; }
+  mesh(sp, wlSurfMat); const f=mesh(fp, wlFallMat, fu); if (f) f.renderOrder=1; const o=mesh(op, wlFoamMat, ou); if (o) o.renderOrder=2; }
 buildRaisedWater();
 /* v1.145 the ground each building stands on, as squares of the land editor: the flat ground it was given round its
    middle, its walls, its front door, and for your house the whole lot. Raising or lowering any of a building's squares
@@ -1291,7 +1328,7 @@ function buildDecks(groups=structGroups()){
     DECK_G.add(g); } }
 buildDecks();
 function updateFalls(dt,t){
-  if (WL_FALLS.length){ wlFoamMat.opacity=0.42+Math.sin(t*6)*0.1; if (!fallFX.length) fallTex.offset.y-=dt*1.7; }
+  if (WL_FALLS.length){ wlFoamMat.opacity=0.68+Math.sin(t*6)*0.08; wlFoamTex.offset.x+=dt*0.05; if (!fallFX.length) fallTex.offset.y-=dt*1.7; }
   if (!fallFX.length) return; fallTex.offset.y-=dt*1.7;
   for (const fx of fallFX){ fx.splash.scale.setScalar(1+Math.sin(t*5)*0.06); fx.splash.material.opacity=0.45+Math.sin(t*7)*0.1;
     for (const m of fx.mist){ const p=(m.userData.ph+t*0.35)%1; m.position.set(Math.sin(m.userData.ph*40)*1.3, 0.2+p*2.4, 0.2-p*0.9); m.scale.setScalar(0.6+p*1.4); m.material.opacity=0.32*Math.sin(p*Math.PI); } }
@@ -7110,7 +7147,7 @@ function startMagic(kind, key, o={}){
   renderMagicBar();
 }
 function endMagic(keep){ if (!magicMode) return; const M=magicMode; if (M.kind==='garden') GE.cleanup();
-  if (M.kind==='land'){ M.stroke=null; for (const g of [M.marks, M.grid, M.cursor]) if (g){ scene.remove(g); clearGroup(g); } if (!keep) previewRestore(M); }   // v1.136 a cast keeps the preview: the spell settles from it
+  if (M.kind==='land'){ M.stroke=null; if (M.preview){ M.preview=null; landPreviewOff(); } for (const g of [M.marks, M.grid, M.cursor]) if (g){ scene.remove(g); clearGroup(g); } if (!keep) previewRestore(M); }   // v1.136 a cast keeps the preview: the spell settles from it
   if (M.hid && !keep) for (const e of M.hid) e.obj.visible=true; if (M.ghost) scene.remove(M.ghost); if (M.grid) scene.remove(M.grid); if (!keep){ if (M.marks) scene.remove(M.marks); if (M.bghost) scene.remove(M.bghost); } magicMode=null; $('#magicBar').classList.remove('show'); renderViewBar(); if (!cine) $('#hud').classList.remove('magic'); }
 // the building entity for a place key
 function bldObj(key){ if (key.startsWith('inc:')){ const E=incEnts[key.slice(4)]; return E ? E.props : null; }
@@ -7536,7 +7573,7 @@ function landTap(x,z){ const M=magicMode; if (!M || M.kind!=='land' || M.tool===
 function landUndo(redo){ const M=magicMode; if (!M || M.kind!=='land' || M.stroke) return; const p = redo ? TFC.redo(M.hist, M.pend) : TFC.undo(M.hist, M.pend); if (!p) return; M.pend=p; Snd.click(); if (!M.showPlan) setShowPlan(M, true); landFlush(M); }
 function landClear(){ const M=magicMode; if (!M || M.kind!=='land' || M.stroke || !Object.keys(M.pend).length) return;   // no question asked: Undo brings it all back
   TFC.record(M.hist, M.pend); M.pend={}; Snd.swoosh(); toast('Plan cleared. Undo brings it back.'); landFlush(M); }
-function setShowPlan(M, on){ if (M.showPlan===on) return; M.showPlan=on; previewApply(M, null, on); previewBridges(M); M.marks.visible=on; M.stranded=strandedNow(M); renderMagicBar(); }
+function setShowPlan(M, on){ if (M.showPlan===on) return; M.showPlan=on; previewApply(M, null, on); previewBridges(M); M.marks.visible=on && !M.preview; M.stranded=strandedNow(M); renderMagicBar(); }
 // leaving without casting: if there's a plan, check first
 function landCancel(sure){ const M=magicMode; if (!M) return;
   if (M.kind==='land' && !sure && Object.keys(M.pend).length){ $('#magicBar').classList.remove('show'); renderViewBar();
@@ -7544,6 +7581,7 @@ function landCancel(sure){ const M=magicMode; if (!M) return;
   Snd.click(); const back=M.back; endMagic(); backInside(back); }
 // keys while shaping the land: Ctrl+Z undo, Ctrl+Shift+Z or Ctrl+Y redo, Escape leaves. Everything else is held for the camera.
 function landKey(k, e){ const M=magicMode; if (!M || M.kind!=='land') return false;
+  if (M.preview && (k==='escape' || (e.ctrlKey||e.metaKey))){ if (k==='escape' && !e.repeat) landPreview(M, false); return true; }   // v1.152 Esc leaves the preview, not the editor
   if ((e.ctrlKey||e.metaKey) && (k==='z' || k==='y')){ e.preventDefault(); if (!e.repeat) landUndo(k==='y' || e.shiftKey); return true; }
   if (k==='escape'){ if (!e.repeat) landCancel(); return true; }
   keys[k]=true; return true; }
@@ -7582,7 +7620,7 @@ function landBar(M, bar){
   const castBtn=`<button class="btn" id="mgOk" ${!n||short?'disabled':''}>Cast${n?' '+fmt(cost):''}</button>`;
   bar.classList.toggle('slim', !!M.barHidden);
   if (M.barHidden){   // folded down: just enough to keep painting
-    bar.innerHTML=`<div class="row1">${sel}${brush}<button class="tool sm" id="lgUndo" ${M.hist.undo.length?'':'disabled'}>Undo</button><button class="tool sm on" id="lgHide">Show</button>${castBtn}<button class="btn alt" id="mgNo" style="display:none">Cancel</button></div>`; }
+    bar.innerHTML=`<div class="row1">${sel}${brush}<button class="tool sm" id="lgUndo" ${M.hist.undo.length?'':'disabled'}>Undo</button><button class="tool sm" id="lgPrev">Preview</button><button class="tool sm on" id="lgHide">Show</button>${castBtn}<button class="btn alt" id="mgNo" style="display:none">Cancel</button></div>`; }
   else {
     const parts=[[C.up,'raised'],[C.down,'lowered'],[C.pond+C.river,'water'],[C.fill,'filled in'],[C.land,'new land'],[C.sea,'back to sea']].filter(a=>a[0]).map(([v,w])=>`${v} ${w}`);
     const plan = n ? `${n} square${n>1?'s':''}: ${parts.join(', ')} · <b>${fmt(cost)} clams</b>${off?` <span class="muted">(voucher ${fmt(off)} off)</span>`:''}`
@@ -7590,7 +7628,7 @@ function landBar(M, bar){
     const pr = M.tool==='raise' ? ` ${fmt(P.raise)} clams a terrace, ${fmt(P.fill)} to fill water, ${fmt(P.land)} for land from the sea.` : M.tool==='lower' ? ` ${fmt(P.lower)} clams a terrace, ${fmt(P.water)} when it turns to water.` : M.tool==='water' ? ` ${fmt(P.water)} clams a square.` : '';
     const aside = n && M.aside ? `<br><span class="muted">${M.aside===1?'One of your things is':M.aside+' of your things are'} in the way of the water. Wendell sets ${M.aside===1?'it':'them'} down nearby, or in your bag.</span>` : '';
     const warn = short ? `You have ${fmt(S.clams)} clams.` : '';
-    bar.innerHTML=`<div class="row1">${sel}${brush}<button class="tool sm" id="lgHide">Hide</button></div>
+    bar.innerHTML=`<div class="row1">${sel}${brush}<button class="tool sm" id="lgPrev">Preview</button><button class="tool sm" id="lgHide">Hide</button></div>
       <div class="row3"><button class="tool sm" id="lgUndo" ${M.hist.undo.length?'':'disabled'}>Undo</button><button class="tool sm" id="lgRedo" ${M.hist.redo.length?'':'disabled'}>Redo</button><button class="tool sm" id="lgClear" ${n?'':'disabled'}>Clear all</button><button class="tool sm${M.showPlan?'':' on'}" id="lgShow" ${n?'':'disabled'}>${M.showPlan?'Before':'After'}</button></div>
       <div class="row2"><div class="msg">${plan}${aside}<br><span class="muted">${LAND_HINT[M.tool]}${pr}</span>${warn?`<br><span style="color:#c0503a">${warn}</span>`:''}</div><button class="btn alt" id="mgNo">Cancel</button>${castBtn}</div>`;
     $('#lgRedo').onclick=()=>landUndo(true); $('#lgClear').onclick=()=>landClear(); $('#lgShow').onclick=()=>{ Snd.click(); setShowPlan(M, !M.showPlan); }; }
@@ -7599,7 +7637,23 @@ function landBar(M, bar){
   $('#lgBm').onclick=()=>step(-1); $('#lgBp').onclick=()=>step(1);
   $('#lgUndo').onclick=()=>landUndo(false);
   $('#lgHide').onclick=()=>{ M.barHidden=!M.barHidden; Snd.click(); renderMagicBar(); };
+  $('#lgPrev').onclick=()=>{ Snd.click(); landPreview(M, true); };
 }
+/* v1.152 Preview: the island just as the plan would leave it, with nothing of the editor on top. The grid, the colored outlines,
+   the brush square, the bar, the view buttons, the warnings and the rest of the screen's buttons all go; one finger slides the
+   view, two fingers (or the mouse and keys, as usual) turn, tilt and zoom it, and nothing gets painted. "Back to editing"
+   (or Esc) brings everything back as it was, with the same tool and brush. */
+let lgPrevBtn=null;
+function landPreview(M, on){ if (!M || M.kind!=='land' || !!M.preview===!!on) return;
+  if (on){ if (M.stroke) strokeEnd(M); M.preview={ tool:M.tool, show:M.showPlan }; if (!M.showPlan) setShowPlan(M, true); landFlush(M); M.tool='look';
+    for (const g of [M.grid, M.marks, M.cursor]) if (g) g.visible=false; if (M.cursor) clearGroup(M.cursor);
+    document.body.classList.add('lgPreview');
+    if (!lgPrevBtn){ lgPrevBtn=document.createElement('button'); lgPrevBtn.id='lgPrevExit'; lgPrevBtn.className='btn'; lgPrevBtn.textContent='Back to editing'; document.body.appendChild(lgPrevBtn);
+      lgPrevBtn.onclick=e=>{ e.preventDefault(); Snd.click(); landPreview(magicMode, false); }; }
+    lgPrevBtn.style.display=''; }
+  else { const p=M.preview; M.preview=null; M.tool=p.tool; for (const g of [M.grid, M.cursor]) if (g) g.visible=true; if (M.marks) M.marks.visible=M.showPlan;
+    landPreviewOff(); if (!p.show) setShowPlan(M, false); renderMagicBar(); } }
+function landPreviewOff(){ document.body.classList.remove('lgPreview'); if (lgPrevBtn) lgPrevBtn.style.display='none'; }
 /* Casting (v1.3). First Wendell shows you the whole plan and asks if that's it. Then the spell plays out right there
    on the island: he pops in, the building lifts off as a glowing orb and lands at its new spot, or the land rumbles
    and rises, sinks or fills with water square by square. Then a lilac shimmer, the island reloads behind it,
@@ -12581,7 +12635,7 @@ function runWorldSync(){
 }
 window.__game = { v113:{ HOLI, refreshPlazaMid, buildPlaza, festDay, festOn, festLevel, eventTalk, holidayShelf, holidayPresent, holidayGift, refreshFest, get plazaMid(){ return plazaMid; } }, v140:EN.dev, v140b:BN.dev, v123:{ toolPitch, pitchTool, buyTool, talkShop, get storeVisit(){ return storeVisit; } }, v120:{ track, checkAch, achValue, grantWear, ownsWear, openAchievements, makeFavor, rollFavors, favorChoices, npcOf, clothesStock, wardrobeOwned, get Q(){ return Q; } }, party:PARTY, race:RACE, v119:{ tierPick, openChest, townCap:()=>townCap() }, v13:{ shopStock:w=>shopStock(w), learnPlan, rareRoll, knowsPlan, unfoundPlans, stockWeight, RARE_WORK, GroundItem, ShopItem, Furniture }, v1:{ scene, camera, OUT, updateSky, updateHUD, snowPass, SNOW_U, townNewDay, applyTown, talkHall, openHallPanel, buildPlaza, refreshStoreItems, buildStoreAll, buildShop, buildMuseumAll, spawnExhibits, mentorMoment, teachWoodworking, openCraft, doCook, nearStation, toggleSled, setSled, get sledding(){ return sledding; }, sledV, eatFood, Plant, fullBagCatch, KB, landRule, terraLand, LAMPS:()=>LAMPS, hasUpstairs, ShopItem, Stairs, get exhibits(){ return exhibits; }, onDisplay, museumNeeds, museumExpand, museumFitState, get museumTanks(){ return [...museumTanks, ...wingTanks.fish, ...wingTanks.bug]; }, wingTanks, loadWing, museumGo, MUSEUM_ROOMS, museumQ:()=>[exhibitQ.length, exhibitJob], renderer, nearestEnt:()=>nearestEnt(), doAction:()=>doAction(), openTankView, closeTankView, get tankView(){ return tankView; }, KEEPOUT, dayKeyOf, World, startPlacing, checkPlace, get placing(){ return placing; }, FX, homeStock, buyHome, draftUnowned, get homeRack(){ return homeRack; }, openShop, openBuild:(o)=>openBuild(o), closeBuild, get buildMode(){ return buildMode; }, ents, Tree, Stump, Weed, Bug, bugs, player, interact, layoutBar, pickNote, itemToast, reel, Fishing, fishes, spawnFish, WU, relayout, enterRoom:(id)=>enterRoom(id), trees }, get S(){ return S; }, dbg:{ setCine:(c)=>{ cine=c; }, showChoices:(t,c)=>showChoices(t,c), dialog:(...a)=>dialog(...a), setRiding:(v)=>setRiding(v), enterRoom:(id)=>enterRoom(id), openBuild:()=>openBuild(), rooms:()=>Object.keys(ROOMS), get yaw(){ return camYaw; }, set yaw(v){ camYaw=v; }, get riding(){ return riding; }, get snow(){ return SNOW_U.value; }, setWeather:(w)=>{ weatherOverride=w; World.weather=w; snowT=0; }, get dlg(){ return !!dlgState; } }, walkable, blocked, groundY, launchRag, ragdolls, swing, meBody, refreshPortals, portalArches, get portalEnt(){ return portalEnt; }, enterRoom, PLACES, net:{ party:(id,d)=>{ if (d && d.tree) treeNet(id, d.tree); else if (d && d.cc) CATCH.onNet(id,d); else if (d && typeof d.k==='string' && d.k.slice(0,2)==='R:') RACE.onNet(id,d); else PARTY.onNet(id,d); }, trip:(id,name,d)=>onTripNet(id,name,d), bonked, visibleRemotes:()=>[...remotes.values()].filter(r=>r.obj.visible).map(r=>[r.name,+r.pos.x.toFixed(1),+r.pos.z.toFixed(1)]), remoteUpsert, remotePos, remoteLeave, remoteEmote, playerState, setInventory, toast:(m)=>toast(m), updateHUD:()=>updateHUD(), get started(){ return started; } }, ITEMS, itemThumb:(id)=>thumb(id), layoutInfo:()=>({ id:LAYOUT_ID, PLACES, PATHS, LOT, rects:RECTS.map(r=>r.slice(0,4)), lot:lotRect() }), terrainH:(x,z)=>rawHeight(x,z), terrainSlope:(x,z)=>hillSlope(x,z), interact, spawnBug:(id,x,z)=>new Bug(id,x,z), tapOdds:()=>Object.fromEntries(Object.keys(TAP_BASE).map(k=>[k, +tapChance({rarity:k}).toFixed(2)])), placingObj:()=>placing&&placing.m, toScreen:v=>{ const p=v.clone().project(camera); return [(p.x*0.5+0.5)*innerWidth, (-p.y*0.5+0.5)*innerHeight]; }, rebuildHome:()=>{ buildPlayerHouse(); rebuildHomeRoom(); }, openBuild, closeBuild, get buildMode(){ return buildMode; }, talkShop, openDonate, talkCurator, spawnMossby, onFelled, findPath, startPlacing, LOT, RECTS, shopEnts, museumEnt, houseEnt:()=>houseEnt, Time, player, ents, ITEMS, residents, World, ROOMS, goTo, handleTap, doAction, updateSky, rollDay, spawnDaily, castAt, Fishing, fishes, bugs, openBag, openBook, openShop, openBoard, openMenu, openCraft, doCraft, WOODWORK, enterRoom, exitRoom, equip, startLayout, endLayout, trees, applyControls, magic:{ startMagic, endMagic, landTap, magicPlace, castMagic, get mode(){ return magicMode; }, raiseTower, talkWizard, drinkPotion, potionOn, luckW, rollFavors, Q, favorChoices, findTowerSpot, get tower(){ return towerEnt; }, PLACES, TERRA, FALLS } };
 window.__game.net.applyWorld = applyWorld;
-window.__game.landEdit = { get M(){ return magicMode; }, natKind, isWetSquare, pendCost, isleRegen, islePatch, isleEd, loadIsle:I=>loadIsle(I,true), refreshFalls, landRule, landTap, strokeStart, strokePaint, strokeEnd, strokeDrop, landUndo, landClear, landCancel, setShowPlan, landFlush, castMagic, reachCheck, landCutOff, planBridges, strandedNow, previewRestore, TBR, get TBR0(){ return TBR0; }, fromIndoors, backInside, terrainHeights, get TV(){ return TV; }, TERRA, HG, terrain, magicPan, magicKeys, renderViewBar, groundAtScreen, get viewBar(){ return viewBar; }, WL_G, get WL_FALLS(){ return WL_FALLS; }, wlAt, wlTop, buildRaisedWater, TERRA_UP, get camLift(){ return camLift; }, get camPull(){ return camPull; }, asideSpot, drowned, structGroups, get DECKS(){ return DECKS; }, deckAt, DECK_G, buildDecks, homeProblem, hillSlope, blocked, inRects, inLotZone, gardenAtXZ };   // v1.136 tests (v1.145 raised water, taller hills)
+window.__game.landEdit = { get M(){ return magicMode; }, landPreview, buildRaisedWater, natKind, isWetSquare, pendCost, isleRegen, islePatch, isleEd, loadIsle:I=>loadIsle(I,true), refreshFalls, landRule, landTap, strokeStart, strokePaint, strokeEnd, strokeDrop, landUndo, landClear, landCancel, setShowPlan, landFlush, castMagic, reachCheck, landCutOff, planBridges, strandedNow, previewRestore, TBR, get TBR0(){ return TBR0; }, fromIndoors, backInside, terrainHeights, get TV(){ return TV; }, TERRA, HG, terrain, magicPan, magicKeys, renderViewBar, groundAtScreen, get viewBar(){ return viewBar; }, WL_G, get WL_FALLS(){ return WL_FALLS; }, wlAt, wlTop, buildRaisedWater, TERRA_UP, get camLift(){ return camLift; }, get camPull(){ return camPull; }, asideSpot, drowned, structGroups, get DECKS(){ return DECKS; }, deckAt, DECK_G, buildDecks, homeProblem, hillSlope, blocked, inRects, inLotZone, gardenAtXZ };   // v1.136 tests (v1.145 raised water, taller hills)
 window.__game.mailbox = { refresh:()=>refreshMail(), open:()=>openMailbox(), get mail(){ return netMail; }, get ent(){ return mailEnt; }, get pkg(){ return pkgEnt; } };
 window.__game.v1105 = { refreshBath, placeVents, get S3B(){ return S3B; } };   // v1.105 test hooks
 window.__game.v183 = { pickFor, storyLog, storyLogHTML, favorLog, finishStory, get SY(){ return SY; } };   // v1.83 test hooks

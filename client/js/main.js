@@ -7400,7 +7400,7 @@ function asideNote(o){ if (!o) return ''; const L=[];
    water (digs water; it is river where it joins the sea or a river and a pond where it doesn't), erase, look.
    Square brushes of exactly 1 to 7 squares. Every stroke is one step of undo; redo; clear all. The view turns, tilts and zooms.
    ===================================================================== */
-const LAND_COST=4000, SEA_COST=2500;
+const LAND_COST=2000, SEA_COST=1250;   // v1.155 island edits cost half what they did
 const TERRA_UP=24;   // v1.145 how many terraces a square can go up (13.2 m) from where it started (v1.149 down: as far as the lowest ground)
 const landMagicOK = () => (DEV&&S.devMagic) || (S.town.hall||0)>=2;
 const voucherOff = cost => Math.min(cost, (S.rare && S.rare.voucher)|0);   // v1.27: a spell voucher from the Wizard's Garden
@@ -7482,9 +7482,10 @@ function previewObjects(M, box, k=1){ const K = typeof k==='function' ? k : ()=>
 function islePatch(box){ for (const I of ISLES){ const b=I.box; if (box.x1<b[0] || box.x0>b[2] || box.z1<b[1] || box.z0>b[3]) continue;
   for (const m of [I.lod, I.ground]) if (m && m.userData.T) terrainPatch(box, null, 1, null, m); } }
 function previewApply(M, keys, show=M.showPlan){
-  TV = show && Object.keys(M.pend).length ? TFC.mergeView(TERRA, M.pend) : TERRA;
   // v1.154 the presets the plan would leave: redraw the ground under any that came, went or moved
   const fl=featView(M, show), fk=fl.map(featKey).join('|'); let fbox=null;
+  const ff=show ? featFills(M, fl.filter(f=>!FEATS.includes(f))) : {}, pv=Object.keys(ff).length ? Object.assign({}, M.pend, ff) : M.pend;   // v1.155
+  TV = show && Object.keys(pv).length ? TFC.mergeView(TERRA, pv) : TERRA;
   if (fk!==M.fk){ fbox=featDiffBox(M.fl, fl); M.fk=fk; M.fl=fl; FV = fl===FEATS ? FV0 : PC.compileAll(fl, TIER); if (fbox) fbox={ x0:fbox.x0-2, x1:fbox.x1+2, z0:fbox.z0-2, z1:fbox.z1+2 }; }
   TERRA_ANY = TERRA_ANY0 || TV!==TERRA || FV.length>0;
   const box = TFC.unionBox(keys ? (keys.length ? TFC.boundsOf(keys, TC, TC+1.5) : null) : M.box, fbox); if (!box) return;
@@ -7546,9 +7547,24 @@ function featTop(M, f){ const g=h0At(M)(f.x, f.z); return Math.max(0, Math.floor
 function featInfo(M, f, removing){ const key=featKey(f)+(removing?'-':''); let c=M.fpc.get(key); if (c) return c; if (M.fpc.size>300) M.fpc.clear();
   const F=PC.compile(f, TIER), g=removing ? baseHeight : h0At(M), fp=PC.footprint(F, TC, g), P=LAND_PRICES(), o={}; let s=0;
   for (const [k,kind] of fp){ const [i,j]=TFC.cellOf(k), x=(i+0.5)*TC, z=(j+0.5)*TC;
-    if (kind==='u'){ const h=g(x,z); PC.fieldAt([F],x,z,h,o); s+=P.raise*Math.max(1, Math.round((o.v-h)/TIER.step)); }
+    if (kind==='u'){ const h=g(x,z); PC.fieldAt([F],x,z,h,o);
+      if (h<-0.05 && o.v>0.1) s+=(natKind(x,z)==='sea' && !(TERRA[k] && (TERRA[k].w || TERRA[k].wl)) ? P.land : P.fill) + P.raise*Math.max(0, Math.round((o.v-TIER.off)/TIER.step));   // v1.155 land raised out of the water: new land, then the terraces above the lowest
+      else s+=P.raise*Math.max(1, Math.round((o.v-h)/TIER.step)); }
     else if (kind==='s') s+=P.lower; else if (g(x,z)<-0.3) continue; else if (kind==='e') s+=P.water/2; else s+=P.water; }   // water already there costs nothing
   c={ fp, F, cost:Math.round(s*PRESET_SHARE*(removing?0.5:1)/50)*50 }; M.fpc.set(key, c); return c; }
+// v1.155 a hill, waterfall or lookout fills in dug water, raised water and low ground under it (and a waterfall or lookout levels squares raised or lowered under it) (as a plan that rides along
+// with the squares' own plan: the ghost shows it, the cast saves it, and the preset's price already covers it)
+function featFills(M, list){ const out={};
+  for (const f of list){ if (f.k!=='hill' && !PC.RAISED(f.k)) continue;
+    for (const [k,kind] of featInfo(M,f).fp){ if (kind!=='u' || out[k]) continue;
+      const cur=TERRA[k]||{}, p=Object.assign({}, M.pend[k]||{}), v=TFC.applyCell(cur,p);
+      const flat=PC.RAISED(f.k) && v.d;   // a waterfall's or lookout's top is on its own terrace: squares raised or lowered under it go level first
+      if (!v.w && !v.wl && !v.b && p.L!==0 && !flat) continue;
+      for (const fl of ['w','wl','b']){ if (cur[fl]) p[fl]=0; else delete p[fl]; }
+      if (flat) p.d=-(cur.d||0);
+      if (p.L===0) delete p.L;
+      out[k]=TFC.tidyPlan(cur,p); } }
+  return out; }
 const featPlanCost = M => M.feats.reduce((a,f)=>a+featInfo(M,f).cost, 0) + FEATS.filter(f=>M.featDel.includes(f.id)).reduce((a,f)=>a+featInfo(M,f,true).cost, 0);
 // every square the plan touches (painted squares and the squares under presets added or taken away)
 function planKeys(M){ const ks=new Set(Object.keys(M.pend));
@@ -7579,7 +7595,10 @@ function presetWhy(M, g){
   for (const [k,kind] of fp){ if (M.gkey.has(k)) return `That reaches ${bldName(M.gkey.get(k).names[0])}. Leave some room round it.`;
     const [i,j]=TFC.cellOf(k), cx=(i+0.5)*TC, cz=(j+0.5)*TC;
     if (cx<HG.x0+5 || cz<HG.z0+5 || cx>HG.x0+W-5 || cz>HG.z0+Dk-5) return 'That\'s as far out as the magic reaches.';
-    if (raised && kind==='u' && h0(cx,cz)<0) return 'That would raise land out of the sea. Try it further inland.';
+    if (kind==='u' && h0(cx,cz)<-0.05){   // v1.155 raising land out of the water is fine, by the same rules as the Raise tool
+      const own=natKind(cx,cz)!=='sea';
+      if (!own && !landMagicOK()) return 'Wendell can\'t raise land from the sea yet. Maybe someday.';
+      if (!own && Math.hypot(cx,cz)>HGR-5 && !(EXT && XT.extBulge(EXT, Math.atan2(cz,cx))>0.2)) return 'That\'s as far out as the magic reaches.'; }
     for (const [a,b] of [[0.2,0.2],[0.8,0.2],[0.2,0.8],[0.8,0.8],[0.5,0.5]]){ const x=(i+a)*TC, z=(j+b)*TC;
       if (isleAt(x,z)) return 'That reaches one of the isles. Presets go on the main island.';
       if (inRects(x,z,0.4)) return 'That reaches a building. Leave some room round it.';
@@ -7902,7 +7921,7 @@ function castMagic(){
   if (M.kind==='move' && M.key.startsWith('inc:')){ moveIncome(M); return; }   // v1.36 the people you fund just pick up and walk over
   if (M.kind==='move'){ S.clams-=cost; track('moved'); clearUnder(M.key, M.at); (S.terra.moved=S.terra.moved||{})[M.key]=M.at.slice(); if (M.key==='tower') S.magic.at=M.at.slice(); if (M.key==='garden' && SY.reef) SY.reef.tankAt=null; if (M.after) M.after(); }
   else { S.clams-=cost; track('terra', P.keys.length);
-    TFC.commit(TERRA, M.pend); S.terra.cells=TERRA; TV=TERRA;
+    TFC.commit(TERRA, Object.assign({}, M.pend, featFills(M, M.feats))); S.terra.cells=TERRA; TV=TERRA;   // v1.155 with what new presets fill in
     if (M.feats.length || M.featDel.length){ const keep=FEATS.filter(f=>!M.featDel.includes(f.id)).concat(M.feats.map(PC.tidy)); FEATS.length=0; FEATS.push(...keep);   // v1.154 the presets are saved with the land
       if (FEATS.length) S.terra.feats=FEATS.map(PC.tidy); else delete S.terra.feats; }
     TERRA_ANY=TERRA_ANY0 || Object.keys(TERRA).length>0 || FEATS.length>0; refreshFalls();

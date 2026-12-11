@@ -683,6 +683,21 @@ ${tip('Your saved designs are kept, so making a matching set of chairs is quick:
 <li><b>Before and After</b>: flips between the island as it is now and the plan.</li>
 <li><b>Moving the view</b>: on a phone, slide the view with two fingers (or one finger with the Look tool). Spread or pinch your fingers clearly to zoom, and twist them clearly to turn; a little drift or twist while you slide only slides, and after a long slide it takes about twice as much to start zooming or turning. Two fingers never paint: if a stroke had started when the second finger lands, it is taken back, and Redo puts it back if you meant it. With a mouse, scroll to zoom, hold Shift and scroll to tilt, drag with the right button to turn and tilt, and drag with the middle button to slide. On a keyboard, Q and E turn and WASD or the arrows slide. The buttons at the side turn, zoom, tilt and reset the view.</li>
 <li><b>Footbridges</b>: where new water crosses a path, a wooden footbridge appears over it for free.</li></ul>
+<h3>Presets</h3>
+<p>The Presets tool puts down a whole ready-made landscape at once, with round edges that follow the ground like the island's own hills and ponds, instead of square blocks. Pick one from the list, pick Small, Medium or Large, and tap the ground. The island shows it there straight away. Drag it about with one finger (the ground catches up when you let go), turn it an eighth at a time with Turn, then press Place to add it to the plan. Anything else on the ground slides the view as usual.</p>
+<table class="t"><tr><th>Preset</th><th>What it is</th><th>Small / Medium / Large</th></tr>
+<tr><td>Pond</td><td>A rounded pond with sloping banks. Pond fish.</td><td>About 9, 14 and 20 m long</td></tr>
+<tr><td>River</td><td>A winding stretch of river that narrows at both ends. River fish.</td><td>16, 26 and 36 m long</td></tr>
+<tr><td>Beachy bay</td><td>A round bay of sea water with a sandy beach round it. Its mouth has to open onto the sea, and it turns to face the sea by itself (Turn still turns it). Sea fish.</td><td>Water about 10, 15 and 21 m across, beach 3.5, 5 and 6.5 m wide</td></tr>
+<tr><td>Scenic waterfall</td><td>A rise with a flat top and a pool on it that spills over a sheer face into a pond below. Terraced sides at the back and sides lead up to the top. Pond fish in the pond below, none in the pool up top.</td><td>3, 4 and 6 terraces tall, top about 8, 12 and 15 m across</td></tr>
+<tr><td>Lake with islet</td><td>A wide lake with a little round island in the middle you can stand on. Pond fish.</td><td>About 14, 20 and 28 m long</td></tr>
+<tr><td>Rolling hill</td><td>A round hill of gentle terraces you can walk up from any side.</td><td>About 12, 18 and 26 m across, 1.5, 2.3 and 3.3 m high</td></tr>
+<tr><td>Cliff lookout</td><td>A flat-topped rock with sheer cliffs all round but one side, where terraces lead up to the top.</td><td>3, 5 and 7 terraces tall, top about 7, 10 and 14 m across</td></tr></table>
+<p>The flat top of a waterfall or lookout sits that many terraces above the ground in its middle.</p>
+<p><b>Price</b>: half of what painting the same ground square by square would cost (water squares like dug water, raised squares by the terraces they go up, beach squares like lowering). Squares that are already water cost nothing. The bar shows the price before you place it. On open grassland a medium one comes to roughly 28,000 clams for a pond or river, 40,000 for a hill, 55,000 for a lake, 70,000 for a lookout, 90,000 for a waterfall and 100,000 for a bay. Large ones cost about twice as much as medium, or nearly three times for a hill, lookout or waterfall.</p>
+<p><b>Taking one away</b>: with the Presets tool, tap a preset already on the island and press Remove. That costs half of what it cost to make, and the ground goes back to how it was before it went down. Erase, or Undo, takes one off the plan before you cast.</p>
+<p><b>Where they can't go</b>: the bar says why in red. A preset's middle has to be on dry land (a bay's can be on the shore). It can't reach a building, your building lot, a spot kept for a building or a story place, the dock's water, the waterfall, a bridge, a helper's work spot, Wendell's isles or the edge of the map. A waterfall, lookout or hill can't raise land out of the sea. Nothing can overlap a waterfall, lookout or hill, though water presets can run into each other. The island takes up to 40 presets.</p>
+<p>Your things in a preset's water are cleared the same way as for dug water. Undo, Redo, Clear all, Before and After, Preview and Cancel all include presets. If the Presets tool is showing one that fits when you cast, it goes in with the plan.</p>
 <p>The bar shows what the plan changes and what it costs. Cast takes the clams and the ground settles into its new shape. A spell voucher from the Wizard's Garden comes off the price. Cancel puts everything back as it was.</p>
 <p>Wendell also raises new isles from the sea, below.</p>
 `},
@@ -1305,7 +1320,7 @@ export const SUMS = {
   pets: "Winning over a stray dog or cat, collars, coats and giving pets away",
   cooking: "Learning to cook and every recipe",
   style: "Changing your look and wearing clothes",
-  wendell: "How Wendell arrives and what he does in his tower",
+  wendell: "How Wendell arrives, what he does in his tower, and shaping land with presets",
   isles: "All six isles, what they need and what they hold",
   relics: "Where to find each relic and what it is for",
   trips: "Skipper Wick's boat trips and how they work",

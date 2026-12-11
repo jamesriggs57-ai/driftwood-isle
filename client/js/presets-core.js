@@ -87,6 +87,8 @@ export const compileAll = (list, tier) => list.filter(valid).map(f => compile(f,
 // one spot, turned into the shape's own frame: u along the way it faces, v across
 const local = (F, x, z) => { const dx = x - F.x, dz = z - F.z; return [dx * F.ca + dz * F.sa, -dx * F.sa + dz * F.ca]; };
 
+// a hill, waterfall or lookout laid after other presets covers what they put under it: their water and beaches (the newest on top)
+function cover(out, c){ if (c <= 0) return; const k = 1 - c; out.wet *= k; out.poolW *= k; out.ceilW *= k; out.sand *= k; }
 function wetAdd(out, w, bed, kind){ if (w <= 0) return; out.any = true; if (w > out.wet){ out.wet = w; if (w > 0.25) out.kind = kind; } out.bed = out.bedN ? Math.min(out.bed, bed) : bed; out.bedN = true; }
 
 /* How the presets at x, z change the ground there. v: the ground as it would be (before it is cut into terraces).
@@ -114,7 +116,7 @@ const KIND_AT = {
     if (cw > 0){ out.ceil = Math.min(out.ceil, ceil); out.ceilW = Math.max(out.ceilW, cw); out.sand = Math.max(out.sand, smooth(qo + 0.25, qo - 0.05, q)); }
     if (q < 1.1) wetAdd(out, smooth(1.08, 0.8, q), lerp(-1.7, -0.35, smooth(0.25, 1.0, q)), 'sea'); },
   hill(F, x, z, out){ const [u, v] = local(F, x, z), q = blobQ(F.W, u, v, F.R); if (q > 1.35) return;
-    out.any = true; if (q < 1) out.v += F.H * (0.5 + 0.5 * Math.cos(Math.PI * q)); out.mask = Math.max(out.mask, smooth(1.35, 1.0, q)); },
+    out.any = true; cover(out, smooth(1.05, 0.8, q)); if (q < 1) out.v += F.H * (0.5 + 0.5 * Math.cos(Math.PI * q)); out.mask = Math.max(out.mask, smooth(1.35, 1.0, q)); },
   falls(F, x, z, out){ rise(F, x, z, out, 'front'); },
   mesa(F, x, z, out){ rise(F, x, z, out, 'back'); },
   river(F, x, z, out){ const [u, v] = local(F, x, z); if (Math.abs(u) > F.L / 2 + F.Wd + 1.5) return;
@@ -132,7 +134,7 @@ function rise(F, x, z, out, open){
   const sheer = open === 'front' ? smooth(0.3, 0.7, c) : 1 - smooth(-0.55, -0.85, c);   // 1 where the side is a cliff
   const ramp = F.Ws * (1 - sheer) + 0.15 * sheer;
   let near = out0 < ramp + 1.2;
-  if (near){ out.any = true;
+  if (near){ out.any = true; cover(out, smooth(0.6, 0, out0));
     const tgt = out0 <= 0 ? F.T : F.T - (F.T - out.v) * Math.min(1, out0 / ramp);
     if (tgt > out.v) out.v = tgt;
     out.mask = Math.max(out.mask, out0 < ramp ? 1 : smooth(ramp + 1.2, ramp, out0)); }

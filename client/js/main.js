@@ -784,9 +784,14 @@ const newPathDist = (x,z) => { let m=1e9; for(const p of PATHS_NEW) m=Math.min(m
       if(ld<5) v=lerp(v,lotV,smooth(5,1.2,ld));
       if (fz){   // v1.149 the waterfall's ground, then the edits on top of it (a whole terrace up or down per step, as elsewhere)
         let fin=fallsShape(fz[0], fz[1], x, z, lerp(b, quant(v), Math.max(smooth(0,0.35,nm),pw)));
+        let o=null; if (FV.length && featBoxed(x,z)){ o=PC.fieldAt(FV, x, z, fin, FO2); if (!o.any) o=null; else if (o.mask || o.v!==fin) fin=lerp(fin, quant(o.v), Math.max(o.mask, o.v>fin+0.05 ? 1 : 0)); }   // v1.156 presets go over the waterfall's ground too
         if (ed){ const f0=fin; fin+=ed*step; if (ed<0) fin=Math.max(fin, Math.min(f0, off+0.12)); }
+        if (o && o.ceilW) fin=lerp(fin, Math.min(fin, o.ceil), o.ceilW);
+        if (o && o.floorW) fin=lerp(fin, Math.max(fin, o.floor), o.floorW);
         if (lb) fin=lerp(fin, Math.min(fin, LOW_H), smooth(0.05,0.6,lb));
         cellDry=fin-b;
+        if (o && o.poolW) fin=lerp(fin, Math.min(fin, o.poolBed), o.poolW);
+        if (o && o.wet) fin=lerp(fin, Math.min(fin, o.bed), o.wet);
         if (wt){ const bed=terraWetBed(x,z); fin=lerp(fin, bed===-1.25 ? -1.25 : Math.min(fin,bed), smooth(0,0.6,wt)); }
         return fin-b; }
       // v1.154 presets: hills and the flat tops of waterfalls and lookouts rise before the ground is cut into terraces,
@@ -1242,7 +1247,9 @@ function fallsKeys(F){ if (F.keys) return F.keys; const s=new Set();
   for (let u=0.9; u<=6.8; u+=0.4) for (let v=-2.2; v<=2.2; v+=0.4){ if (!(((u-4)/2.7)**2+(v/2.1)**2<1 || (u<1.5 && Math.abs(v)<1.4))) continue;
     s.add(terraKey(F.sx+u*F.dx-v*F.dz, F.sz+u*F.dz+v*F.dx)); }
   return F.keys=s; }
-const fallsIntact = F => [...fallsKeys(F)].every(k=>{ const c=TV[k]; return !c || !(c.d || c.w || c.b || c.L); });
+const fallsIntact = F => [...fallsKeys(F)].every(k=>{ const c=TV[k]; if (c && (c.d || c.w || c.b || c.L)) return false;
+  if (!FV.length) return true; const [i,j]=TFC.cellOf(k), x=(i+0.5)*TC, z=(j+0.5)*TC; if (!featBoxed(x,z)) return true;   // v1.156 a preset over its pool or lip changes it too
+  const o=PC.fieldAt(FV, x, z, 0, {}); return !(o.wet>0.5 || o.poolW>0.5 || o.mask>0.5 || o.ceilW>0.5 || o.floorW>0.5 || o.v>0.3); });
 function refreshFalls(){ for (const F of FALLS){ F.broken=!fallsIntact(F); if (F.g) F.g.visible=!F.broken; } }
 refreshFalls();
 /* v1.145 raised water: the surface of each raised pond or river square, and a sheet of falling water (with foam at the
@@ -7577,37 +7584,34 @@ function featWetKeys(M){ const out=[]; for (const f of M.feats) for (const [k,ki
 // the whole plan, for undo: the painted squares, the presets it adds and the saved ones it takes away
 const planSnap = M => ({ p:TFC.snap(M.pend), f:JSON.parse(JSON.stringify(M.feats)), d:M.featDel.slice() });
 function planPut(M, q){ if (q && q.p){ M.pend=q.p; M.feats=q.f||[]; M.featDel=q.d||[]; } else M.pend=q||{}; }
-const isleBridgeNear = (x,z) => XBR.some(b=>{ const [u,v]=bridgeLocal(b,x,z); return Math.abs(u)<b.len/2+1.2 && Math.abs(v)<b.w+1.2; });
-// why a preset can't go where it is ('' when it can)
+// why a preset can't go where it is ('' when it can). v1.156 the same stops as painting square by square (landRule), no more:
+// a preset can go over the waterfall, other presets, the story spots, bridges and the sea, by the same rules as the tools.
+// What stays: the isles (presets are laid over the main island's ground only), buildings and your lot (a building's ground
+// moves in one piece with the tools, and a preset would bend it), and the cap on how many presets one island takes.
 function presetWhy(M, g){
   const live=FEATS.filter(f=>!M.featDel.includes(f.id)).length + M.feats.length;
   if (live>=PC.MAX_FEATS) return `That's as many presets as the island takes (${PC.MAX_FEATS}). Take one away first.`;
-  const h0=h0At(M), raised=g.k==='hill' || PC.RAISED(g.k);
+  const h0=h0At(M);
   if (isleAt(g.x,g.z)) return 'Presets go on the main island, not on the isles.';
-  if (h0(g.x,g.z)<0.1 && g.k!=='bay') return 'Its middle has to be on dry land.';
   const { fp }=featInfo(M, g); if (!fp.size) return 'Nothing to place there.';
   if (g.k==='bay' && ![...fp.keys()].some(k=>{ const [i,j]=TFC.cellOf(k); return h0((i+0.5)*TC,(j+0.5)*TC)>0.1; })) return 'A bay needs some shore to sit on.';
   if (g.k==='bay' && ![...fp].some(([k,kind])=>{ if (kind!=='w') return false; const [i,j]=TFC.cellOf(k), x=(i+0.5)*TC, z=(j+0.5)*TC; return h0(x,z)<-0.2 && natKind(x,z)==='sea'; })) return 'A bay has to open onto the sea. Move it so its water reaches the shore.';
-  // water runs into water (a river into a lake, say), but nothing goes over a hill, a lookout or a waterfall, or puts one over another preset
-  for (const f of FEATS.filter(f=>!M.featDel.includes(f.id)).concat(M.feats)){ if (!raised && f.k!=='hill' && !PC.RAISED(f.k)) continue;
-    const o=featInfo(M, f).fp; for (const k of fp.keys()) if (o.has(k)) return `That runs into the ${PC.KINDS[f.k].name.toLowerCase()} there. Move it, or take that one away first.`; }
+  // like the Water tool on water: nothing to do where it's all water already
+  if (![...fp].some(([k,kind])=>{ if (kind==='u' || kind==='s') return true; const [i,j]=TFC.cellOf(k); return h0((i+0.5)*TC,(j+0.5)*TC)>=-0.3; })) return 'That\'s all water already.';
   const W=HG.nx*HG.step, Dk=HG.nz*HG.step;
   for (const [k,kind] of fp){ if (M.gkey.has(k)) return `That reaches ${bldName(M.gkey.get(k).names[0])}. Leave some room round it.`;
-    const [i,j]=TFC.cellOf(k), cx=(i+0.5)*TC, cz=(j+0.5)*TC;
+    const [i,j]=TFC.cellOf(k), cx=(i+0.5)*TC, cz=(j+0.5)*TC, wet=kind==='w' || kind==='p' || kind==='e';
     if (cx<HG.x0+5 || cz<HG.z0+5 || cx>HG.x0+W-5 || cz>HG.z0+Dk-5) return 'That\'s as far out as the magic reaches.';
-    if (kind==='u' && h0(cx,cz)<-0.05){   // v1.155 raising land out of the water is fine, by the same rules as the Raise tool
+    if (kind==='u' && h0(cx,cz)<-0.05){   // v1.155 raising land out of the water, by the same rules as the Raise tool
       const own=natKind(cx,cz)!=='sea';
       if (!own && !landMagicOK()) return 'Wendell can\'t raise land from the sea yet. Maybe someday.';
+      if (cx>DOCK.x0-2 && Math.abs(cz-DOCK.z)<5) return 'Boats need the water by the dock.';
       if (!own && Math.hypot(cx,cz)>HGR-5 && !(EXT && XT.extBulge(EXT, Math.atan2(cz,cx))>0.2)) return 'That\'s as far out as the magic reaches.'; }
     for (const [a,b] of [[0.2,0.2],[0.8,0.2],[0.2,0.8],[0.8,0.8],[0.5,0.5]]){ const x=(i+a)*TC, z=(j+b)*TC;
       if (isleAt(x,z)) return 'That reaches one of the isles. Presets go on the main island.';
       if (inRects(x,z,0.4)) return 'That reaches a building. Leave some room round it.';
-      if (inLotZone(x,z,0.5)) return 'That reaches your building lot.';
-      if (keptOut(x,z)) return 'That reaches a spot kept for a building or one of the island\'s stories.';
-      if (x>DOCK.x0-4 && Math.abs(z-DOCK.z)<7) return 'Boats need the water by the dock.';
-      if (FALLS.length && nearFall(x,z,-2)) return 'That\'s too close to the waterfall.';
-      if (onOldBridge(x,z) || isleBridgeNear(x,z)) return 'That would reach a bridge.'; }
-    for (const kk in (S.income||{})){ const I=S.income[kk]; if (I && Array.isArray(I.at) && Math.hypot(cx-I.at[0], cz-I.at[1]) < (kk==='boat'?7:3.5)+TC/2) return `${(INCOME[kk]||{}).who||'Someone'} works there. Wendell can move them first.`; } }
+      if (inLotZone(x,z,0.5)) return 'That reaches your building lot.'; }
+    if (wet) for (const kk in (S.income||{})){ const I=S.income[kk]; if (I && Array.isArray(I.at) && Math.hypot(cx-I.at[0], cz-I.at[1]) < (kk==='boat'?7:3.5)+TC/2) return `${(INCOME[kk]||{}).who||'Someone'} works there, and their stand can't stand in water. Wendell can move them first.`; } }
   return ''; }
 // the preset being placed: put it at x, z (live: while a finger drags it, so the ground catches up a few times a second)
 function presetMove(M, x, z, live){ const was=M.pg;
@@ -7632,7 +7636,7 @@ function featHit(M, x, z){ const o={}; let best=null, bd=1e9;
   return best; }
 function presetRemove(M, f){ if (!f) return; TFC.record(M.hist, planSnap(M));
   const q=M.feats.findIndex(o=>o.id===f.id); if (q>=0) M.feats.splice(q,1); else if (!M.featDel.includes(f.id)) M.featDel.push(f.id);
-  M.hitF=null; Snd.swoosh(); toast(`${PC.KINDS[f.k].name} taken away. Undo brings it back.`); landFlush(M); }
+  M.hitF=null; M.pg=null; Snd.swoosh(); toast(`${PC.KINDS[f.k].name} taken away. Undo brings it back.`); landFlush(M); }   // v1.156 and the one on show goes too (it may fit there now, and would go back in with the cast)
 const presetGrab = M => { const g=M.pg; if (!g) return 0; const K=PC.KINDS[g.k], si=PC.SIZES.indexOf(g.s); return Math.max(3, (K.R ? K.R[si] : K.L[si]/3)); };
 const presetName = f => `${PC.KINDS[f.k].name}, ${PC.SIZE_NAMES[f.s].toLowerCase()}`;
 // outlines: the presets the plan adds (blue), the one being placed (white, or red where it can't go), ones being taken away (orange)
@@ -7842,14 +7846,15 @@ const planParts = M => { const C=TFC.planCounts(M.pend); return [[C.up,'raised']
 function presetBar(M, bar, o){ const { n, cost, off, short, sel }=o, g=M.pg, K=PC.KINDS[M.pk];
   const kinds=`<select id="lgPk" aria-label="Preset">${PC.ORDER.map(k=>`<option value="${k}"${M.pk===k?' selected':''}>${PC.KINDS[k].name}</option>`).join('')}</select>`;
   const sizes=PC.SIZES.map(z=>`<button class="tool sm${M.ps===z?' on':''}" data-ps="${z}">${PC.SIZE_NAMES[z]}</button>`).join('');
-  const place = M.hitF && (!g || !g.ok) ? `<button class="tool sm on" id="lgDel">Remove</button>` : `<button class="tool sm on" id="lgPlace" ${g && g.ok ? '' : 'disabled'}>Place</button>`;
+  // v1.156 presets can go over other presets now, so a tap on one offers both: Remove it, or Place the new one over it
+  const place = (M.hitF ? `<button class="tool sm on" id="lgDel">Remove</button>` : '') + (M.hitF && (!g || !g.ok) ? '' : `<button class="tool sm on" id="lgPlace" ${g && g.ok ? '' : 'disabled'}>Place</button>`);
   const castBtn=`<button class="btn" id="mgOk" ${!n||short?'disabled':''}>Cast${n?' '+fmt(cost):''}</button>`;
   bar.classList.toggle('slim', !!M.barHidden);
   if (M.barHidden) bar.innerHTML=`<div class="row1">${sel}${kinds}<button class="tool sm" id="lgRot" ${g?'':'disabled'}>Turn</button>${place}<button class="tool sm" id="lgUndo" ${M.hist.undo.length?'':'disabled'}>Undo</button><button class="tool sm on" id="lgHide">Show</button>${castBtn}<button class="btn alt" id="mgNo" style="display:none">Cancel</button></div>`;
   else {
     const at = !g ? (isTouchDevice ? 'Tap the ground where it goes. Drag it about with one finger, and two fingers move the view.' : 'Click the ground where it goes, then drag it about.')
-      : g.ok ? `<b>${presetName(g)}</b>: ${featInfo(M,g).fp.size} squares, ${fmt(featInfo(M,g).cost)} clams. Place it to add it to the plan.`
-      : `<span style="color:#c0503a">${g.why}</span>${M.hitF?`<br>Remove takes away the ${PC.KINDS[M.hitF.k].name.toLowerCase()} here (${M.feats.some(f=>f.id===M.hitF.id)?'it comes off the plan':`${fmt(featInfo(M,M.hitF,true).cost)} clams`}).`:''}`;
+      : (g.ok ? `<b>${presetName(g)}</b>: ${featInfo(M,g).fp.size} squares, ${fmt(featInfo(M,g).cost)} clams. Place it to add it to the plan.` : `<span style="color:#c0503a">${g.why}</span>`)
+        + (M.hitF ? `<br>Remove takes away the ${PC.KINDS[M.hitF.k].name.toLowerCase()} here (${M.feats.some(f=>f.id===M.hitF.id)?'it comes off the plan':`${fmt(featInfo(M,M.hitF,true).cost)} clams`}).` : '');
     const plan = n ? `${planWords(M, planParts(M))} · <b>${fmt(cost)} clams</b>${off?` <span class="muted">(voucher ${fmt(off)} off)</span>`:''}` : '';
     const aside = n && M.aside ? `<br><span class="muted">${M.aside===1?'One of your things is':M.aside+' of your things are'} in the way of the water. Wendell sets ${M.aside===1?'it':'them'} down nearby, or in your bag.</span>` : '';
     const warn = short ? `<br><span style="color:#c0503a">You have ${fmt(S.clams)} clams.</span>` : '';

@@ -1015,7 +1015,7 @@ export const WIZARD = { id:'wendell', name:'Wendell', voice:260,
   landLock:'Shaping land is the hardest magic of all. Not yet, not yet. The island will tell me when it\'s ready.',
   cast:['Hocus... focus... TERRA-FIRMA-RE-FORMA!','A wiggle of the staff, a pinch of star dust, and...','Stand back. Further. A little further. Perfect.'] };
 // Wizard services. Moving prices follow New Horizons (your house 30,000; anything else 50,000). Land work is per cell.
-export const MAGIC = { moveHome:30000, moveOther:50000, raise:1500, lower:1500, water:2500, fill:2500,
+export const MAGIC = { moveHome:30000, moveOther:50000, raise:750, lower:750, water:1250, fill:1250,
   unlockMove:{ cells:16, shops:2 }, unlockLand:{ cells:24, shops:3 } };
 
 /* Favors: islanders ask for small things. Rewards are clams plus a chance at something rare.

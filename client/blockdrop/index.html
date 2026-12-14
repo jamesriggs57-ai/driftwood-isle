@@ -12,6 +12,12 @@
 <meta property="og:description" content="A quick falling-block puzzle you can play in your browser.">
 <meta property="og:url" content="https://vinatix.com/blockdrop/">
 <meta name="theme-color" content="#f6f1e7">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Block Drop">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
@@ -26,6 +32,7 @@
   .home{font-family:'Fredoka',system-ui,sans-serif;font-weight:700;font-size:16px;letter-spacing:.4px;color:var(--soft);
     text-decoration:none;padding:6px 2px}
   .home:hover{color:var(--ink)}
+  @media (display-mode: standalone){.home{visibility:hidden}}
   .title{font-family:'Fredoka',system-ui,sans-serif;font-weight:600;font-size:20px;margin:0}
   .panel{background:var(--card);border:2px solid var(--line);border-radius:20px;padding:12px}
   .screen{display:flex;gap:10px;position:relative}
@@ -360,6 +367,10 @@
   }
   requestAnimationFrame(loop);
 })();
+</script>
+<script>
+  // Saves the game on this device so it also opens offline (and from the home screen).
+  if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 </script>
 </body>
 </html>

@@ -1050,3 +1050,9 @@ Wendell's land editor has a new **Presets** tool: ready-made landscapes with rou
 - Overlapping presets: the newest hill, waterfall or lookout covers the water and beach of presets under it.
 - Tapping a preset already there offers Remove, and Place too when the preset you picked fits there.
 
+
+## v1.157: no more dates from the future
+
+- The dev "move the town ahead" button simulated a day with a date after today and left that date in the save. Keepers (Gill, Hollis, Russet) and move-ins wait a few days after the last newcomer (`S.town.lastNew`), so one future date froze every arrival until that day really came. Found on a live save that had `lastNew` 11 days ahead, which kept Russet and new residents away.
+- New `clampFutureDays()` in main.js pulls any day stamp dated after today back to today: the town's last newcomer, last move-in and first day, a booked move-in or move-out (no later than tomorrow), who left and when, each keeper's last fill and upgrade day, and each shop share's last day. It runs when the island loads, at the start of every new day (`rollDay`), and right after the dev button. Stamps dated today or earlier are never touched, so normal play is unchanged.
+- Tested in Node on a copy of the affected save: the one future stamp was pulled back, a second run changed nothing. Not played in a browser or on a phone.

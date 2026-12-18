@@ -3076,6 +3076,21 @@ function hallReqs(t){ const q=HALL_NEED[t]; if (!q) return []; const out=[];
   if (q.museum) out.push(['The museum outgrows its cottage', (S.museum.tier||0)>=q.museum, (S.museum.tier||0)>=q.museum?'done':'not yet']);
   if (q.shops) out.push(['Back one of the shops', shopsBacked()>=q.shops, `${shopsBacked()} backed`]);
   return out; }
+/* v1.157 No dates from the future. The dev "move the town ahead" button, and a clock moved forward and back, used to leave
+   day stamps dated after today in the save. Arrivals wait a few days after the last newcomer (T.lastNew), so one stamp from
+   the future froze keepers and move-ins until that date came round. This pulls every such stamp back to today; it runs when
+   the island loads, every new day, and after the dev button. Nothing here touches a stamp dated today or earlier. */
+function clampFutureDays(){
+  if (VISIT || TRIP || !S.town) return 0; const T=S.town, now=dayNum(today()), tk=today(); let n=0;
+  const num=(o,f,max)=>{ if (o && typeof o[f]==='number' && o[f]>max){ o[f]=max; n++; } };
+  const key=(o,f,max)=>{ if (o && typeof o[f]==='string' && /^\d{4}-\d{2}-\d{2}$/.test(o[f]) && dayNum(o[f])>max){ o[f]=dayKeyOf(max); n++; } };
+  num(T,'lastNew',now); key(T,'last',now); key(T,'day0',now);
+  key(T.next,'day',now+1); key(T.leaving,'day',now+1);   // a booked move-in or move-out can be tomorrow, no later
+  if (T.left) for (const id in T.left) num(T.left,id,now);
+  if (S.income) for (const k in S.income){ const I=S.income[k]; num(I,'last',now); num(I,'since',now); }
+  if (S.shops) for (const id in S.shops) num(S.shops[id],'shLast',now);
+  if (n) console.info('clampFutureDays: pulled back', n, 'day stamps dated after', tk);
+  return n; }
 // Called once a day (and when the island loads): neighbors move in, the town hall and museum finish building
 function townNewDay(key){
   if (VISIT || TRIP) return; const T=S.town; if (!T.day0) T.day0=key; const now=dayNum(key);
@@ -8495,7 +8510,7 @@ function rollDay(){
   { const d=Time.now(); if (!TRIP && d.getMonth()===11 && d.getDate()<=25){ const pr=mulberry32(hashStr(key+':presents:'+S.seed)), n=1+(d.getDate()>=8?1:0)+(d.getDate()>=16?1:0);
     for (let i=0;i<n;i++){ const id=holidayPresent(pr); if (!id) break; let p=null; for (let k=0;k<20 && !p;k++){ const q=randLand(pr, SAND_H+0.2, 9, 0.6); if (q && visPathDist(q[0],q[1])>1.0 && !blocked(q[0],q[1],0.5)) p=q; }
       if (p) S.ground.push({ id, x:p[0], z:p[1], beach:true, wrap:true }); } } }
-  townNewDay(key); save(); return true;
+  clampFutureDays(); townNewDay(key); save(); return true;
 }
 function spawnDaily(){
   for(const e of dailyEnts) if(!e.removed) e.remove(); dailyEnts=[];
@@ -8508,6 +8523,7 @@ function spawnDaily(){
   World.weather = weatherOverride || S.day.weather;
   for (const I of ISLES) if (I.ready) isleDaily(I);   // v1.36 isles you're near get today's finds now; the rest when you get there
 }
+if (clampFutureDays()) save();   // v1.157
 rollDay(); spawnDaily();
 // v1.67 pets (pets.js): strays to win over, and your own dog or cat
 const PETS = createPets({ Ent, GroundItem, ents, player, S:()=>S, save:()=>save(), toast:(...a)=>toast(...a), dialog:(...a)=>dialog(...a), Snd, floatText:(t,p)=>floatText(t,p),
@@ -11518,7 +11534,7 @@ function openMenu(){
       { const a=$('#dvRl'), b=$('#dvSt'); if (a) a.onclick=()=>dev138('relics'); if (b) b.onclick=()=>dev138('stories'); const c3=$('#dvS3'); if (c3) c3.onclick=()=>dev139(); const mp=$('#dvMap'); if (mp) mp.onclick=()=>openStoryMap(); }   // v1.41 Story map   // v1.38, v1.39
       { const di=$('#dvI'); if (di) di.onclick=()=>{ closePanel(); if (nextIsleKind()==='pines' && !SY.shop) SY.shop={ st:'wizard', at:sday() }; raiseIsle(ISLE_K.length); }; }
       { const lo=$('#dvLo'); if (lo) lo.onclick=()=>{ openStoryMap(); const x=pBody.querySelector('[data-dv="lower"]'); if (x) x.click(); }; }   // v1.66 the same ask as on the Story map
-      $('#dvD').onclick=()=>{ S.town.devDays=(S.town.devDays||0)+1; townNewDay(dayKeyOf(dayNum(today())+S.town.devDays)); applyTown(); toast(`Town moved ahead ${S.town.devDays} day${S.town.devDays>1?'s':''}: ${S.town.res.length} islanders${S.town.next?', '+S.town.next.id+' moving in next':''}.`); };
+      $('#dvD').onclick=()=>{ S.town.devDays=(S.town.devDays||0)+1; townNewDay(dayKeyOf(dayNum(today())+S.town.devDays)); clampFutureDays(); save(); applyTown();   // v1.157 the simulated day leaves no future dates behind toast(`Town moved ahead ${S.town.devDays} day${S.town.devDays>1?'s':''}: ${S.town.res.length} islanders${S.town.next?', '+S.town.next.id+' moving in next':''}.`); };
       $('#dvF').onclick=()=>{ Q.rolledFor=null; Q.offers={}; rollFavors(Math.random); Q.rolledFor=S.day.key; save(); toast('Islanders have new favors to ask.'); };
       $('#dvOff').onclick=()=>{ try{ localStorage.removeItem('dwDev'); }catch(e){} toast('Shortcuts hidden. Open the game with #dev at the end of the address to bring them back.'); render(); }; }
     if (DEV) devHall(render);   // v1.49

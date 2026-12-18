@@ -84,9 +84,11 @@ ${tip('Everything unlocks quietly. Characters hint at what they want in their ow
 <p>Menu &gt; Controls &gt; <b>Point and click</b> (off at first) plays more like a classic point and click game. It is kept on that device only.</p>
 <ul>
 <li><b>Every option at once.</b> Right-click a thing on a computer, or touch and hold it on a phone, for a menu of everything you can do to it with any tool you own: a grown tree offers Shake and Chop, for example. Pick one and you walk over and get out the right tool yourself. Touching and holding open ground still walks you there in tap-to-walk.</li>
+<li><b>Hold the Act or Swing button</b> for the same menu, for whatever the Act button would use right now. A quick tap still does the usual thing.</li>
 <li><b>Hover</b> (computer). Pointing at a thing shows what a click does there, and how many other options it has.</li>
 <li><b>Chop and Hit keep going.</b> A click that chops a tree keeps chopping until it falls (a flimsy axe stops once the wood is gone, since it can't fell). A click that hits a rock keeps hitting until it's tapped out for the day.</li>
-<li><b>Queue.</b> Shift+click (computer), or "Add to queue" in the menu, lines jobs up and you walk from one to the next. "<i>Shake everything near</i>", "<i>Chop everything near</i>" and the like queue up to 12 of the same kind of thing within about 14 m that take the same action, nearest next. A pill at the bottom shows what you're doing and how many jobs are left, with a Stop button.</li>
+<li><b>Queue.</b> Shift+click (computer), or "Add to queue" in the menu, lines jobs up and you walk from one to the next, with no limit on how many. "<i>Chop everything near</i>" and the like queue every one of the same kind of thing within about 14 m that takes the same action, nearest next. A pill at the bottom shows what you're doing and how many jobs are left, with a Stop button.</li>
+<li><b>Shake and collect fruit.</b> On a tree that still has fruit, "<i>Shake and collect fruit here</i>" shakes it and puts the fruit straight in your bag, along with any fruit already lying under it. "<i>Shake and collect fruit on the island</i>" does that to every tree with fruit left, always walking to the nearest one next, until there are none left or your bag is full. Trees that are already bare are skipped.</li>
 <li>Walking with the keys or the joystick, or a plain click on something else, clears the queue.</li>
 </ul>
 <h3>The camera</h3>
@@ -437,6 +439,7 @@ ${note('Guests can learn from Pippa and enchant, but don\'t find scrolls. On a f
 <h3>Gardens</h3>
 <p>Once the Town Hall is built and your gardens add up to 40 squares, an islander offers to look after them (see <b>The farmhand</b>).</p>
 <p>Planting makes a garden, which is free. Tap its stake for the garden menu: harvest all, water all, plant, fences, decorations, move the gate, and the garden editor. The garden editor shows the same menu too.</p>
+<p><b>Harvest everything ready</b> closes the menu and walks you from one ripe plant to the next, nearest first, picking each as you reach it. A pill at the bottom counts them off and has a Stop button; walking yourself also stops. When it finishes or stops you get one note with everything you picked. If your bag fills up, the rest stay in the ground. <b>Water everything</b> still waters the whole garden at once.</p>
 <ul><li>Fence: pick a style in the garden menu and it goes all the way round except the gate. It uses fence pieces from your bag first and buys the rest on the spot at Pemberton's price. Switching style puts the old pieces back in your bag, and Take the fence down puts them all back. See <b>Fences</b> below.</li>
 <li>Decorations (one-time per garden): sign 500, scarecrow 1,200, corner lanterns 1,600 (needs a fence), flower arch 2,000.</li></ul>
 <h3>Fences</h3>

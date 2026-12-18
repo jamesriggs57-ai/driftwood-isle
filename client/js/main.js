@@ -3356,7 +3356,7 @@ function buildIncomeProps(k, tier, at){
       const roof=mk(G.cone(0.6,0.3,4), M(0x8a6a4a), 0,1.32,0,hv); roof.rotation.y=Math.PI/4; mk(G.box(0.2,0.05,0.03), M(0x3a2a1a), 0,0.36,0.31,hv); }
     g.userData.crate=mk(G.cyl(0.25,0.22,0.3,10), M(0xe8a020,{roughness:0.3}), -1.3,0.15,1.3,g); }
   if (k==='orchard'){
-    if (tier>=0){ const ld=new THREE.Group(); ld.position.set(1.4,0,-0.6); ld.rotation.z=-0.25; g.add(ld); for (const s of [-1,1]) mk(G.box(0.06,2.4,0.06), wood, 0,1.2,s*0.25,ld); for (let i=0;i<6;i++) mk(G.box(0.05,0.05,0.5), wood, 0,0.3+i*0.38,0,ld); }
+    // v1.159 no ladder standing on its own here: Russet's one ladder goes everywhere with him (Picker), and lies here when he's home
     if (tier>=1){ const c=new THREE.Group(); c.position.set(-1.8,0,-1.2); g.add(c); mk(G.box(1.4,0.5,0.9), wood, 0,0.55,0,c); for (const s of [-1,1]){ const w=mk(new THREE.TorusGeometry(0.3,0.05,6,14), dark, 0,0.32,s*0.5,c); } }
     if (tier>=2){ const sh=new THREE.Group(); sh.position.set(-0.4,0,-2.8); g.add(sh); mk(G.box(2.2,1.6,1.6), M(0xd8c4a0), 0,0.8,0,sh); const rf=mk(G.cone(1.7,0.8,4), M(0x8a4a3a), 0,2.0,0,sh); rf.rotation.y=Math.PI/4; mk(G.cyl(0.35,0.35,0.6,10), wood, 1.4,0.3,0.6,sh); }
     for (let i=0;i<2;i++) mk(G.cyl(0.32,0.26,0.32,12), M(0xc8a060), -0.9+i*0.75, 0.16, 1.0, g);
@@ -3490,7 +3490,7 @@ function orchGain(f, n){ const I=incOf('orchard'); I.bask=I.bask||{}; I.frac=I.f
 const orchPending = P => { let n=0; if (!P) return 0; for (let i=Math.floor(P.n/3); i<P.list.length; i++) n+=i===Math.floor(P.n/3) ? 3-P.n%3 : 3; return n*orchShare(); };
 const orchRoom = P => Math.max(0, Math.floor((orchCap()-(incOf('orchard').acc||0)-orchPending(P)+1e-6)/(ORC.ORCH.perTree*orchShare())));
 const orchSlot = () => (ORC.ORCH.end-ORC.ORCH.start)/orchTier().trees;
-const orchNowM = () => Time.hour()*60;
+const orchNowM = () => { const d=Time.now(); return d.getHours()*60+d.getMinutes()+(d.getSeconds()+d.getMilliseconds()/1000)/60; };   // v1.159 to the millisecond: whole seconds made him hop 1.3 m once a second
 // an old save: what was waiting with him becomes fruit from your island
 function orchMigrate(I){ if (I.bask) return; I.bask={}; I.frac={}; const n=Math.floor(I.acc||0); if (n>0) I.bask[S.nativeFruit||'apple']=n; I.acc=n;
   if (I.pday===undefined) I.pday=I.last!==undefined ? I.last : sday()-1; }
@@ -3605,7 +3605,7 @@ function orchWhere(m, P0){ const I=incOf('orchard'), P=P0 || I.plan, home=orchHo
   let prev=home, prevS=home;
   for (let j=0;j<P.list.length;j++){ const L=P.list[j], st=stand(L, prev);
     if (m<L.a){ const pts=ORC.legPoints(prevS, st, orchUp), len=ORC.polyLen(pts), f=L.a>L.s ? Math.max(0, Math.min(1, (m-L.s)/(L.a-L.s))) : 1, p=ORC.pointAt(pts, f*len); return { mode:'walk', x:p[0], z:p[1], h:p[2] }; }
-    if (m<L.e) return { mode:'pick', x:st.x, z:st.z, h:Math.atan2(L.x-st.x, L.z-st.z), tree:L, j };
+    if (m<L.e) return { mode:'pick', x:st.x, z:st.z, h:Math.atan2(L.x-st.x, L.z-st.z), tree:L, j, m, a:L.a, e:L.e };
     prev=L; prevS=st; }
   const pts=ORC.legPoints(prevS, home, orchUp), len=ORC.polyLen(pts), last=P.list[P.list.length-1], walked=(m-last.e)*ORC.ORCH.speed*60;
   if (walked<len){ const p=ORC.pointAt(pts, walked); return { mode:'walk', x:p[0], z:p[1], h:p[2] }; }
@@ -3616,21 +3616,42 @@ function orchFrame(dt, t){ const E=incEnts.orchard, kp=E && E.keeper; if (!kp ||
   const I=incOf('orchard'), u=kp.obj.userData;
   if (I.tier<0 || !I.at){ Keeper.prototype.update.call(kp, dt, t); return; }
   const talking = dlgState && dlgState.name==='Russet';
-  if (!talking && ((orchWT-=dt)<=0 || !orchW)){ orchWT = orchW && orchW.mode==='walk' ? 0 : 0.5; orchW=orchWhere(orchNowM()); }
+  if (!talking && ((orchWT-=dt)<=0 || !orchW)){ orchWT = orchW && orchW.mode!=='home' ? 0 : 0.5; orchW=orchWhere(orchNowM()); }
   const w=orchW || { mode:'home' };
-  if (!talking){ kp.pos.set(w.x, groundY(w.x,w.z), w.z); kp.obj.position.copy(kp.pos); }
+  // v1.159 where his feet go. On a pick he climbs his ladder: up over the first 1.2 s, down over the last 1.2 s
+  let fx=w.x, fz=w.z, lift=0, dir=null;
+  if (w.mode==='pick' && w.tree){ const L=w.tree; let dx=w.x-L.x, dz=w.z-L.z; const d=Math.hypot(dx,dz)||1; dx/=d; dz/=d; dir=[dx,dz];
+    const up=Math.min(1, Math.max(0, (w.m-w.a)*60/1.2)), down=Math.min(1, Math.max(0, (w.e-w.m)*60/1.2)), c=Math.min(up,down), k=c*c*(3-2*c);
+    lift=0.95*k; const off=1.05+0.18-0.31*lift; fx=L.x+dx*off; fz=L.z+dz*off; }
+  if (!talking){ const gy=groundY(fx,fz)+lift, tx=fx, tz=fz, P=kp.obj.position;
+    if (Math.hypot(P.x-tx, P.z-tz)>4) P.set(tx, gy, tz); else { const f=Math.min(1, dt*12); P.x+=(tx-P.x)*f; P.z+=(tz-P.z)*f; P.y+=(gy-P.y)*Math.min(1, dt*10); }
+    kp.pos.set(P.x, groundY(P.x,P.z), P.z); }
   const r=orchRegion(kp.pos.x, kp.pos.z); kp.obj.visible = r<0 || !!(ISLES[r] && ISLES[r].shown);
   kp.solid = w.mode==='home';
-  const lad=kp.ladder; if (lad){ const on=w.mode==='pick' && kp.obj.visible; lad.visible=on;
-    if (on && w.tree){ const L=w.tree, dx=kp.pos.x-L.x, dz=kp.pos.z-L.z, d=Math.hypot(dx,dz)||1; lad.position.set(L.x+dx/d*0.55+dz/d*0.6, groundY(L.x,L.z), L.z+dz/d*0.55-dx/d*0.6); lad.rotation.set(0, Math.atan2(dx,dz), 0); } }
+  let df=(w.mode==='home' ? kp.obj.rotation.y : w.h)-kp.obj.rotation.y; df=Math.atan2(Math.sin(df),Math.cos(df)); if (!talking && w.mode!=='home') kp.obj.rotation.y+=df*Math.min(1,dt*6);
+  orchLadder(kp, w, dir, talking);
   if (talking || w.mode==='home'){ (u.legs||[]).forEach(l=>l.rotation.x*=0.8); if (u.arms) u.arms.forEach(a=>a.rotation.x*=0.85); kp.rest=0; Keeper.prototype.update.call(kp, dt, t); return; }
   jelly(kp.obj, kp.jel=kp.jel||{}, dt, w.mode==='walk', t);
-  let df=w.h-kp.obj.rotation.y; df=Math.atan2(Math.sin(df),Math.cos(df)); kp.obj.rotation.y+=df*Math.min(1,dt*6);
-  if (w.mode==='walk'){ const ph=t*8; if (u.legs){ u.legs[0].rotation.x=Math.sin(ph)*0.55; u.legs[1].rotation.x=-Math.sin(ph)*0.55; } if (u.arms){ u.arms[0].rotation.x=-Math.sin(ph)*0.45; u.arms[1].rotation.x=Math.sin(ph)*0.45; } if (u.body) u.body.position.y=Math.abs(Math.sin(ph))*0.05; }
-  else { (u.legs||[]).forEach(l=>l.rotation.x*=0.8); if (u.body) u.body.position.y=0;
+  if (w.mode==='walk'){ const ph=t*8.5; if (u.legs){ u.legs[0].rotation.x=Math.sin(ph)*0.6; u.legs[1].rotation.x=-Math.sin(ph)*0.6; }
+    if (u.arms){ u.arms[0].rotation.x=-Math.sin(ph)*0.4; u.arms[1].rotation.x+=(-2.75-u.arms[1].rotation.x)*Math.min(1,dt*10); }   // one paw up, steadying the ladder on his shoulder
+    if (u.body){ u.body.position.y=Math.abs(Math.sin(ph))*0.05; u.body.rotation.z=Math.sin(ph)*0.03; } if (u.head) u.head.rotation.x*=0.9; }
+  else { (u.legs||[]).forEach(l=>l.rotation.x*=0.8); if (u.body){ u.body.position.y=0; u.body.rotation.z*=0.8; }
     if (u.arms){ u.arms[0].rotation.x=-2.5+Math.sin(t*3.1)*0.35; u.arms[1].rotation.x=-2.2+Math.sin(t*2.6+1)*0.35; }
     if (u.head) u.head.rotation.x=-0.25;
     if ((kp.tugT=(kp.tugT||2)-dt)<=0){ kp.tugT=3+Math.random()*4; const L=w.tree, T=L && trees.concat(plantEnts).find(e=>e.key===L.k && !e.removed); if (T && T.obj.visible) T.shake=Math.max(T.shake||0, 0.25); } } }
+// v1.159 his one ladder: on his shoulder while he walks, leaning into the tree while he picks, lying by his baskets at home
+const _ladV=new THREE.Vector3();
+function orchLadder(kp, w, dir, talking){ const ld=kp.ladder; if (!ld) return; const lean=ld.children[0]; ld.visible=kp.obj.visible; if (!ld.visible) return;
+  const I=incOf('orchard');
+  if (w.mode==='pick' && dir){ const L=w.tree, bx=L.x+dir[0]*1.05, bz=L.z+dir[1]*1.05; ld.position.set(bx, groundY(bx,bz), bz); ld.rotation.set(0, Math.atan2(dir[0],dir[1]), 0); lean.rotation.set(-0.3,0,0); lean.position.set(0,0,0); return; }
+  if (w.mode==='walk' || (talking && w.mode!=='home')){ const u=kp.obj.userData, h=kp.obj.rotation.y, fx=Math.sin(h), fz=Math.cos(h);
+    kp.obj.updateMatrixWorld(true); (u.arms && u.arms[1] ? u.arms[1] : kp.obj).getWorldPosition(_ladV);
+    const cx=kp.obj.position.x, cz=kp.obj.position.z; let sx=_ladV.x-cx, sz=_ladV.z-cz; const sd=Math.hypot(sx,sz)||1; sx/=sd; sz/=sd;
+    const tilt=0.12, half=1.3;   // carried on its side over one shoulder, front end a little higher
+    ld.position.set(_ladV.x+sx*0.12 - fx*half*Math.cos(tilt), _ladV.y+0.08 - half*Math.sin(tilt), _ladV.z+sz*0.12 - fz*half*Math.cos(tilt));
+    ld.rotation.set(0, h, 0); lean.rotation.set(Math.PI/2-tilt, Math.PI/2, 0); lean.position.set(0,0,0); return; }
+  // home: lying flat on the grass beside his baskets
+  const [x,z]=I.at, gx=x+1.3, gz=z-0.5; ld.position.set(gx, groundY(gx,gz)+0.04, gz); ld.rotation.set(0, 0.4, 0); lean.rotation.set(Math.PI/2, 0, 0); lean.position.set(0,0,-1.3); }
 class Picker extends Keeper {
   constructor(spec, x, z, onTalk){ super(spec, x, z, onTalk);
     const wood=M(0x8a5e3a), wick=M(0xc8a060), bk=new THREE.Group(); bk.position.set(0.34, 0.5, 0.05); mk(G.cyl(0.17,0.13,0.2,10), wick, 0,0,0,bk); mk(G.tor(0.15,0.015,6,14), wood, 0,0.16,0,bk).rotation.x=Math.PI/2; (this.obj.userData.body||this.obj).add(bk);
@@ -11969,12 +11990,7 @@ function fillGardenMenu(g, el, o){
   const render=o.refresh;
   const pay=(n)=>{ if (S.clams<n){ toast('Not enough clams.'); Snd.fail(); return false; } S.clams-=n; Snd.coin(); updateHUD(); return true; };
   const on=(sel,fn)=>{ const b=el.querySelector(sel); if (b) b.onclick=fn; };
-  on('#gHv', ()=>{ let n=0, seeds=0, kinds={}, full=false, isNew=false; for (const p of ripe){ const P=PLANTS[p.sp];
-      if (P.ptype==='flower'){ const r=addItem(p.sp); if (!r){ full=true; break; } if (r==='new') isNew=true; p.stage=2; const e=plantEntOf(p); if (e) e.rebuild(); n++; continue; }
-      const r=harvestRec(p, true); if (!r){ full=true; break; } n+=r.n; seeds+=r.seeds; if (r.isNew) isNew=true; kinds[P.crop]=(kinds[P.crop]||0)+r.n; }
-    if (n){ Snd.pop(); if (isNew) Snd.fanfare(); for (const p of ripe.slice(0,12)) puff(new THREE.Vector3(p.x,groundY(p.x,p.z)+0.3,p.z),0x7cc35a,4,0.4,1.4,0.6,0.5);
-      const what=Object.entries(kinds).map(([c,k])=>`${k} ${cropWord(CROPS[c],k)}`).join(', ')||`${n} flowers`; toast(`Harvested ${what}${seeds?` and ${seeds} seeds`:''}.${full?' Your bag filled up, so some are still growing.':''}`, ripe[0]?thumb(PLANTS[ripe[0].sp].crop||ripe[0].sp):null); }
-    else if (full) toast('Your bag is full.'); save(); rebuildGardens(); render(); });
+  on('#gHv', ()=>{ closePanel(); PNC.harvestGarden(ripe); });   // v1.159 you walk the rows and pick each one (it was the whole garden in one tap)
   on('#gWa', ()=>{ if (noEdit() || !needTool('can')) return; let n=0; for (const p of dry){ if (!S.tools.can) break; p.watered=today(); S.stats.watered++; track('water'); useTool('can'); n++; }
     Snd.water(); for (const p of dry.slice(0,16)) puff(new THREE.Vector3(p.x,groundY(p.x,p.z)+0.8,p.z),0x7fc8f0,2,0.2,-1,0.4,0.5); toast(`Watered ${n} plant${n>1?'s':''}. They'll grow faster tomorrow.`); save(); render(); });
   el.querySelectorAll('[data-gs]').forEach(b=>b.onclick=()=>o.plant(b.dataset.gs));
@@ -12124,18 +12140,22 @@ function farClickHint(){}
    v1.158 POINT AND CLICK (Menu > Controls > Point and click, off by default while we try it out). Plays like RuneScape:
    - Hover a thing (computer) to see what a click does there, and a pointer cursor.
    - Right-click a thing (computer), or touch and hold it (phone), for every option it has with any tool you own: pick one
-     and you get out the right tool on your own. Plus "Do this to everything near", "Walk here" and "Cancel".
+     and you get out the right tool on your own. v1.159 holding the Act or Swing button opens the same menu for the thing in front of you.
    - Queued actions: Shift+click (computer) or "Add to queue" in the menu lines things up; you walk from one to the next.
      Chop and Hit keep going on the same tree or rock until it's felled or tapped out, so one click chops a tree down.
+   - v1.159 "Shake and collect fruit": every tree on the island that still has fruit, nearest next, with no limit; you pick up
+     what falls (and fruit already lying under the tree) as you go. "Everything near" has no cap either.
+   - v1.159 the garden's "Harvest everything ready" walks you crop to crop for everyone, point and click or not,
+     instead of picking a whole garden in one tap.
    - Walking with the keys or the joystick, or a plain click on something else, clears the queue.
-   With it off nothing here runs, and clicking works as it always has.
+   With the setting off, only the garden harvest uses the queue; clicking works as it always has.
    ===================================================================== */
 const PNC = (()=>{
   const on = () => !!CT().pointClick;
   const REPEAT = {   // keep going on the same thing while there's more to get, up to a cap
     Chop:{ cap:4, more:e=>!e.removed && e instanceof Tree && e.stage>=2 && hasTool('axe') && (S.day.chop[e.key]||0) < (TOOLS.axe.tiers[toolTier('axe')].nofell ? 3 : 4) },   // a flimsy axe can't fell, so stop once the wood's gone
     Hit:{ cap:4, more:e=>!e.removed && e instanceof Rock && (S.day.rock[e.idx]||0)<4 && (hasTool('shovel')||hasTool('axe')) } };
-  const NEAR_R=14, NEAR_MAX=12;
+  const NEAR_R=14, FRUIT='Shake and collect fruit';
   let Q=[], cur=null, wait=0, menuEl=null, tipEl=null, chipEl=null, tipT=0;
   // every option a thing has: try its label with what you hold, with nothing, then with each tool you own
   function options(e){ if (!e || e.removed) return []; const was=S.equip, out=[], seen=new Set();
@@ -12147,53 +12167,98 @@ const PNC = (()=>{
     return out; }
   const labelWith = (e, t) => { const was=S.equip; S.equip=t; try { return e.label(); } catch(err){ return null; } finally { S.equip=was; } };
   const busy = () => !!(dlgState || cine || placing || buildMode || magicMode || layoutMode || ROW.on || PERCH || knockedDown() || Fishing.state!=='idle' || CatchMeter.bug || scrim.classList.contains('show'));
+  const d2 = (a,b) => Math.hypot(a.x-b.x, a.z-b.z);
+  const hasFruit = e => e instanceof Tree && !e.removed && e.fruitLeft()>0 && e.pos.x<500;   // any tree outdoors, Wendell's isles too, in sight or not
+  const fruitTrees = () => trees.filter(hasFruit);
   function chip(){ if (!chipEl){ chipEl=document.createElement('div'); chipEl.id='pcChip';
       chipEl.style.cssText='position:fixed;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:30;display:none;align-items:center;gap:8px;padding:6px 8px 6px 14px;border-radius:999px;border:2px solid #e7d1a6;background:rgba(255,248,234,.96);color:#5b4336;font:700 14px/1.2 inherit;box-shadow:0 2px 8px rgba(0,0,0,.18)';
       chipEl.innerHTML='<span id="pcChipT"></span><button class="btn alt" id="pcChipX" style="padding:4px 10px;min-height:0;font-size:13px">Stop</button>';
       document.body.appendChild(chipEl); chipEl.addEventListener('pointerdown', ev=>ev.stopPropagation()); chipEl.querySelector('#pcChipX').onclick=ev=>{ ev.stopPropagation(); cancel(true); }; }
     const n=Q.length+(cur?1:0); chipEl.style.display=n?'flex':'none'; if (!n) return;
-    const now=cur||Q[0]; chipEl.querySelector('#pcChipT').textContent = n>1 ? `${now.label}, then ${n-1} more` : now.label+'...'; }
-  function cancel(stop){ Q=[]; if (cur && stop && player.cb===cur.cb) stopMove(); cur=null; wait=0; chip(); }
-  function add(o, front){ const it={ label:o.label, tool:o.tool, e:o.e, reps:0 }; if (front) Q.unshift(it); else Q.push(it); chip(); }
+    const top=Q[0], now=cur || top, round=Q.find(i=>i.round);
+    let t;
+    if (round){ const left=fruitTrees().filter(e=>!round.done.has(e)).length; t=`${FRUIT}: ${round.got} tree${round.got===1?'':'s'} done, ${left} to go`; }
+    else if (now && now.batch){ const B=now.batch; t=`${B.label}: ${B.done} of ${B.total}`; }
+    else { const rest=Q.length-(cur?0:1); t = rest>0 ? `${now.label}, then ${rest} more` : now.label+'...'; }
+    chipEl.querySelector('#pcChipT').textContent=t; }
+  function finishBatch(B){ if (!B || B.over) return; B.over=true; if (B.end) B.end(B); }
+  function cancel(stop){ const bs=new Set([...Q, cur].filter(i=>i && i.batch).map(i=>i.batch)); Q=[]; if (cur && stop && player.cb===cur.cb) stopMove(); cur=null; wait=0; bs.forEach(finishBatch); chip(); }
+  function add(o, front){ const it={ label:o.label, tool:o.tool, e:o.e, reps:0, run:o.run, batch:o.batch, collect:o.collect, gap:o.gap }; if (front) Q.unshift(it); else Q.push(it); chip(); return it; }
   // the same kind of thing nearby that takes the same action, in walking order (nearest next)
-  function nearAll(o){ const want=o.label, C=o.e.constructor, pool=ents.filter(x=>x!==o.e && !x.removed && x.constructor===C && entVisible(x) && Math.hypot(x.pos.x-o.e.pos.x, x.pos.z-o.e.pos.z)<NEAR_R && labelWith(x, o.tool)===want);
-    const out=[o.e]; let at=o.e.pos; while (pool.length && out.length<NEAR_MAX){ let bi=0, bd=1e9; pool.forEach((x,i)=>{ const d=Math.hypot(x.pos.x-at.x, x.pos.z-at.z); if (d<bd){ bd=d; bi=i; } }); const x=pool.splice(bi,1)[0]; out.push(x); at=x.pos; }
+  function nearAll(o){ const want=o.label, C=o.e.constructor, pool=ents.filter(x=>x!==o.e && !x.removed && x.constructor===C && entVisible(x) && d2(x.pos,o.e.pos)<NEAR_R && labelWith(x, o.tool)===want);
+    const out=[o.e]; let at=o.e.pos; while (pool.length){ let bi=0, bd=1e9; pool.forEach((x,i)=>{ const d=d2(x.pos,at); if (d<bd){ bd=d; bi=i; } }); const x=pool.splice(bi,1)[0]; out.push(x); at=x.pos; }
     return out; }
+  // fruit: pick up what's already lying under the tree, and claim what's still falling (it goes straight into the bag as it lands)
+  function collectAt(e){ DROP_CLAIMED.set('tree:'+e.key, performance.now()+CLAIM_MS);
+    for (const g of ents) if (g instanceof GroundItem && !g.removed && !g.rec.wrap && ITEMS[g.rec.id] && ITEMS[g.rec.id].kind==='fruit' && d2(g.pos,e.pos)<2.6) g.take(true); }
   function start(it){ cur=it; it.arrived=false;
-    if (it.e.removed){ cur=null; return; }
-    if (it.tool!==S.equip && labelWith(it.e, S.equip)!==it.label) equip(it.tool);   // get out the tool this needs (or put it away to shake)
-    it.cb=()=>{ it.arrived=true; if (it.e.removed){ cur=null; chip(); return; } if (labelWith(it.e, S.equip)!==it.label && it.tool!==S.equip) equip(it.tool);
+    if (it.e.removed){ cur=null; if (it.batch){ it.batch.skipped++; if (!Q.some(q=>q.batch===it.batch)) finishBatch(it.batch); } return; }
+    if (!it.run && it.tool!==S.equip && labelWith(it.e, S.equip)!==it.label) equip(it.tool);   // get out the tool this needs (or put it away to shake)
+    it.cb=()=>{ it.arrived=true; cur=null;
+      if (it.e.removed){ chip(); return; }
+      if (it.run){ const ok=it.run(it.e, it); wait=it.gap!=null?it.gap:0.3; if (it.batch){ it.batch.done++; if (ok===false){ Q=Q.filter(q=>q.batch!==it.batch); finishBatch(it.batch); } else if (!Q.some(q=>q.batch===it.batch)) finishBatch(it.batch); } chip(); return; }
+      if (labelWith(it.e, S.equip)!==it.label && it.tool!==S.equip) equip(it.tool);
       interact(it.e); it.reps++; wait=0.7;
-      const R=REPEAT[it.label]; cur=null;
+      if (it.collect){ collectAt(it.e); wait=1.4; }   // a moment for the fruit to land in the bag
+      const R=REPEAT[it.label];
       if (R && it.reps<R.cap){ setTimeout(()=>{ if (on() && R.more(it.e) && labelWith(it.e, S.equip)===it.label && (Q.length || !busy())) { Q.unshift(it); chip(); } }, 350); }
       chip(); };
     goTo(it.e.pos, it.e, it.cb); chip(); }
-  function tick(dt){ if (!(Q.length||cur)) return; if (!on()){ cancel(false); return; }
-    if (cur){ if (!cur.arrived && player.cb!==cur.cb){ cur=null; chip(); }   // couldn't get there: skip it
+  // the fruit round: one tree at a time, always the nearest one left with fruit, until there are none
+  function nextFruit(R){ const P=player.pos; let best=null, bd=1e9; for (const e of fruitTrees()){ if (R.done.has(e)) continue; const d=d2(e.pos,P); if (d<bd){ bd=d; best=e; } } return best; }
+  function tick(dt){ if (!(Q.length||cur)) return;
+    if (cur){ if (!cur.arrived && player.cb!==cur.cb){ if (cur.parent) cur.parent.done.add(cur.e); if (cur.batch) cur.batch.skipped++; cur=null; chip(); }   // couldn't get there: skip it
       return; }
     if (busy() || player.target) return; wait-=dt; if (wait>0) return;
-    while (Q.length && Q[0].e.removed) Q.shift(); if (!Q.length){ chip(); return; } start(Q.shift()); }
+    while (Q.length && !Q[0].round && Q[0].e.removed){ const x=Q.shift(); if (x.batch){ x.batch.skipped++; if (!Q.some(q=>q.batch===x.batch)) finishBatch(x.batch); } }
+    if (!Q.length){ chip(); return; }
+    const R=Q[0];
+    if (R.round){ const e=nextFruit(R);
+      if (!e){ Q.shift(); toast(R.got ? `Done: ${R.got} tree${R.got>1?'s':''} shaken and the fruit picked up.` : 'No trees with fruit left on the island today.'); chip(); return; }
+      if (!roomFor([[e.fruit, e.fruitLeft()]])){ Q.shift(); toast('Your bag is full, so I stopped shaking trees.'); Snd.fail(); chip(); return; }
+      R.done.add(e); R.got++; const it={ label:'Shake', tool:null, e, reps:0, collect:true, parent:R }; start(it); return; }
+    start(Q.shift()); }
+  /* ----- garden: harvest everything ready, walking crop to crop ----- */
+  function harvestOne(e){ const rec=e.rec, P=PLANTS[rec.sp]; if (!isRipe(rec)) return true; const B=this;
+    if (P.ptype==='flower'){ const r=addItem(rec.sp); if (!r){ B.full=true; return false; } if (r==='new') B.isNew=true; rec.stage=2; e.rebuild(); B.flowers++; }
+    else { const r=harvestRec(rec, true); if (!r){ B.full=true; return false; } B.n+=r.n; B.seeds+=r.seeds; if (r.isNew) B.isNew=true; B.kinds[P.crop]=(B.kinds[P.crop]||0)+r.n; }
+    Snd.pop(); puff(new THREE.Vector3(rec.x, groundY(rec.x,rec.z)+0.3, rec.z), 0x7cc35a, 4, 0.4, 1.4, 0.6, 0.5); save(); return true; }
+  function harvestGarden(recs){ const ents2=recs.map(r=>plantEntOf(r)).filter(e=>e && !e.removed); if (!ents2.length) return 0;
+    let at=player.pos; const pool=ents2.slice(), order=[]; while (pool.length){ let bi=0, bd=1e9; pool.forEach((x,i)=>{ const d=d2(x.pos,at); if (d<bd){ bd=d; bi=i; } }); const x=pool.splice(bi,1)[0]; order.push(x); at=x.pos; }
+    cancel(true);
+    const B={ label:'Harvesting', total:order.length, done:0, skipped:0, n:0, seeds:0, flowers:0, kinds:{}, isNew:false, full:false,
+      end:B=>{ const parts=Object.entries(B.kinds).map(([c,k])=>`${k} ${cropWord(CROPS[c],k)}`); if (B.flowers) parts.push(`${B.flowers} flower${B.flowers>1?'s':''}`);
+        if (parts.length){ if (B.isNew) Snd.fanfare(); toast(`Harvested ${parts.join(', ')}${B.seeds?` and ${B.seeds} seeds`:''}.${B.full?' Your bag filled up, so the rest are still in the ground.':''}`); }
+        else if (B.full) toast('Your bag is full.'); rebuildGardens(); save(); } };
+    const run=harvestOne.bind(B); for (const e of order) add({ label:'Harvest', tool:S.equip, e, run, batch:B, gap:0.15 }); chip(); return order.length; }
   /* ----- menu ----- */
   function closeMenu(){ if (menuEl){ menuEl.remove(); menuEl=null; } }
-  function openMenu(cx, cy){ closeMenu(); if (busy()) return false; const p=pickAt(cx,cy); if (!p) return false;
-    const rows=[]; const opts=p.ent ? options(p.ent) : [];
-    for (const o of opts){ rows.push([o.label, ()=>{ cancel(true); add(o); }]); }
-    if (opts.length){ const o=opts[0], n=nearAll(o).length;
+  function rowsFor(ent, ground){ const rows=[]; const opts=ent ? options(ent) : [];
+    for (const o of opts){ if (o.label==='Shake' && hasFruit(ent)) rows.push([FRUIT+' here', ()=>{ cancel(true); add({ label:'Shake', tool:null, e:ent, collect:true }); }]);
+      rows.push([o.label, ()=>{ cancel(true); add(o); }]); }
+    if (opts.length){ const o=opts[0];
       rows.push([`Add to queue: ${o.label}`, ()=>{ add(o); toast(`Queued: ${o.label}`); }, true]);
-      if (n>1) for (const oo of opts){ const all=nearAll(oo); if (all.length>1) rows.push([`${oo.label} everything near (${all.length})`, ()=>{ cancel(true); for (const x of all) add({ label:oo.label, tool:oo.tool, e:x }); }, true]); } }
-    const g=p.ground || (p.ent && p.ent.pos) || null;
-    if (p.ground) rows.push(['Walk here', ()=>{ cancel(true); goTo(p.ground); }, true]);
+      if (ent instanceof Tree && fruitTrees().length) rows.push([`${FRUIT} on the island (${fruitTrees().length} tree${fruitTrees().length>1?'s':''})`, ()=>{ cancel(true); Q.push({ round:true, label:FRUIT, done:new Set(), got:0, e:ent }); chip(); }, true]);
+      for (const oo of opts){ if (oo.label==='Shake' || oo.label==='Look') continue; const all=nearAll(oo); if (all.length>1) rows.push([`${oo.label} everything near (${all.length})`, ()=>{ cancel(true); for (const x of all) add({ label:oo.label, tool:oo.tool, e:x }); }, true]); }
+      if (ent instanceof Plant && isRipe(ent.rec)){ const g=gardenAtXZ(ent.rec.x, ent.rec.z), ripe=g ? gardenPlants(g).filter(isRipe) : [];
+        if (ripe.length>1) rows.push([`Harvest everything ready here (${ripe.length})`, ()=>harvestGarden(ripe), true]); } }
+    if (ground) rows.push(['Walk here', ()=>{ cancel(true); goTo(ground); }, true]);
     rows.push(['Cancel', ()=>{}, true]);
-    if (rows.length<=1) return false;
+    return rows; }
+  function showMenu(rows, cx, cy, above){ closeMenu(); if (rows.length<=1) return false;
     menuEl=document.createElement('div'); menuEl.id='pcMenu';
-    menuEl.style.cssText='position:fixed;z-index:40;min-width:170px;max-width:260px;padding:6px;border-radius:14px;border:3px solid var(--line,#e7d1a6);background:#fff8ea;box-shadow:0 4px 14px rgba(0,0,0,.22);font:600 15px/1.2 inherit;color:var(--brown,#5b4336)';
+    menuEl.style.cssText='position:fixed;z-index:40;min-width:170px;max-width:280px;padding:6px;border-radius:14px;border:3px solid var(--line,#e7d1a6);background:#fff8ea;box-shadow:0 4px 14px rgba(0,0,0,.22);font:600 15px/1.2 inherit;color:var(--brown,#5b4336)';
     menuEl.innerHTML=rows.map(([t,,quiet],i)=>`<button data-i="${i}" style="display:block;width:100%;text-align:left;border:0;background:${i===0&&!quiet?'#f3e2c2':'transparent'};border-radius:9px;padding:${isTouchDevice?'11px 12px':'7px 10px'};font:inherit;color:inherit;font-weight:${quiet?600:800};cursor:pointer">${t.replace(/</g,'&lt;')}</button>`).join('');
     document.body.appendChild(menuEl);
-    const W=menuEl.offsetWidth, H=menuEl.offsetHeight; menuEl.style.left=clamp(cx-W/2, 6, innerWidth-W-6)+'px'; menuEl.style.top=clamp(cy-(isTouchDevice?H+20:8), 6, innerHeight-H-6)+'px';
+    const W=menuEl.offsetWidth, H=menuEl.offsetHeight; menuEl.style.left=clamp(cx-W/2, 6, innerWidth-W-6)+'px'; menuEl.style.top=clamp(above ? cy-H-20 : cy-8, 6, innerHeight-H-6)+'px';
     menuEl.addEventListener('pointerdown', ev=>ev.stopPropagation());
     menuEl.querySelectorAll('button').forEach(b=>{ b.onpointerenter=ev=>{ if (ev.pointerType!=='mouse') return; menuEl.querySelectorAll('button').forEach(x=>x.style.background='transparent'); b.style.background='#f3e2c2'; };
       b.onclick=ev=>{ ev.stopPropagation(); const r=rows[+b.dataset.i]; closeMenu(); Snd.click(); r[1](); }; });
     hideTip(); Snd.click(); return true; }
+  function openMenu(cx, cy){ closeMenu(); if (busy()) return false; const p=pickAt(cx,cy); if (!p) return false;
+    return showMenu(rowsFor(p.ent, p.ground), cx, cy, isTouchDevice); }
+  // v1.159 holding the Act or Swing button: the menu for whatever the Act button would use
+  function openMenuFor(ent, el){ closeMenu(); if (busy() || !ent) return false; const r=el.getBoundingClientRect(); return showMenu(rowsFor(ent, null), r.left+r.width/2, r.top, true); }
   addEventListener('pointerdown', ev=>{ if (menuEl && !menuEl.contains(ev.target)) closeMenu(); }, true);
   addEventListener('keydown', ev=>{ if (menuEl && ev.key==='Escape'){ closeMenu(); ev.stopPropagation(); } }, true);
   /* ----- hover (computer) ----- */
@@ -12206,11 +12271,11 @@ const PNC = (()=>{
   canvas.addEventListener('pointermove', hover); canvas.addEventListener('pointerleave', hideTip);
   /* ----- clicks ----- */
   // a plain click: clears the queue. On a tree or rock it chops or hits until done. Shift+click adds to the queue.
-  function click(cx, cy){ if (!on()) return false; closeMenu(); const p=pickAt(cx,cy);
+  function click(cx, cy){ if (!(Q.length||cur) && !on()) return false; if (!on()){ cancel(false); return false; } closeMenu(); const p=pickAt(cx,cy);
     if (keys['shift'] && !isTouchDevice){ const o=p && p.ent && options(p.ent)[0]; if (o){ add(o); Snd.click(); return true; } return false; }
     cancel(false); const e=p && p.ent; if (!e) return false; const l=e.label(); if (!l || !REPEAT[l]) return false;
     add({ label:l, tool:S.equip, e }); return true; }
-  return { on, tick, click, openMenu, closeMenu, cancel, options, nearAll, get queue(){ return Q; }, get cur(){ return cur; }, get menu(){ return menuEl; } };
+  return { on, tick, click, openMenu, openMenuFor, closeMenu, cancel, options, nearAll, harvestGarden, fruitTrees, get queue(){ return Q; }, get cur(){ return cur; }, get menu(){ return menuEl; } };
 })();
 function interact(e, mode='tap'){ if(!ents.includes(e)) return; if (e.rag) return; player.face=Math.atan2(e.pos.x-player.pos.x, e.pos.z-player.pos.z); if(!(e instanceof Bug)) player.act=0.35; hideHint(); e.act(mode); }
 function nearestEnt(){ let best=null, bd=1e9; for(const e of ents){ if(e.removed||!e.label()||Math.abs(e.pos.y-player.pos.y)>4) continue; const d=Math.hypot(e.pos.x-player.pos.x,e.pos.z-player.pos.z); if(d<e.reach+0.3 && d<bd && entVisible(e)){ bd=d; best=e; } } return best; }
@@ -12223,6 +12288,14 @@ let hintHidden=false; function hideHint(){ if(hintHidden) return; hintHidden=tru
 const CT = () => S.settings.controls;
 const joy={ x:0, y:0, active:false, id:null, cx:0, cy:0, sx:0, sy:0, t:0 };
 const joyZone=$('#joyZone'), joyBase=$('#joyBase'), joyKnob=$('#joyKnob'), actBtn=$('#act');
+// v1.159 point and click: hold the Act or Swing button for the action menu of the thing in front of you (what Act would use)
+for (const btn of [actBtn, swingBtn]){ let tm=null, ate=false;
+  const clear=()=>{ if (tm){ clearTimeout(tm); tm=null; } };
+  btn.addEventListener('pointerdown', e=>{ ate=false; clear(); if (layoutMode || !PNC.on()) return;
+    tm=setTimeout(()=>{ tm=null; const ent=nearestEnt(); if (ent && PNC.openMenuFor(ent, btn)){ ate=true; if (navigator.vibrate) try { navigator.vibrate(12); } catch(err){} } }, 450); }, true);
+  for (const ev of ['pointerup','pointercancel','pointerleave']) btn.addEventListener(ev, clear, true);
+  btn.addEventListener('click', e=>{ if (ate){ ate=false; e.stopImmediatePropagation(); e.preventDefault(); } }, true);   // the hold opened the menu: no tap as well
+  btn.addEventListener('contextmenu', e=>{ if (PNC.on()) e.preventDefault(); }); }
 let layoutMode=false;
 function joyCenter(){ const c=CT(); return [ c.jx!=null ? c.jx*innerWidth : 26+c.size/2, c.jy!=null ? c.jy*innerHeight : innerHeight-26-c.size/2 ]; }
 function actCenter(){ const c=CT(); return [ c.ax!=null ? c.ax*innerWidth : innerWidth-72, c.ay!=null ? c.ay*innerHeight : innerHeight-78 ]; }

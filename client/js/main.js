@@ -215,7 +215,7 @@ if (VISIT && S.day && S.day.vpicked) S.ground = S.ground.filter(g=>!(g.beach && 
 if (LAY.homes) for (const R of RESIDENTS) if (LAY.homes[R.id]) R.home = LAY.homes[R.id];
 if (!S.nativeFruit || !ITEMS[S.nativeFruit]) S.nativeFruit = NATIVE_FRUITS[S.seed % NATIVE_FRUITS.length];
 const isTouchDevice = matchMedia('(pointer:coarse)').matches || matchMedia('(any-pointer:coarse)').matches || 'ontouchstart' in window || (navigator.maxTouchPoints||0)>0;
-const CTRL_DEFAULT = { move: isTouchDevice ? 'joystick' : 'keys', tapWalk:true, clickWalk:true, floating:false, size:130, opacity:0.45, jx:null, jy:null, ax:null, ay:null, followCam:false };   // v1.81 followCam: the camera swings round behind you as you walk outdoors
+const CTRL_DEFAULT = { move: isTouchDevice ? 'joystick' : 'keys', tapWalk:true, clickWalk:true, floating:false, size:130, opacity:0.45, jx:null, jy:null, ax:null, ay:null, followCam:false, pointClick:false };   // v1.81 followCam: the camera swings round behind you as you walk outdoors
 // v1.11: control settings belong to the device, not the island save. The island save syncs between a player's phone and
 // computer, so a computer's "keys" used to follow them onto their phone and leave them with no joystick.
 const CTRL_KEY='driftwood-controls-v1';
@@ -11462,6 +11462,7 @@ function openMenu(){
       ${KEY_ROWS.map(([k,n])=>`<div class="row" style="padding:4px 0"><div class="grow">${n}</div><button class="btn alt" data-kb="${k}" style="min-width:70px">${keyName(KB()[k])}</button></div>`).join('')}
       <button class="btn alt" id="kbReset" style="margin-top:6px">Reset keys</button>
       <label class="f">Click the ground to walk there <select id="cClick"><option value="1">On</option><option value="0">Off</option></select></label>`}
+      <label class="f">Point and click (trying it out) <select id="cPC"><option value="0">Off</option><option value="1">On</option></select></label><div class="muted" style="font-size:13px">${isTouchDevice?'Touch and hold something':'Right-click something'} for everything you can do to it, and you get out the right tool yourself. ${isTouchDevice?'':'Shift+click lines up jobs. '}Chopping a tree or hitting a rock keeps going until it\'s done. Walking yourself stops the queue.</div>
       <label class="f">Camera follows you <select id="cFollow"><option value="0">Off</option><option value="1">On</option></select></label><div class="muted" style="font-size:13px">Outdoors, the camera stays locked right behind you, however fast you turn. Drag to look round; let go and it snaps back.</div>
       <div id="cTouch" style="${isTouchDevice?'':'display:none'}">
       <label class="f">Walking <select id="cMove"><option value="joystick">On-screen joystick</option><option value="tap">Tap and hold to walk</option></select></label>
@@ -11494,6 +11495,7 @@ function openMenu(){
     pBody.querySelectorAll('[data-kb]').forEach(b=>b.onclick=()=>{ b.textContent='Press a key...'; Snd.click();
       keyCapture=k=>{ keyCapture=null; if (k!=='escape' && !['w','a','s','d',' ','shift','arrowup','arrowdown','arrowleft','arrowright','enter'].includes(k)){ const kb=KB(); const clash=Object.keys(kb).find(x=>kb[x]===k && x!==b.dataset.kb); if (clash) kb[clash]=kb[b.dataset.kb]; kb[b.dataset.kb]=k; save(); applyControls(); } else if (k!=='escape') toast('That key is already used for walking or talking.'); render(); }; });
     const kr=$('#kbReset'); if (kr) kr.onclick=()=>{ Object.assign(KB(), KEY_DEFAULT); save(); applyControls(); render(); };
+    { const pc=$('#cPC'); pc.value=c.pointClick?'1':'0'; pc.onchange=e=>{ c.pointClick=e.target.value==='1'; if (!c.pointClick){ PNC.cancel(true); PNC.closeMenu(); } save(); }; }   // v1.158
     { const cf=$('#cFollow'); cf.value=c.followCam?'1':'0'; cf.onchange=e=>{ c.followCam=e.target.value==='1'; save(); }; }   // v1.81
     $('#cMove').value=c.move; $('#cMove').onchange=e=>{ c.move=e.target.value; sync(); };
     const cc=$('#cClick'); if (cc){ cc.value=c.clickWalk!==false?'1':'0'; cc.onchange=e=>{ c.clickWalk=e.target.value==='1'; save(); applyControls(); }; }
@@ -12098,6 +12100,7 @@ function handleTap(cx,cy){
   if (Fishing.state!=='idle'){ reel(); return; }
   // v1.73 a tap while placing aims at the ground under your finger, not at a plant or stake in front of it (tapping between plants used to land on the plant)
   if (placing){ if (placing.dragged) return; const p=pickAt(cx,cy), pt=groundAtScreen(cx,cy)||(p&&(p.ground||p.point||p.water)); if(pt){ placing.m.position.set(pt.x,World.inside?0:groundY(pt.x,pt.z),pt.z); checkPlace(); } return; }
+  if (PNC.click(cx,cy)) return;   // v1.158 point and click: queue, chop until done
   const p=pickAt(cx,cy); if(!p) return;
   // On a computer, clicking walks you there (v1.19, on by default, Menu > Controls). With it off, clicking only uses
   // things that are close enough and you walk with the keys.
@@ -12117,6 +12120,98 @@ function handleTap(cx,cy){
     goTo(sp, null, ()=>castAt(snapCast(tgt))); marker.visible=false; }
 }
 function farClickHint(){}
+/* =====================================================================
+   v1.158 POINT AND CLICK (Menu > Controls > Point and click, off by default while we try it out). Plays like RuneScape:
+   - Hover a thing (computer) to see what a click does there, and a pointer cursor.
+   - Right-click a thing (computer), or touch and hold it (phone), for every option it has with any tool you own: pick one
+     and you get out the right tool on your own. Plus "Do this to everything near", "Walk here" and "Cancel".
+   - Queued actions: Shift+click (computer) or "Add to queue" in the menu lines things up; you walk from one to the next.
+     Chop and Hit keep going on the same tree or rock until it's felled or tapped out, so one click chops a tree down.
+   - Walking with the keys or the joystick, or a plain click on something else, clears the queue.
+   With it off nothing here runs, and clicking works as it always has.
+   ===================================================================== */
+const PNC = (()=>{
+  const on = () => !!CT().pointClick;
+  const REPEAT = {   // keep going on the same thing while there's more to get, up to a cap
+    Chop:{ cap:4, more:e=>!e.removed && e instanceof Tree && e.stage>=2 && hasTool('axe') && (S.day.chop[e.key]||0) < (TOOLS.axe.tiers[toolTier('axe')].nofell ? 3 : 4) },   // a flimsy axe can't fell, so stop once the wood's gone
+    Hit:{ cap:4, more:e=>!e.removed && e instanceof Rock && (S.day.rock[e.idx]||0)<4 && (hasTool('shovel')||hasTool('axe')) } };
+  const NEAR_R=14, NEAR_MAX=12;
+  let Q=[], cur=null, wait=0, menuEl=null, tipEl=null, chipEl=null, tipT=0;
+  // every option a thing has: try its label with what you hold, with nothing, then with each tool you own
+  function options(e){ if (!e || e.removed) return []; const was=S.equip, out=[], seen=new Set();
+    const tries=[was, null, ...Object.keys(TOOLS).filter(t=>hasTool(t) && t!==was)];
+    try { for (const t of tries){ S.equip=t; let l=null; try { l=e.label(); } catch(err){} if (l && !seen.has(l)){ seen.add(l); out.push({ label:l, tool:t, e }); } } }
+    finally { S.equip=was; }
+    // a tree or stump's "Look" does nothing: leave it out when there's something real to do
+    if (out.length>1 && (e instanceof Tree || e instanceof Stump)) return out.filter(o=>o.label!=='Look');
+    return out; }
+  const labelWith = (e, t) => { const was=S.equip; S.equip=t; try { return e.label(); } catch(err){ return null; } finally { S.equip=was; } };
+  const busy = () => !!(dlgState || cine || placing || buildMode || magicMode || layoutMode || ROW.on || PERCH || knockedDown() || Fishing.state!=='idle' || CatchMeter.bug || scrim.classList.contains('show'));
+  function chip(){ if (!chipEl){ chipEl=document.createElement('div'); chipEl.id='pcChip';
+      chipEl.style.cssText='position:fixed;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:30;display:none;align-items:center;gap:8px;padding:6px 8px 6px 14px;border-radius:999px;border:2px solid #e7d1a6;background:rgba(255,248,234,.96);color:#5b4336;font:700 14px/1.2 inherit;box-shadow:0 2px 8px rgba(0,0,0,.18)';
+      chipEl.innerHTML='<span id="pcChipT"></span><button class="btn alt" id="pcChipX" style="padding:4px 10px;min-height:0;font-size:13px">Stop</button>';
+      document.body.appendChild(chipEl); chipEl.addEventListener('pointerdown', ev=>ev.stopPropagation()); chipEl.querySelector('#pcChipX').onclick=ev=>{ ev.stopPropagation(); cancel(true); }; }
+    const n=Q.length+(cur?1:0); chipEl.style.display=n?'flex':'none'; if (!n) return;
+    const now=cur||Q[0]; chipEl.querySelector('#pcChipT').textContent = n>1 ? `${now.label}, then ${n-1} more` : now.label+'...'; }
+  function cancel(stop){ Q=[]; if (cur && stop && player.cb===cur.cb) stopMove(); cur=null; wait=0; chip(); }
+  function add(o, front){ const it={ label:o.label, tool:o.tool, e:o.e, reps:0 }; if (front) Q.unshift(it); else Q.push(it); chip(); }
+  // the same kind of thing nearby that takes the same action, in walking order (nearest next)
+  function nearAll(o){ const want=o.label, C=o.e.constructor, pool=ents.filter(x=>x!==o.e && !x.removed && x.constructor===C && entVisible(x) && Math.hypot(x.pos.x-o.e.pos.x, x.pos.z-o.e.pos.z)<NEAR_R && labelWith(x, o.tool)===want);
+    const out=[o.e]; let at=o.e.pos; while (pool.length && out.length<NEAR_MAX){ let bi=0, bd=1e9; pool.forEach((x,i)=>{ const d=Math.hypot(x.pos.x-at.x, x.pos.z-at.z); if (d<bd){ bd=d; bi=i; } }); const x=pool.splice(bi,1)[0]; out.push(x); at=x.pos; }
+    return out; }
+  function start(it){ cur=it; it.arrived=false;
+    if (it.e.removed){ cur=null; return; }
+    if (it.tool!==S.equip && labelWith(it.e, S.equip)!==it.label) equip(it.tool);   // get out the tool this needs (or put it away to shake)
+    it.cb=()=>{ it.arrived=true; if (it.e.removed){ cur=null; chip(); return; } if (labelWith(it.e, S.equip)!==it.label && it.tool!==S.equip) equip(it.tool);
+      interact(it.e); it.reps++; wait=0.7;
+      const R=REPEAT[it.label]; cur=null;
+      if (R && it.reps<R.cap){ setTimeout(()=>{ if (on() && R.more(it.e) && labelWith(it.e, S.equip)===it.label && (Q.length || !busy())) { Q.unshift(it); chip(); } }, 350); }
+      chip(); };
+    goTo(it.e.pos, it.e, it.cb); chip(); }
+  function tick(dt){ if (!(Q.length||cur)) return; if (!on()){ cancel(false); return; }
+    if (cur){ if (!cur.arrived && player.cb!==cur.cb){ cur=null; chip(); }   // couldn't get there: skip it
+      return; }
+    if (busy() || player.target) return; wait-=dt; if (wait>0) return;
+    while (Q.length && Q[0].e.removed) Q.shift(); if (!Q.length){ chip(); return; } start(Q.shift()); }
+  /* ----- menu ----- */
+  function closeMenu(){ if (menuEl){ menuEl.remove(); menuEl=null; } }
+  function openMenu(cx, cy){ closeMenu(); if (busy()) return false; const p=pickAt(cx,cy); if (!p) return false;
+    const rows=[]; const opts=p.ent ? options(p.ent) : [];
+    for (const o of opts){ rows.push([o.label, ()=>{ cancel(true); add(o); }]); }
+    if (opts.length){ const o=opts[0], n=nearAll(o).length;
+      rows.push([`Add to queue: ${o.label}`, ()=>{ add(o); toast(`Queued: ${o.label}`); }, true]);
+      if (n>1) for (const oo of opts){ const all=nearAll(oo); if (all.length>1) rows.push([`${oo.label} everything near (${all.length})`, ()=>{ cancel(true); for (const x of all) add({ label:oo.label, tool:oo.tool, e:x }); }, true]); } }
+    const g=p.ground || (p.ent && p.ent.pos) || null;
+    if (p.ground) rows.push(['Walk here', ()=>{ cancel(true); goTo(p.ground); }, true]);
+    rows.push(['Cancel', ()=>{}, true]);
+    if (rows.length<=1) return false;
+    menuEl=document.createElement('div'); menuEl.id='pcMenu';
+    menuEl.style.cssText='position:fixed;z-index:40;min-width:170px;max-width:260px;padding:6px;border-radius:14px;border:3px solid var(--line,#e7d1a6);background:#fff8ea;box-shadow:0 4px 14px rgba(0,0,0,.22);font:600 15px/1.2 inherit;color:var(--brown,#5b4336)';
+    menuEl.innerHTML=rows.map(([t,,quiet],i)=>`<button data-i="${i}" style="display:block;width:100%;text-align:left;border:0;background:${i===0&&!quiet?'#f3e2c2':'transparent'};border-radius:9px;padding:${isTouchDevice?'11px 12px':'7px 10px'};font:inherit;color:inherit;font-weight:${quiet?600:800};cursor:pointer">${t.replace(/</g,'&lt;')}</button>`).join('');
+    document.body.appendChild(menuEl);
+    const W=menuEl.offsetWidth, H=menuEl.offsetHeight; menuEl.style.left=clamp(cx-W/2, 6, innerWidth-W-6)+'px'; menuEl.style.top=clamp(cy-(isTouchDevice?H+20:8), 6, innerHeight-H-6)+'px';
+    menuEl.addEventListener('pointerdown', ev=>ev.stopPropagation());
+    menuEl.querySelectorAll('button').forEach(b=>{ b.onpointerenter=ev=>{ if (ev.pointerType!=='mouse') return; menuEl.querySelectorAll('button').forEach(x=>x.style.background='transparent'); b.style.background='#f3e2c2'; };
+      b.onclick=ev=>{ ev.stopPropagation(); const r=rows[+b.dataset.i]; closeMenu(); Snd.click(); r[1](); }; });
+    hideTip(); Snd.click(); return true; }
+  addEventListener('pointerdown', ev=>{ if (menuEl && !menuEl.contains(ev.target)) closeMenu(); }, true);
+  addEventListener('keydown', ev=>{ if (menuEl && ev.key==='Escape'){ closeMenu(); ev.stopPropagation(); } }, true);
+  /* ----- hover (computer) ----- */
+  function hideTip(){ if (tipEl) tipEl.style.display='none'; canvas.style.cursor=''; }
+  function hover(ev){ if (!on() || isTouchDevice || ev.buttons || menuEl || busy()){ hideTip(); return; } const t=performance.now(); if (t-tipT<60) return; tipT=t;
+    const p=pickAt(ev.clientX, ev.clientY), e=p && p.ent; const l=e && e.label(); if (!l){ hideTip(); return; }
+    if (!tipEl){ tipEl=document.createElement('div'); tipEl.id='pcTip'; tipEl.style.cssText='position:fixed;z-index:35;pointer-events:none;padding:4px 9px;border-radius:8px;background:rgba(40,30,22,.82);color:#fff;font:700 13px/1.2 inherit;white-space:nowrap'; document.body.appendChild(tipEl); }
+    const n=options(e).length; tipEl.innerHTML=l.replace(/</g,'&lt;')+(n>1?` <span style="opacity:.7;font-weight:600">/ ${n-1} more</span>`:'');
+    tipEl.style.display='block'; tipEl.style.left=(ev.clientX+16)+'px'; tipEl.style.top=(ev.clientY+14)+'px'; canvas.style.cursor='pointer'; }
+  canvas.addEventListener('pointermove', hover); canvas.addEventListener('pointerleave', hideTip);
+  /* ----- clicks ----- */
+  // a plain click: clears the queue. On a tree or rock it chops or hits until done. Shift+click adds to the queue.
+  function click(cx, cy){ if (!on()) return false; closeMenu(); const p=pickAt(cx,cy);
+    if (keys['shift'] && !isTouchDevice){ const o=p && p.ent && options(p.ent)[0]; if (o){ add(o); Snd.click(); return true; } return false; }
+    cancel(false); const e=p && p.ent; if (!e) return false; const l=e.label(); if (!l || !REPEAT[l]) return false;
+    add({ label:l, tool:S.equip, e }); return true; }
+  return { on, tick, click, openMenu, closeMenu, cancel, options, nearAll, get queue(){ return Q; }, get cur(){ return cur; }, get menu(){ return menuEl; } };
+})();
 function interact(e, mode='tap'){ if(!ents.includes(e)) return; if (e.rag) return; player.face=Math.atan2(e.pos.x-player.pos.x, e.pos.z-player.pos.z); if(!(e instanceof Bug)) player.act=0.35; hideHint(); e.act(mode); }
 function nearestEnt(){ let best=null, bd=1e9; for(const e of ents){ if(e.removed||!e.label()||Math.abs(e.pos.y-player.pos.y)>4) continue; const d=Math.hypot(e.pos.x-player.pos.x,e.pos.z-player.pos.z); if(d<e.reach+0.3 && d<bd && entVisible(e)){ bd=d; best=e; } } return best; }
 function facingWater(){ if(World.inside) return null; for(const d of [2.5,3.5,4.5]){ const x=player.pos.x+Math.sin(player.face)*d, z=player.pos.z+Math.cos(player.face)*d; if(isFishWater(x,z)) return new THREE.Vector3(x,0,z); } return null; }
@@ -12209,15 +12304,18 @@ function followCam(dt){ if (!following() || camYawHeld || player.seat || ROW.on 
   northGoal=null; camYaw += wrapA(player.obj.rotation.y+Math.PI-camYaw); }
 function camOut(face=0){ camYaw=face+clamp(wrapA(outYaw-face), -OUT_KEEP, OUT_KEEP); northGoal=null; }
 canvas.addEventListener('contextmenu', e=>e.preventDefault());
-canvas.addEventListener('pointerdown', e=>{ if(e.button===2 && !buildMode){ rotPtr={ id:e.pointerId, x:e.clientX, y:e.clientY }; e.stopImmediatePropagation(); } }, true);
+canvas.addEventListener('pointerdown', e=>{ if(e.button===2 && !buildMode){ rotPtr={ id:e.pointerId, x:e.clientX, y:e.clientY, sx:e.clientX, sy:e.clientY, t:performance.now() }; e.stopImmediatePropagation(); } }, true);
 addEventListener('pointermove', e=>{ if(rotPtr && e.pointerId===rotPtr.id){ const M=magicView3();
     if (M){ M.yaw-=(e.clientX-rotPtr.x)*0.008; M.pitch=clamp(M.pitch+(e.clientY-rotPtr.y)*0.004, 0.35, 1.45); } else camYaw-=(e.clientX-rotPtr.x)*0.008; rotPtr.x=e.clientX; rotPtr.y=e.clientY; } });
 // v1.136 moving a building and shaping the land: the view turns, tilts and zooms
 const magicView3 = () => magicMode && (magicMode.kind==='land' || magicMode.kind==='move') ? magicMode : null;
 const magicDist = (M, d) => clamp(d, M.kind==='land'?12:(M.minD||14), M.kind==='land'?70:60);
-addEventListener('pointerup', e=>{ if(rotPtr && e.pointerId===rotPtr.id) rotPtr=null; });
+addEventListener('pointerup', e=>{ if(rotPtr && e.pointerId===rotPtr.id){ const r=rotPtr; rotPtr=null;
+  if (PNC.on() && !magicMode && Math.hypot(e.clientX-r.sx, e.clientY-r.sy)<6 && performance.now()-r.t<600) PNC.openMenu(e.clientX, e.clientY); } });   // v1.158 a right click (no drag) opens the action menu
 function groundAtScreen(cx,cy){ const rect=canvas.getBoundingClientRect(); ndc.set((cx-rect.left)/rect.width*2-1, -(cy-rect.top)/rect.height*2+1); ray.setFromCamera(ndc,camera); return rayGround(ray.ray); }
-canvas.addEventListener('pointerdown', e=>{ canvas.focus(); ptrs.set(e.pointerId,{ x:e.clientX, y:e.clientY, t:performance.now(), sx:e.clientX, sy:e.clientY, held:false, btn:e.button }); if(ptrs.size===2){ const [a,b]=[...ptrs.values()]; pinch0=Math.hypot(a.x-b.x,a.y-b.y); dist0=camDist; twist0=Math.atan2(b.y-a.y,b.x-a.x); yaw0=camYaw; if(placing) placing.drag=null;
+canvas.addEventListener('pointerdown', e=>{ canvas.focus(); ptrs.set(e.pointerId,{ x:e.clientX, y:e.clientY, t:performance.now(), sx:e.clientX, sy:e.clientY, held:false, btn:e.button });
+  if (PNC.on() && e.pointerType!=='mouse' && ptrs.size===1 && !magicMode && !buildMode && !placing && !dlgState){ const pp=ptrs.get(e.pointerId), hit=pickAt(e.clientX,e.clientY);   // v1.158 touch and hold a thing: its action menu
+    if (hit && hit.ent && hit.ent.label()){ pp.pcEnt=true; setTimeout(()=>{ const q=ptrs.get(e.pointerId); if (q===pp && ptrs.size===1 && !q.held && Math.hypot(q.x-q.sx,q.y-q.sy)<14 && PNC.openMenu(q.sx,q.sy)){ q.held=true; q.menu=true; } }, 450); } } if(ptrs.size===2){ const [a,b]=[...ptrs.values()]; pinch0=Math.hypot(a.x-b.x,a.y-b.y); dist0=camDist; twist0=Math.atan2(b.y-a.y,b.x-a.x); yaw0=camYaw; if(placing) placing.drag=null;
     const M=magicView3(); if (M){ M.yaw0=M.yaw; M.mid=[(a.x+b.x)/2,(a.y+b.y)/2]; M.two=twoStart(a,b,M); if (M.kind==='land'){ if (M.stroke) strokeDrop(M); if (M.gdrag){ M.gdrag=false; if (M.pg) presetMove(M, M.pg.x, M.pg.z, false); } for (const q of ptrs.values()){ q.nopaint=true; q.pg=false; } } } }   // v1.136 a second finger: that's moving the view, not painting
   if (buildMode && ptrs.size===1 && buildMode.brush && buildMode.view==='out'){ buildMode.stroke=new Set(); mossPaintAt(e.clientX,e.clientY); }
   if (buildMode && ptrs.size===2){ const [a,b]=[...ptrs.values()]; buildMode.mid=[(a.x+b.x)/2,(a.y+b.y)/2]; buildMode.stroke=null; }
@@ -12283,7 +12381,7 @@ const _bt=new THREE.Vector3();
 function buildPan(dx, dy){ const B=buildMode; if (!B) return; const k=B.dist*0.0019, c=Math.cos(B.yaw), s=Math.sin(B.yaw);
   B.pan.x += (-dx*c - dy*s)*k; B.pan.z += (dx*s - dy*c)*k; const lim=Math.max(14, B.dist*0.8); B.pan.x=clamp(B.pan.x,-lim,lim); B.pan.z=clamp(B.pan.z,-lim,lim); }
 let holdAcc=0;
-function updateHold(dt){ if(CT().move!=='tap') return; holdAcc+=dt; if(holdAcc<0.08) return; holdAcc=0; if(ptrs.size!==1 || dlgState || placing || Fishing.state!=='idle') return; const p=[...ptrs.values()][0]; if(performance.now()-p.t<220 && Math.hypot(p.x-p.sx,p.y-p.sy)<14) return; p.held=true;
+function updateHold(dt){ if(CT().move!=='tap') return; holdAcc+=dt; if(holdAcc<0.08) return; holdAcc=0; if(ptrs.size!==1 || dlgState || placing || Fishing.state!=='idle') return; const p=[...ptrs.values()][0]; if (p.pcEnt) return; if(performance.now()-p.t<220 && Math.hypot(p.x-p.sx,p.y-p.sy)<14) return; p.held=true;
   const rect=canvas.getBoundingClientRect(); ndc.set((p.x-rect.left)/rect.width*2-1, -(p.y-rect.top)/rect.height*2+1); ray.setFromCamera(ndc,camera); const g=rayGround(ray.ray); if(g){ player.target=new THREE.Vector3(g.x,0,g.z); player.targetEnt=null; player.cb=null; marker.visible=false; } }
 
 /* ---------- Movement and camera ---------- */
@@ -12297,8 +12395,8 @@ function movePlayer(dt,t){
   if (dlgState && player.target) stopMove();   // v1.34: you stand still while someone is talking to you
   const jm=Math.hypot(joy.x,joy.y), busy=dlgState||placing||layoutMode||buildMode||CatchMeter.bug||magicMode||cine||knockedDown();
   const my=moveYaw(!busy && ((joy.active && jm>0.15) || !!(kx||kz)));   // v1.81 the camera's angle, held still while you keep pushing when the camera follows you
-  if (joy.active && jm>0.15 && !busy){ stopMove(); if(Fishing.state!=='idle') reel(); mv=new THREE.Vector3(joy.x*Math.cos(my)+joy.y*Math.sin(my),0,-joy.x*Math.sin(my)+joy.y*Math.cos(my)).normalize(); spd=clamp((jm-0.15)/0.7,0.25,1); hideHint(); }
-  else if ((kx||kz) && !busy){ stopMove(); if(Fishing.state!=='idle') reel(); mv=new THREE.Vector3(kx*Math.cos(my)+kz*Math.sin(my),0,-kx*Math.sin(my)+kz*Math.cos(my)).normalize(); if(sneaking()) spd=SNEAK_SPD; hideHint(); }
+  if (joy.active && jm>0.15 && !busy){ stopMove(); PNC.cancel(false); if(Fishing.state!=='idle') reel(); mv=new THREE.Vector3(joy.x*Math.cos(my)+joy.y*Math.sin(my),0,-joy.x*Math.sin(my)+joy.y*Math.cos(my)).normalize(); spd=clamp((jm-0.15)/0.7,0.25,1); hideHint(); }
+  else if ((kx||kz) && !busy){ stopMove(); PNC.cancel(false); if(Fishing.state!=='idle') reel(); mv=new THREE.Vector3(kx*Math.cos(my)+kz*Math.sin(my),0,-kx*Math.sin(my)+kz*Math.cos(my)).normalize(); if(sneaking()) spd=SNEAK_SPD; hideHint(); }
   else if (player.target){
     if (player.targetEnt){ if(player.targetEnt.removed) stopMove(); else player.target.copy(player.targetEnt.pos); }
     if (player.target){ const d=player.target.clone().sub(player.pos); d.y=0; const L=d.length(); const stopAt=player.targetEnt?player.targetEnt.reach:0.15;
@@ -12422,7 +12520,7 @@ function frame(now){
   if (TRIP){ starfallTick(dt); for (let i=FALLING.length-1;i>=0;i--) if (FALLING[i](dt)) FALLING.splice(i,1); }
   RACE.update(dt,t); if (RACE.on && RACE.scn){ renderer.render(RACE.scn, camera); return; }   // on the race island
   if (bayOn()){ bayUpdate(dt,t); renderer.render(BAYR.scn, camera); return; }   // v1.37 out in Cay Bay
-  if (started && !tankView){ updateHold(dt); if (meBody.rag) updateRag(meBody,dt,t); else movePlayer(dt,t); bonkCool=Math.max(0,bonkCool-dt); updateBugs(dt); updateFishing(dt,t); updateCatchMeter(dt); tickDialog(dt); updateActButton(); updateCutaway(); }
+  if (started && !tankView){ updateHold(dt); if (meBody.rag) updateRag(meBody,dt,t); else { movePlayer(dt,t); PNC.tick(dt); } bonkCool=Math.max(0,bonkCool-dt); updateBugs(dt); updateFishing(dt,t); updateCatchMeter(dt); tickDialog(dt); updateActButton(); updateCutaway(); }
   if (World.inside==='reefhall' && ROOMS.reefhall) S2.swimReefHall(ROOMS.reefhall.shell, t);   // v1.38
   story3Tick(dt, t);   // v1.39
   story4Tick(dt, t);   // v1.41
@@ -12975,6 +13073,8 @@ window.__game.v181 = { moveYaw, followCam, snapNorth, camIn, camOut, get outYaw(
 window.__game.gfx = { low:()=>lowGfx(), set:setGfx, renderer, OUT, World, player, sun, clouds, rainGeo, snowGeo, puff, parts, COVER_CHUNKS, applyCover, streaming:()=>updateStreaming(0,0), precip:dt=>updatePrecip(dt,0) };   // v1.123 graphics Low or High (tests)
 window.__game.v1150 = { GB, incSpot, buildIncomeProps, gillRide, gillBoatFrame, refreshIncome, incOf, incEnts, applyGfx, setGfx, lowGfx, groundY, get S(){ return S; } };   // v1.150 Gill's boats (tests)
 window.__game.v1151 = { get dlg(){ return dlgState; }, closeDialog, GT, GTC, gtChoices, gtPay, bayPlan, reefStage, gtStart, gtBayStart, gtFrame, gtNext, gtHome, gtMenu, gtAct, gtActLabel, gtCast, gtCastPt, gtLeft, gtBayLeft, gtBayMenu, gtBayNext, gtBayHome, gtNav, gtIsleSpots, gtBeach, gtMooring, gtBayNav, bayGrownPatches, talkGill, rowGrid, rowWetAt, playerState, updateActButton:()=>updateActButton(), get actLabel(){ return actLabel; }, get BAYR(){ return BAYR; }, bayUpdate:(dt,t)=>bayUpdate(dt,t), bayCast, bayReel, bayTarget, exitBay, movePlayer:(dt,t)=>movePlayer(dt,t), updateFishing:(dt,t)=>updateFishing(dt,t), Fishing, fishes, reel, swing:()=>swing(), doAction:()=>doAction(), hasTool, incOf, incEnts, refreshIncome, get S(){ return S; }, get player(){ return player; }, get SY(){ return SY; }, bayOn, ITEMS };   // v1.151 Gill's guided trips (tests)
+window.__game.v1158 = { PNC, pickAt:(x,y)=>{ const p=pickAt(x,y); return p ? { ent:p.ent ? p.ent.constructor.name+':'+p.ent.label() : null, ground:!!p.ground, water:!!p.water } : null; }, get busy(){ return { dlg:!!dlgState, cine:!!cine, placing:!!placing, scrim:scrim.className, popup:performance.now()<popupCool, cards:cardsUp().length }; }, get S(){ return S; }, get player(){ return player; }, ents, Tree, Rock, Bug, equip, hasTool, CT, closeDialog:()=>closeDialog(true), get dlg(){ return dlgState; }, keys, stopMove,
+  screenOf:(e,h=0.8)=>{ const v=e.pos.clone(); v.y+=h; v.project(camera); const r=canvas.getBoundingClientRect(); return [r.left+(v.x+1)/2*r.width, r.top+(1-v.y)/2*r.height]; } };   // v1.158 point and click (tests)
 window.__game.v1135 = { onStump, stumpDugOut, STUMP_CLEAR, trees, get ents(){ return ents; } };   // v1.135 no wild tree on a stump (tests)
 window.__game.v1138 = { LUCK, addItem, countItem, luckRoll, luckStart, luckDone, get luck(){ return SY.luck; }, relicHave, relicAttune, rollTripRelic, rollTripChart, pearlsWanted, pearlHave, pearlLuck, sailclothWanted, wantedRelics, isleQuest, RELIC_THEME };   // v1.138 bad-luck guarantee
 window.__game.v1137 = { ripeYield, Plant, Tree, plantEnts, trees, CROPS, PLANTS, get ground(){ return S.ground; } };   // v1.137 chopping and digging drop what was on the plant (tests)

@@ -80,6 +80,15 @@ ${tip('Everything unlocks quietly. Characters hint at what they want in their ow
 <p>A joystick sits bottom left. The green <b>Act</b> button uses and talks; the orange <b>Swing</b> button shows whenever you hold a tool. You can switch to tap-to-walk and resize or move the controls in Menu &gt; Controls; the choice is remembered on that device.</p>
 <p>Tapping one thing a tree or rock dropped picks up the rest of that drop too, the same as clicking on a computer. The Act button picks up one at a time.</p>
 <p>Twist two fingers on the screen to turn the camera.</p>
+<h3>Point and click</h3>
+<p>Menu &gt; Controls &gt; <b>Point and click</b> (off at first) plays more like a classic point and click game. It is kept on that device only.</p>
+<ul>
+<li><b>Every option at once.</b> Right-click a thing on a computer, or touch and hold it on a phone, for a menu of everything you can do to it with any tool you own: a grown tree offers Shake and Chop, for example. Pick one and you walk over and get out the right tool yourself. Touching and holding open ground still walks you there in tap-to-walk.</li>
+<li><b>Hover</b> (computer). Pointing at a thing shows what a click does there, and how many other options it has.</li>
+<li><b>Chop and Hit keep going.</b> A click that chops a tree keeps chopping until it falls (a flimsy axe stops once the wood is gone, since it can't fell). A click that hits a rock keeps hitting until it's tapped out for the day.</li>
+<li><b>Queue.</b> Shift+click (computer), or "Add to queue" in the menu, lines jobs up and you walk from one to the next. "<i>Shake everything near</i>", "<i>Chop everything near</i>" and the like queue up to 12 of the same kind of thing within about 14 m that take the same action, nearest next. A pill at the bottom shows what you're doing and how many jobs are left, with a Stop button.</li>
+<li>Walking with the keys or the joystick, or a plain click on something else, clears the queue.</li>
+</ul>
 <h3>The camera</h3>
 <p>The camera turns all the way round, outdoors and indoors, and stays wherever you leave it. Walking always goes by the camera: push up and you walk away from it. Once the camera is turned off north, a small compass shows under the map button with its red tip pointing north; tap it (or press N) and the camera swings back to north.</p>
 <p>Going into a building starts you at the room's usual view. Coming back out gives you the angle you had before, unless that would put the building between you and the camera; then it turns just far enough to see you at the door. The lighthouse stairs work the same way. After a spell or a story scene, the camera eases back to the angle you had.</p>
@@ -1306,7 +1315,7 @@ ${steps(['Talk to them and pick <b>Come and meet people</b>. They follow you for
 /* one line per page for the cards on each tab: what the page covers */
 export const SUMS = {
   welcome: "What the game is and what to do in your first days",
-  controls: "Keys, clicks, touch controls, the camera and graphics",
+  controls: "Keys, clicks, touch controls, point and click, the camera and graphics",
   clams: "How money works and where to sell for the best price",
   time: "The clock, days, seasons and weather",
   guest: "Playing as a guest versus with an account",

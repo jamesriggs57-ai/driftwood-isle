@@ -10,6 +10,7 @@ import { LAYOUTS, GUEST_LAYOUTS, TERRAINS, TOWNS, generateLayout, drawIslandPrev
 import { makeEven } from './extend.js';
 
 const SAVE_KEY = 'driftwood-isle-save-v1';
+export const OFFLINE_KEY = 'driftwood-offline';   // { user, v, d }: your own island as last saved online, for playing offline
 const PLAYER_KEYS = ['player','clams','inv','seen','rec','friend','pack','tools','toolEver','toolOffer','equip','stats','craft','craftHint','caught','settings','quests','potions','bike','cook','fed','rare','wardrobe','ach','look','contacts','letters','talk','woodLater'];   // v1.54: must match PLAYER_KEYS in online.js, or a visit or trip starts without these and saves over them
 const WORLD_KEYS = ['island','seed','placed','ground','plants','cut','home','shops','museum','nativeFruit','layout','house','fund','gen','terra','magic','fruitPicked','refLamps','stumps','town','mentor','gardens','fences','story','reef','pinesCut'];
 const $ = s => document.querySelector(s);
@@ -127,13 +128,20 @@ async function start() {
   const t0 = Date.now(), bt = await api('/api/boot'), viaBoot = !!(bt.ok && bt.now);
   if (viaBoot) { B.online = true; Time.serverMs = bt.now - t0; }
   else { const t = await api('/api/time'); if (t.ok && t.now) { B.online = true; Time.serverMs = t.now - Date.now(); } }
+  // Offline: keep the clock offset from the last time the server answered, so the island's day doesn't jump.
+  try { if (B.online) localStorage.setItem('dw-clock', String(Time.serverMs)); else Time.serverMs = +localStorage.getItem('dw-clock') || 0; } catch {}
+  // Offline and signed in last time: play your own island from the copy kept on this device (online.js keeps it current).
+  // Changes are kept on the device too and go up the next time a save reaches the server.
+  let off = null;
+  if (!B.online) { try { off = JSON.parse(localStorage.getItem(OFFLINE_KEY) || 'null'); } catch {}
+    if (!(off && off.user && off.d && localStorage.getItem('dw-signedin'))) off = null; else B.offline = true; }
 
   // links people arrive on
   const h = location.hash;
   if (h.startsWith('#invite=')) sessionStorage.setItem('dw-invite', h.slice(8));
   if (h.startsWith('#invite=') || h === '#signedin') history.replaceState(null, '', location.pathname);
 
-  const me = viaBoot ? (bt.user ? { ok: true, user: bt.user } : { ok: false }) : B.online ? await api('/api/me') : { ok: false };
+  const me = off ? { ok: true, user: off.user } : viaBoot ? (bt.user ? { ok: true, user: bt.user } : { ok: false }) : B.online ? await api('/api/me') : { ok: false };
   if (B.online) signedInHint(me.ok);
   const local = (() => { try { return JSON.parse(localStorage.getItem(SAVE_KEY)); } catch { return null; } })();
 
@@ -167,17 +175,17 @@ async function start() {
     B.mode = 'account'; B.user = me.user;
     if (!travelling()) loading('Loading your island...');
     // the save came with startup, unless an invite was accepted since (the startup copy is still right then, but be safe)
-    const mine = viaBoot && bt.save && !code ? bt.save : await api('/api/save');
+    const mine = off ? { data: off.d, version: off.v } : viaBoot && bt.save && !code ? bt.save : await api('/api/save');
     let data = mine.data, version = mine.version || 0;
     /* Saving online happens about once a minute when nobody else is around (see online.js). Every change is also kept in
        this browser at once. If the game closed before a change reached the server, and the server copy is still the one
        that change was made on (same version), carry on from it; online.js saves it a few seconds after loading. */
     const pendKey = 'driftwood-cloud-pending-' + me.user.id;
-    try { const pend = JSON.parse(localStorage.getItem(pendKey) || 'null');
-      if (pend && pend.d && data && pend.v === version && pend.v > 0) { B.serverCopy = data; data = pend.d; B.recovered = true; } else localStorage.removeItem(pendKey); } catch {}
+    try { const raw = localStorage.getItem(pendKey) || 'null', pend = JSON.parse(raw);
+      if (pend && pend.d && data && pend.v === version && pend.v > 0) { B.serverCopy = data; data = pend.d; B.recovered = true; B.pendingStart = JSON.parse(raw).d; } else localStorage.removeItem(pendKey); } catch {}
     try { localStorage.removeItem('driftwood-cloud-cache-' + me.user.id); } catch {}   // an older local copy, never read
     // Menu > Start a new island: make a new one in the island maker and replace the saved island right away
-    if (data && sessionStorage.getItem('dw-newisland')) {
+    if (data && B.online && sessionStorage.getItem('dw-newisland')) {
       sessionStorage.removeItem('dw-newisland');
       const made = await islandMaker('Make a new island', { cancel: true });
       if (made) {
@@ -204,7 +212,7 @@ async function start() {
     }
     // Visiting a friend?
     const visitId = sessionStorage.getItem('dw-visit');
-    if (visitId) {
+    if (visitId && B.online) {
       sessionStorage.removeItem('dw-visit');
       const v = await api('/api/visit/' + visitId, { method: 'POST', body: { pass: sessionStorage.getItem('dw-pass-' + visitId) || '' } });
       if (!v.ok) { document.documentElement.classList.remove('magicret'); await info('Could not visit', v.error || 'Try again later.'); sailTo('Home', 'Sailing back'); }

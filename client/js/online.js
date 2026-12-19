@@ -2,7 +2,7 @@
    ONLINE: cloud saves, friends and invites, mailbox, live visits, trades.
    Works alongside main.js through window.__game (S, net hooks) and window.__BOOT.
    ===================================================================== */
-import { api, apiUrl, signUpScreen } from './boot.js';
+import { api, apiUrl, signUpScreen, OFFLINE_KEY } from './boot.js';
 import * as NETC from './net-core.js';
 import * as MERGE from './merge-core.js';   // v1.146 plants matched by name when the island is merged (v1.148 and everything else in a list)
 
@@ -25,7 +25,10 @@ let base = {};
    out of date, and saving it would undo that device's progress. It stops saving and reloads the newest copy instead. */
 let pbase = '';
 const psnap = d => J(pick(d || {}, PLAYER_KEYS));
-const otherDevice = server => { const sp = psnap(server); return sp !== pbase && sp !== psnap(G().S); };
+/* Also yours: the copy kept on this device that this session started from. A save sent just as the app closed can reach
+   the server without the app hearing back; playing on (often offline) from that copy is not another device. */
+let pstart = '';
+const otherDevice = server => { const sp = psnap(server); return sp !== pbase && sp !== pstart && sp !== psnap(G().S); };
 let staleShown = false;
 function staleTab() {
   blocked = true; clearTimeout(timer); if (staleShown) return; staleShown = true;
@@ -65,7 +68,8 @@ export function setup(boot) {
   // what the server has: normally the save we loaded, or the server's copy when boot.js picked up changes kept in this browser
   const server = B.serverCopy || (B.mode === 'account' ? B.save : B.own);
   if (B.mode === 'account' && B.save) { base = snap(server); lastAnnounced = J(pick(server, WORLD_KEYS)); }
-  pbase = psnap(server);
+  pbase = psnap(server); pstart = B.pendingStart ? psnap(B.pendingStart) : '';
+  if (B.online && B.user) keepOffline(B.mode === 'account' ? server : B.own);
   if (B.recovered) dirty = true;   // changes kept in this browser last time never reached the server: afterGame saves them
 }
 const pick = (o, keys) => Object.fromEntries(keys.filter(k => o[k] !== undefined).map(k => [k, o[k]]));
@@ -82,6 +86,9 @@ function ownCopy(S) {
   if (B.mode === 'visit') mine.visits = { ...(B.own.visits || {}), [B.host.id]: { day: S.day } };
   return mine;
 }
+// The copy of your own island played when the phone is offline (boot.js). Updated whenever a save reaches the server.
+function keepOffline(d) { if (!B.user || blocked || !d) return; try { localStorage.setItem(OFFLINE_KEY, JSON.stringify({ user: B.user, v: ownVer, d })); } catch {} }
+const dropOffline = () => { try { localStorage.removeItem(OFFLINE_KEY); } catch {} };
 function keepPending(S) { if (!B.user || blocked) return; try { localStorage.setItem(pendKey(), JSON.stringify({ v: ownVer, d: ownCopy(S) })); } catch {} }
 // saved: forget the copy kept in this browser, unless it was written on a newer version (another tab that saved since)
 function dropPending() { if (!B.user) return; try { const p = JSON.parse(localStorage.getItem(pendKey()) || 'null'); if (p && (p.v | 0) <= ownVer) localStorage.removeItem(pendKey()); } catch {} }
@@ -106,7 +113,7 @@ async function doFlush() {
   if (blocked) return false;
   dirty = false;   // anything changed from here on marks it again
   const ok = await pushNow();
-  if (ok) { if (dirty) keepPending(G().S); else dropPending(); }   // changed while saving: keep it under the new version
+  if (ok) { keepOffline(ownCopy(G().S)); if (dirty) keepPending(G().S); else dropPending(); }   // changed while saving: keep it under the new version
   else if (!blocked) dirty = true;   // offline or a server hiccup: tried again on the next change or app switch; the copy in this browser stays
   return ok;
 }
@@ -293,12 +300,12 @@ async function renderPanel() {
       $('#giftHost').onclick = () => pickGift(B.host.id, B.host.name, false);
       $('#goHome').onclick = async () => { await flush(); travelNote('home'); location.href = location.pathname; };
     } else {
-      body.innerHTML = `<div class="notice">Signed in as <b>${esc(B.user.displayName)}</b> <span class="muted">(${esc(B.user.email)})</span><br><span class="muted">Your island is saved online.</span></div>
+      body.innerHTML = `<div class="notice">Signed in as <b>${esc(B.user.displayName)}</b> <span class="muted">(${esc(B.user.email)})</span><br><span class="muted">${B.offline ? 'You are offline. Changes are kept on this device and saved online once you reconnect.' : 'Your island is saved online.'}</span></div>
         <button class="btn alt" id="logout">Sign out</button>
         <div style="margin-top:18px"><button class="btn sm alt" id="delAcct">Delete my account</button></div>`;
       $('#delAcct').onclick = async () => { const t = window.prompt ? window.prompt('This deletes your island, friends and mail for good. Type DELETE to confirm.') : null; if (t !== 'DELETE') return;
-        const r = await api('/api/me', { method: 'DELETE', body: { confirm: 'DELETE' } }); if (r.ok) { blocked = true; try { localStorage.removeItem(pendKey()); } catch {} location.href = location.pathname; } else G().net.toast(r.error || 'Could not delete.'); };
-      $('#logout').onclick = async () => { await flush(); await api('/api/auth/logout', { method: 'POST' }); try { localStorage.removeItem('dw-signedin'); } catch {} location.href = location.pathname; };
+        const r = await api('/api/me', { method: 'DELETE', body: { confirm: 'DELETE' } }); if (r.ok) { blocked = true; try { localStorage.removeItem(pendKey()); } catch {} dropOffline(); location.href = location.pathname; } else G().net.toast(r.error || 'Could not delete.'); };
+      $('#logout').onclick = async () => { await flush(); await api('/api/auth/logout', { method: 'POST' }); try { localStorage.removeItem('dw-signedin'); } catch {} dropOffline(); location.href = location.pathname; };
     }
   }
   if (panelTab === 'friends') {
@@ -432,6 +439,7 @@ export function afterGame() {
   // start screen text
   if (B.startMsg) { const m = $('#backMsg'); if (m) m.textContent = B.startMsg; }
   if (B.prefillName) { const n = $('#inName'); if (n) n.value = B.prefillName; }
+  if (B.offline) setTimeout(() => banner('You are offline. Your island is saved on this device and goes online when you reconnect. Friends, visits and mail need a connection.'), 3000);
   // guest warning once per session
   if (B.mode === 'guest' && !sessionStorage.getItem('dw-guest-warned')) { sessionStorage.setItem('dw-guest-warned', '1');
     setTimeout(() => banner('Guest island: saved in this browser only, and it can be lost.' + (B.online ? ' Make an account to keep it safe.' : ''), B.online ? 'Make account' : null, () => { $('#netBanner').style.display = 'none'; openPanel('island'); }), 4000); }

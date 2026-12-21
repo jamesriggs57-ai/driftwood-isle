@@ -1500,10 +1500,11 @@ function useTool(t){
   save(); return true;
 }
 function needTool(t){ if (hasTool(t)){ if (S.equip!==t) equip(t); return true; } toast(`Needs ${article(TOOLS[t].name)} ${TOOLS[t].name.toLowerCase()}.`); Snd.fail(); return false; }
-function equip(t){ S.equip = (t && hasTool(t)) ? t : null; updateHeld(); updateToolBtn(); save(); }
+function equip(t){ S.equip = (t==='book' && anySpell()) || (t && hasTool(t)) ? t : null; updateHeld(); updateToolBtn(); spellTargetDirty=true; save(); }   // v1.163 'book': the spell book
 const HOLD = { net:[1.3,0,0], rod:[1.0,0,0], shovel:[0.3,0,0], axe:[1.2,0,0], can:[0.2,0,0] };
 function updateHeld(){
   const hand=player.obj.userData.hand; while(hand.children.length) hand.remove(hand.children[0]);
+  if (S.equip==='book' && anySpell()){ const b=buildBook(); b.rotation.set(-0.9,0,0.25); b.position.set(0,-0.12,0.08); hand.add(b); return; }   // v1.163
   if (!S.equip || !hasTool(S.equip)) return; const m=buildTool(S.equip, toolTier(S.equip)); const r=HOLD[S.equip]; m.rotation.set(r[0],r[1],r[2]); if(S.equip==='can'){ m.position.set(0,-0.1,0.05); } else m.position.y=-0.15; hand.add(m);
 }
 
@@ -2470,7 +2471,7 @@ const parts=[]; const partGeo=G.ico(0.1,0);
 function puff(pos, color, n=8, spread=1, up=2, size=1, life=0.8){ if (lowGfx()) n=Math.ceil(n/2); for(let i=0;i<n;i++){ const m=new THREE.Mesh(partGeo, new THREE.MeshStandardMaterial({ color, flatShading:true, transparent:true })); m.position.copy(pos); m.scale.setScalar(size*(0.6+Math.random()*0.8)); scene.add(m); parts.push({ m, v:new THREE.Vector3((Math.random()-0.5)*spread*3, up*(0.5+Math.random()), (Math.random()-0.5)*spread*3), life, t:0, g:-6 }); } }
 function sparkle(pos){ for(let i=0;i<10;i++){ const m=new THREE.Mesh(partGeo, new THREE.MeshBasicMaterial({ color:i%2?0xfff3a0:0xffffff, transparent:true })); m.position.copy(pos); m.scale.setScalar(0.7); scene.add(m); const a=i/10*TAU; parts.push({ m, v:new THREE.Vector3(Math.cos(a)*2.4,2+Math.random()*2,Math.sin(a)*2.4), life:0.7, t:0, g:-3 }); } }
 const ripples=[]; const ringGeo=new THREE.RingGeometry(0.85,1,28); ringGeo.rotateX(-Math.PI/2);
-function ripple(x,z,s=1){ const m=new THREE.Mesh(ringGeo,new THREE.MeshBasicMaterial({ color:0xffffff, transparent:true, opacity:0.8, depthWrite:false })); m.position.set(x,0.08,z); m.scale.setScalar(0.2*s); scene.add(m); ripples.push({ m, t:0, s }); }
+function ripple(x,z,s=1,y=0.08){ const m=new THREE.Mesh(ringGeo,new THREE.MeshBasicMaterial({ color:0xffffff, transparent:true, opacity:0.8, depthWrite:false })); m.position.set(x,y,z); m.scale.setScalar(0.2*s); scene.add(m); ripples.push({ m, t:0, s }); }
 const smokeSrc=[]; let smokeT=0;
 function updateParticles(dt){
   for(let i=parts.length-1;i>=0;i--){ const p=parts[i]; p.t+=dt; p.v.y+=p.g*dt; p.m.position.addScaledVector(p.v,dt); p.m.rotation.x+=dt*4; p.m.material.opacity=1-p.t/p.life; if(p.t>=p.life){ scene.remove(p.m); p.m.material.dispose(); parts.splice(i,1); } }
@@ -6876,6 +6877,7 @@ function wizardHints(){ const out=[], M=MAGIC;
   const e=EN.wendellHint && EN.wendellHint(); if (e) out.push(e);
   return out; }
 function wizardNews(){ const M=S.magic; if (!M || VISIT) return null;
+  { const sp=canCast() && nextSpell(); if (sp && spellSt().news!==sp.id){ spellSt().news=sp.id; save(); return SPELL_NEWS[sp.id]; } }   // v1.163
   if (landUnlocked() && !M.toldLand){ M.toldLand=true; M.toldMove=true; save(); return 'The island is ready for the big magic now. I can shape the land for you: raise it, lower it, dig water, fill it in. And move your buildings, of course. Ask me any time.'; }
   if (moveUnlocked() && !M.toldMove){ M.toldMove=true; save(); return 'Ah, there you are. The island has grown fond enough of you. I can move your buildings now, if one is sitting where you\'d rather it didn\'t. Just ask.'; }
   return null; }
@@ -6887,18 +6889,34 @@ function wizardGreet(){ const W=WIZARD, h=Time.hour(), night=h>=21||h<5, V=VO.KE
 function talkWizard(){
   const W=WIZARD, v=W.voice;
   const menu=()=>dialog(W.name, v, [], null, [
+    ...(changeFresh() ? changeChoice(()=>menu()) : []),   // v1.163 something new to learn goes at the top
     ...isleChoices(()=>menu()),   // v1.112 new land first, and only when there's land to raise
     ...favorChoices(npcOf('wendell'), ()=>menu()),
     ...wendell3Choices(()=>menu()),   // v1.39
     { label:'Potions', fn:()=>openPotionShop() },
     ...EN.teachChoices('wendell', ()=>menu()),   // v1.40; v1.129 only when he has a charm to teach
     ...keeperChatChoice(WIZARD, ()=>menu()),
-    ...(moveUnlocked() ? [{ label:'Move a building', fn:()=>{ if (noEdit()) return; openMoveList(); } }] : []),   // v1.47 he's indoors now: the spell happens outside
-    ...(landUnlocked() ? [{ label:'Shape the land', fn:()=>{ if (noEdit()) return; fromIndoors(back=>startMagic('land', null, { back })); } }] : []),
+    ...(changeFresh() ? [] : changeChoice(()=>menu())),   // v1.163 moving buildings and shaping the land are both under Change the island, with the hand spells
     { label:'Bye!', alt:true, fn:()=>{} } ]);
   if (!S.magic.met){ S.magic.met=true; save(); dialog(W.name, v, W.first, menu); return; }
   dialog(W.name, v, [wizardGreet()], menu);
 }
+/* v1.163 Change the island: Wendell's big jobs (paid: moving a building, shaping the land with his tools and presets, new land
+   from the sea and sending it back) and small jobs (he teaches a hand spell you then cast yourself, for free). Each shows only
+   when he has something to offer there right now. Something new to learn puts it at the top of his menu, and Small job first. */
+const SPELL_NEWS = {
+  land:'Tell me, have you ever wished to shape this island with your own two hands? No clams, no big jobs, only a little patience. Ask me to change the island. A small job.',
+  path:'You have been busy with that earth-spell. I can feel the ground grumbling happily from here. I have another small one for you, when you like: roads.',
+  water:'The island has grown used to your hands. I think it is ready to let you move its water, too. Ask me for a small job.' };
+const changeBig = back => [...(moveUnlocked() ? [{ label:'Move a building', fn:()=>{ if (noEdit()) return; openMoveList(); } }] : []),
+  ...(landUnlocked() ? [{ label:'Shape the land', fn:()=>{ if (noEdit()) return; fromIndoors(bk=>startMagic('land', null, { back:bk })); } }] : [])];
+const changeFresh = () => { const sp=canCast() && !VISIT && nextSpell(); return !!sp && spellSt().told!==sp.id; };
+function changeChoice(back){ if (TRIP || (!changeBig(back).length && !spellChoices(back).length)) return [];
+  return [{ label:'Change the island', fn:()=>changeMenu(back) }]; }
+function changeMenu(back){ const W=WIZARD, big=changeBig(back), small=spellChoices(back), fresh=changeFresh();
+  const bigOpt = big.length ? [{ label:'Big job', fn:()=>dialog(W.name, W.voice, ['A big job, is it? Those I do myself, with all the trimmings. They are not cheap, but they are quick, and some of them only I can do.'], null, [...big, { label:'Never mind', alt:true, fn:back }]) }] : [];
+  const smallOpt = small.length ? [{ label:'Small job', fn:()=>{ const sp=nextSpell(); if (sp) spellSt().told=sp.id; dialog(W.name, W.voice, ['A small job! Good. Small jobs leave time for tea. I teach you a spell, and after that it is yours to cast, as often as you like, for nothing at all.'], null, [...spellChoices(back), { label:'Never mind', alt:true, fn:back }]); } }] : [];
+  dialog(W.name, W.voice, ['Change the island? A big job, or a small one?'], null, [...(fresh ? [...smallOpt, ...bigOpt] : [...bigOpt, ...smallOpt]), { label:'Never mind', alt:true, fn:back }]); }
 /* ---------- v1.36 Wendell's new land: four isles, one at a time ----------
    Each one: he mentions it, you bring what he asks plus clams, he raises it (the island reloads behind the spell).
    The first needs a shop you've backed; the bluff needs the town hall; each waits a few days after the last. */
@@ -7662,6 +7680,7 @@ let LIVE_DRAWN=null;
 function liveMark(){ const c={}; for (const [k,v] of Object.entries(TERRA)) c[k]=JSON.stringify(v); LIVE_DRAWN={ c, f:JSON.stringify(FEATS.map(PC.tidy)), p:JSON.stringify(pathCells()), br:JSON.stringify(S.terra.br||null) }; }
 liveMark();
 const liveNetQ=[];
+if (PATHN.paint) paintedStones();   // the painted paths' stones
 // draw whatever changed in S.terra since the last drawing (cells, presets, painted paths, footbridges). Moved buildings wait for the next load.
 function liveFromSave(){
   for (const d of liveNetQ.splice(0)) liveNetPut(d);
@@ -7686,6 +7705,200 @@ function liveNetPut(d){ if (!d || typeof d!=='object') return;
 function terraNet(id, d){ if (TRIP) return; liveNetQ.push(d); applyWorld(['terra']); }
 // send a hand spell's squares to everyone here
 function terraSend(c, p){ if (TRIP || !BOOT.sendLive) return; const d={}; if (c) d.c=c; if (p) d.p=p; BOOT.sendLive({ t:'game', d:{ terra:d } }); }
+
+/* =====================================================================
+   v1.163 HAND SPELLS. Wendell teaches three spells, one at a time, each for one small thing (Change the island > Small job).
+   Once learned they're yours: pull out the spell book like the watering can and change the island square by square
+   (2.5 m squares, the same grid as Wendell's own work), for free, with no reload:
+     Raise and Lower: one terrace up or down per cast, up to 6 up and 4 down from where the square started (Wendell goes higher)
+     Paths: paint packed-dirt paths with stones, or erase them (the island's own paths too)
+     Water: dig a pond or river square, or fill one you dug back in
+   They leave the island's own river and pond, the shore, the waterfall, bridges, the dock and its lane, buildings, doors
+   and the plaza alone, and they don't do Wendell's big jobs: moving buildings, new land out of the sea, sending land back.
+   The spells you know go with you (S.spells: { k: learned, u: casts of each, m: the spell in hand }).
+   ===================================================================== */
+const SPELLS = [
+  { id:'land', name:'Raise and Lower', modes:['raise','lower'], need:{ kind:'fossil', n:1, word:'a fossil' } },
+  { id:'path', name:'Paths', modes:['path','unpath'], need:{ id:'stone', n:5, word:'five stones' } },
+  { id:'water', name:'Water', modes:['dig','fill'], need:{ kind:'fish', where:'pond', n:1, word:'a fish from a pond' } } ];
+const SPELL_MODE = { raise:'Raise', lower:'Lower', path:'Path', unpath:'Erase path', dig:'Dig water', fill:'Fill in' };
+const SPELL_OF = { raise:'land', lower:'land', path:'path', unpath:'path', dig:'water', fill:'water' };
+const SPELL_NEXT = 10;          // casts of one spell before Wendell will teach the next
+const HAND_UP = 6, HAND_DOWN = 4, HAND_REACH = 6.5, SPILL_MAX = 4;
+const spellSt = () => (S.spells && typeof S.spells==='object') ? S.spells : (S.spells={ k:{}, u:{} });
+const knowsSpell = id => !!(spellSt().k||{})[id];
+const anySpell = () => SPELLS.some(sp=>knowsSpell(sp.id));
+const spellModes = () => SPELLS.filter(sp=>knowsSpell(sp.id)).flatMap(sp=>sp.modes);
+const spellMode = () => { const m=spellSt().m, ok=spellModes(); return ok.includes(m) ? m : ok[0]; };
+const bookOut = () => S.equip==='book' && anySpell() && !TRIP && !World.inside;
+const canCast = () => CAN_EDIT && !TRIP;
+// the next spell Wendell can teach now, in order (each waits until the one before has been cast a few times)
+function nextSpell(){ const st=spellSt(); for (let i=0;i<SPELLS.length;i++){ const sp=SPELLS[i]; if (knowsSpell(sp.id)) continue; if (i>0 && ((st.u||{})[SPELLS[i-1].id]||0)<SPELL_NEXT) return null; return sp; } return null; }
+// what in your bag Wendell would take for a spell: [item id, how many] or null
+function spellPay(sp){ const N=sp.need; if (N.id) return countItem(N.id)>=N.n ? [N.id, N.n] : null;
+  const ids=[...new Set(S.inv.map(x=>x.id))].filter(id=>{ const it=ITEMS[id]; return it && it.kind===N.kind && (!N.where || it.where===N.where); });
+  ids.sort((a,b)=>(ITEMS[a].price||0)-(ITEMS[b].price||0)); return ids.length ? [ids[0], N.n] : null; }
+const SPELL_TALK = {
+  land:{ ask:['So. You would move the earth with your own two hands, and not with my purse-emptying big jobs. A worthy wish.', 'The old earth-spell wants a token, as all old things do. Bring me a bone of the old island: a fossil. Any fossil.'],
+    learn:['A bone of the old island. Yes... feel that? It still remembers the shape of the land as it was, long before any of us.', 'Now. Hold the book open, thus. Speak to the ground as to an old friend, and it rises. Speak sternly, and it sinks.', 'One terrace at a time, mind, and only so far. The land has its own pace, and its own patience. It costs you nothing but yours.'] },
+  path:{ ask:['Every road begins with a single stone. This one begins with five. Bring me five stones, and I will teach you the way-spell.'],
+    learn:['Five good stones. Hear how they click together? They want to be a road.', 'Point the book where your feet would go, and the stones will find their places. Point it again and they will wander off.', 'Even the old roads of this island will heed you. Use that kindly.'] },
+  water:{ ask:['Water is a stubborn guest. It goes where it will: downhill, always downhill, and it never climbs back.', 'Bring me a fish from a pond, so the water knows you mean it no harm. Then I shall teach you the water-spell.'],
+    learn:['A pond fish! Back you go, little one. There. The water has seen your kindness.', 'Ask the ground to open, and water will come to fill it, just below the land around it. Where the land falls away, it will spill over and find a pool below.', 'Rivers you dig will run downhill on their own. Do not try to make them climb. Nobody has ever won that argument.'] } };
+// Wendell's Small job: the spell he can teach now, if any
+function spellChoices(back){ if (!canCast() || VISIT) return []; const sp=nextSpell(); if (!sp) return [];
+  return [{ label:`Learn ${sp.name} (${sp.need.word})`, fn:()=>teachSpell(sp, back) }]; }
+function teachSpell(sp, back){ const W=WIZARD, T=SPELL_TALK[sp.id], pay=spellPay(sp);
+  if (!pay){ dialog(W.name, W.voice, T.ask, back); return; }
+  dialog(W.name, W.voice, [...T.ask.slice(0,1), `Ah, and you've brought ${sp.need.word}. Splendid. Shall we?`], null, [
+    { label:`Give ${ITEMS[pay[0]].name}${pay[1]>1?' x'+pay[1]:''}`, fn:()=>{ if (!learnSpell(sp)) return;
+      Snd.magic(); sparkle(player.pos.clone().add(new THREE.Vector3(0,1.4,0)));
+      dialog(W.name, W.voice, T.learn, ()=>{ Snd.fanfare(); equip('book'); toast(`You learned ${sp.name}!`, bookThumb(), 'new', 'Your spell book is out. Pick the spell above the cast button, face a square and cast. It costs nothing.'); save(); }); } },
+    { label:'Not just now', alt:true, fn:back } ]); }
+
+// Wendell takes the token and the spell is yours (false if the token isn't in your bag any more)
+function learnSpell(sp){ const pay=spellPay(sp); if (!pay) return false; removeItem(pay[0], pay[1]); const st=spellSt(); (st.k=st.k||{})[sp.id]=dayNum(today()); st.m=sp.modes[0]; track('spells'); save(); return true; }
+// ---- the spell book in your hand, and its picture ----
+let _bookThumb=null;
+function bookThumb(){ if (_bookThumb) return _bookThumb; const cv=document.createElement('canvas'); cv.width=cv.height=64; const x=cv.getContext('2d');
+  x.translate(32,34); x.rotate(-0.18); x.fillStyle='#5a3f86'; x.strokeStyle='#3a2860'; x.lineWidth=3; x.beginPath(); x.roundRect(-18,-22,36,44,4); x.fill(); x.stroke();
+  x.fillStyle='#f4ead0'; x.fillRect(14,-19,5,38); x.fillStyle='#e8c860'; x.beginPath(); for (let i=0;i<10;i++){ const r=i%2?4:10, a=i/10*TAU-Math.PI/2; x.lineTo(Math.cos(a)*r, Math.sin(a)*r-2); } x.closePath(); x.fill();
+  x.strokeStyle='#e8c860'; x.lineWidth=2; x.strokeRect(-14,-18,28,36);
+  return _bookThumb=cv.toDataURL(); }
+function buildBook(){ const g=new THREE.Group(), cov=M(0x5a3f86), pg=M(0xf4ead0), gold=new THREE.MeshStandardMaterial({ color:0xe8c860, emissive:0x6a4a10, emissiveIntensity:0.5, roughness:0.4 });
+  mk(G.box(0.34,0.05,0.44), cov, 0,0,0, g); mk(G.box(0.3,0.06,0.4), pg, 0.015,0.04,0, g); mk(G.box(0.34,0.05,0.44), cov, 0,0.085,0, g);
+  mk(G.box(0.1,0.012,0.1), gold, 0,0.112,0, g).rotation.y=Math.PI/4; return g; }
+
+// ---- which square: the one in front of you (or the one you tapped) ----
+function spellFront(){ const f=player.face, x=player.pos.x+Math.sin(f)*1.9, z=player.pos.z+Math.cos(f)*1.9; return [Math.floor(x/TC), Math.floor(z/TC)]; }
+const inSquare = (i,j,x,z,m=0) => x>i*TC-m && x<(i+1)*TC+m && z>j*TC-m && z<(j+1)*TC+m;
+// is this square one of the places hand spells leave alone? ('' for fine)
+function handNoGo(i, j, mode){ const cx=(i+0.5)*TC, cz=(j+0.5)*TC, k=TFC.keyOf(i,j), cur=TERRA[k]||{}, path=mode==='path'||mode==='unpath';
+  if (!cur.w) for (const [ox,oz] of [[0,0],[1,1],[-1,1],[1,-1],[-1,-1]]){ const nk=natKind(cx+ox, cz+oz); if (nk==='river' && (polyDist(cx+ox,cz+oz,RIVER)<(LAY.riverW||1.7)+1 || XW.some(W=>polyDist(cx+ox,cz+oz,W.pts)<W.w+1))) return 'That\'s the island\'s own river. Leave it be.';
+    if (nk==='pond' && !(FALLS.length && inFallPool(cx+ox,cz+oz))) return 'That\'s the island\'s own pond. Leave it be.'; }
+  if (FALLS.some(F=>fallsKeys(F).has(k) || Math.hypot(cx-F.cx, cz-F.cz)<F.Rp+1)) return 'Leave the waterfall be.';
+  if (cx>DOCK.x0-6 && Math.abs(cz-DOCK.z)<4.5) return 'Boats need the dock and the water by it.';
+  for (const [ox,oz] of [[0,0],[1.1,1.1],[-1.1,1.1],[1.1,-1.1],[-1.1,-1.1]]) if (onOldBridge(cx+ox,cz+oz) || onBridge(cx+ox,cz+oz)) return 'A bridge stands there.';
+  if (plazaD(cx,cz)<PLAZA_R+1.6) return 'Leave the plaza as it is.';
+  if (inRects(cx,cz,path?0.2:1.2)) return 'That\'s right up against a building. Hand spells leave buildings be (Wendell can move one).';
+  if (!path){ for (const g of structGroups()){ if (!g.core.has(k) && !(g.names[0]==='plaza' && g.keys.has(k))) continue; const nm=bldName(g.names[0]); return `That's ${nm}'s own ground, and hand spells leave buildings be. Wendell's big jobs can raise a building with its ground.`; } }
+  if (!cur.w && !cur.L && (wetShare(i,j)>0 || (rawHeight(cx,cz)<SAND_H && islandT(cx,cz)>0.8))) return 'That\'s the shore. Only Wendell works the land at the water\'s edge.';
+  if (!path) for (const kk in (S.income||{})){ const I=S.income[kk]; if (I && Array.isArray(I.at) && Math.hypot(cx-I.at[0], cz-I.at[1]) < (kk==='boat'?7:3)+TC/2) return `${(INCOME[kk]||{}).who||'Someone'} works there. Wendell can move them first.`; }
+  return ''; }
+// your things in a square (water would drown them): a word for the first one, or ''
+function handInWay(i, j){ const r=TC/2+0.25, cx=(i+0.5)*TC, cz=(j+0.5)*TC, hit=(x,z)=>x<500 && Math.abs(x-cx)<r && Math.abs(z-cz)<r;
+  if (S.placed.some(p=>hit(p.x,p.z))) return 'furniture'; if (S.plants.some(p=>!p.wild && hit(p.x,p.z))) return 'something you planted'; if ((S.ground||[]).some(g=>!g.beach && hit(g.x,g.z))) return 'something on the ground';
+  if ((S.fences||[]).some(f=>{ const g=segOf(f.k); return g && hit(g.mid[0], g.mid[1]); })) return 'a fence'; for (let a=-1;a<=1;a++) for (let b=-1;b<=1;b++) if (gardenAtXZ(cx+a*0.9, cz+b*0.9)) return 'garden soil';
+  return ''; }
+// is the square water the island already has (the sea, its own river and pond), not counting water you dug?
+function handNatural(i,j){ const k=TFC.keyOf(i,j), c=TERRA[k]; if (c && (c.L || c.w)) return 0; const x=(i+0.5)*TC, z=(j+0.5)*TC; let wet=null;
+  for (const [ox,oz] of [[0,0],[0.9,0],[-0.9,0],[0,0.9],[0,-0.9]]) if (rawHeight(x+ox,z+oz)<-0.05){ wet=[x+ox,z+oz]; break; }
+  return !wet ? 0 : natKind(wet[0], wet[1])==='pond' ? 1 : 2; }
+/* v1.163 water sits where you put it: its surface just under the lowest ground of its own square, about a terrace deep (a pond
+   on a mountain is a mountain pond, not a mine shaft). On the lowest ground it is the island's own water level. */
+function waterLevelAt(i,j){ const cx=(i+0.5)*TC, cz=(j+0.5)*TC; let lo=rawHeight(cx,cz); for (const [ox,oz] of [[0.9,0.9],[-0.9,0.9],[0.9,-0.9],[-0.9,-0.9]]) lo=Math.min(lo, rawHeight(cx+ox,cz+oz));
+  const t=Math.floor((lo-TIER.off)/TIER.step+0.02); return t>=1 ? t : 0; }
+const waterTopOf = wl => wl ? wlTop(wl) : -0.02;
+// where water in square i,j spills over an edge onto lower dry ground, the squares just below (a splash pool goes there)
+function spillTargets(i, j, y){ const out=[];
+  for (const [a,b] of [[1,0],[-1,0],[0,1],[0,-1]]){ const n=TERRA[(i+a)+','+(j+b)]; if (n && n.w) continue; if (handNatural(i+a,j+b)) continue;
+    const q=wlBeyondAt(i,j,a,b,0.5); if (!q.wet && q.y<y-0.15) out.push([i+a,j+b]); }
+  return out; }
+/* What a hand spell does to a square: { why } when it can't, or { c: { key: new square or null }, p: { key: 1, -1 or null }, wet }.
+   Nothing is changed here. */
+function handRule(i, j, mode){ const k=TFC.keyOf(i,j), cx=(i+0.5)*TC, cz=(j+0.5)*TC, cur=Object.assign({}, TERRA[k]||{}), P=pathCells();
+  const nogo=handNoGo(i,j,mode); if (nogo) return { why:nogo };
+  const put=c=>{ const o={}; for (const f of TERRA_FIELDS) if (c[f]) o[f]=c[f]; return { c:{ [k]:Object.keys(o).length?o:null } }; };
+  if (mode==='raise'){ if (cur.w) return { why:'That\'s water. Fill it in first, with the Water spell.' }; if (cur.b){ delete cur.b; return put(cur); }
+    if ((cur.d||0)+1>HAND_UP) return { why:`That's as high as a hand spell goes: ${HAND_UP} terraces up. Wendell can take it higher.` };
+    cur.d=(cur.d||0)+1; return put(cur); }
+  if (mode==='lower'){ if (cur.w) return { why:'That\'s water already.' }; if ((cur.d||0)<=-HAND_DOWN) return { why:`That's as low as a hand spell goes: ${HAND_DOWN} terraces down.` };
+    const h=rawHeight(cx,cz); if ((cur.d||0)>0 || h>=TIER.off+0.25){ cur.d=(cur.d||0)-1; return put(cur); }
+    if (!cur.b && h>LOW_H+0.15){ cur.b=1; return put(cur); }
+    return { why:knowsSpell('water') ? 'That\'s as low as the land goes. The Water spell can dig it out.' : 'That\'s as low as the land goes.' }; }
+  if (mode==='path'){ if (cur.w || isWetSquare(i,j)) return { why:'Paths don\'t go on water.' }; if (P[k]===1) return { why:'That\'s a path already.' };
+    if (P[k]===-1) return { p:{ [k]:null } }; if (polyDistPaths(cx,cz)<1.1) return { why:'That\'s a path already.' }; return { p:{ [k]:1 } }; }
+  if (mode==='unpath'){ if (P[k]===1) return { p:{ [k]:null } }; if (P[k]!==-1 && polyDistPaths(cx,cz)<TC*0.75) return { p:{ [k]:-1 } }; return { why:'There\'s no path there.' }; }
+  if (mode==='dig'){ if (cur.w || isWetSquare(i,j)) return { why:'That\'s water already.' }; if (cur.L) return { why:'Wendell raised that land. Only he can send it back to the sea.' };
+    if (inSquare(i,j,player.pos.x,player.pos.z,0.3)) return { why:'Step off that square first.' };
+    const thing=handInWay(i,j); if (thing) return { why:`There's ${thing} in the way. Move it off that square first.` };
+    const out={ c:{}, wet:true }, dig=(a,b)=>{ const kk=TFC.keyOf(a,b), c=Object.assign({}, TERRA[kk]||{}), wl=waterLevelAt(a,b); delete c.b; c.w=2; if (wl) c.wl=wl; else delete c.wl; out.c[kk]=c; return waterTopOf(wl); };
+    // the spill: water dug at a drop runs over the edge and lands in a little pool below, which may spill again (a few at most)
+    const q=[[i,j,dig(i,j)]]; let n=0;
+    while (q.length && n<SPILL_MAX){ const [a,b,y]=q.shift(); for (const [p2,q2] of spillTargets(a,b,y)){ const kk=TFC.keyOf(p2,q2); if (out.c[kk] || n>=SPILL_MAX) continue;
+        if (handNoGo(p2,q2,'dig') || handInWay(p2,q2) || TERRA[kk]&&TERRA[kk].L || inSquare(p2,q2,player.pos.x,player.pos.z,0.3)) continue; n++; q.push([p2,q2,dig(p2,q2)]); } }
+    return out; }
+  if (mode==='fill'){ if (!cur.w) return { why:isWetSquare(i,j) ? 'That\'s the island\'s own water. Only Wendell can raise land there.' : 'There\'s no water there to fill in.' };
+    delete cur.w; delete cur.wl; return Object.assign(put(cur), { wet:true }); }
+  return { why:'' }; }
+// distance to the island's own paths (not the ones you painted), skipping squares where you erased them
+const polyDistPaths = (x,z) => { let m=1e9; for (const p of PATHS) m=Math.min(m, polyDist(x,z,p)); return m; };
+// water squares pick their own kind once the spell is cast: joined to the sea or a river, river; on their own, a pond
+function handKinds(keys){ const ch=TFC.waterKinds(TERRA, handNatural, keys); for (const [k,w] of Object.entries(ch)) if (TERRA[k]) TERRA[k].w=w; return Object.keys(ch); }
+
+// ---- casting ----
+let spellBusy=0;
+function castSpell(i, j, mode=spellMode()){ if (!canCast()){ noEdit(); return false; } if (spellBusy>0) return false;
+  const R=handRule(i, j, mode); if (R.why!==undefined){ if (R.why){ toast(R.why); Snd.fail(); } return false; }
+  const keys=[...Object.keys(R.c||{}), ...Object.keys(R.p||{})], box=TFC.boundsOf(keys, TC, TC+1.5), snap=liveSnap(box);
+  const sent={ c:{}, p:{} };
+  for (const [k,v] of Object.entries(R.c||{})){ if (v) TERRA[k]=v; else delete TERRA[k]; }
+  if (R.p){ const P=S.terra.paths||(S.terra.paths={}); for (const [k,v] of Object.entries(R.p)){ if (v) P[k]=v; else delete P[k]; sent.p[k]=v; } if (!Object.keys(P).length) delete S.terra.paths; pathRecount(); }
+  const kinds = R.wet ? handKinds(Object.keys(R.c)) : [];
+  for (const k of new Set([...Object.keys(R.c||{}), ...kinds])) sent.c[k]=TERRA[k] ? { ...TERRA[k] } : null;
+  if (R.c && Object.keys(R.c).length) S.terra.cells=TERRA;
+  if (R.wet){ const rm=[...Object.keys(R.c)]; S.plants=S.plants.filter(p=>!(p.wild && rm.some(k=>{ const [a,b]=TFC.cellOf(k); return inSquare(a,b,p.x,p.z,0.2); })));   // wild flowers and stumps there are washed away
+    S.stumps=(S.stumps||[]).filter(p=>!rm.some(k=>{ const [a,b]=TFC.cellOf(k); return inSquare(a,b,p.x,p.z,0.2); })); }
+  liveRegen(box, { noMesh:true });
+  const cx=(i+0.5)*TC, cz=(j+0.5)*TC;
+  spellBusy++; LAND_ANIM++; player.act=0.4; stopMove(); player.face=Math.atan2(cx-player.pos.x, cz-player.pos.z); player.obj.rotation.y=player.face;
+  const st=spellSt(), id=SPELL_OF[mode]; (st.u=st.u||{})[id]=((st.u||{})[id]||0)+1; st.m=mode;
+  handCastFx(mode, R, cx, cz, box, snap, ()=>{
+    spellBusy--; LAND_ANIM--; if (R.wet || R.p) liveReplanBridges(); if (R.wet) applyWorld(['plants','stumps']);
+    liveMark(); terraSend(Object.keys(sent.c).length ? sent.c : null, Object.keys(sent.p).length ? sent.p : null); save();
+    if (st.u[id]===SPELL_NEXT && nextSpell()) setTimeout(()=>toast('Wendell might have something new to teach you.', bookThumb(), 'new'), 600);
+    spellTargetDirty=true; });
+  return true; }
+/* the cast, played out: the ground swells up (or sinks) with a little dust and a soft thump, water fills in with a ripple, or
+   drains away as the ground comes up under it, and paths settle in with a puff of dust. Short and simple. */
+function handCastFx(mode, R, cx, cz, box, snap, done){ const keys=Object.keys(R.c||{}), LEN = R.p ? 0.25 : 0.55;
+  const gy=()=>groundY(cx,cz);
+  Snd.magic();
+  if (R.p){ terrainPatch(box); liveObjects(snap, 1); puff(new THREE.Vector3(cx, gy()+0.15, cz), 0xc8a878, 10, TC*0.4, 1.0, 0.9, 0.5); setTimeout(()=>Snd.dig(), 80); timeline(LEN, ()=>{}, done); return; }
+  const spring = t => { const u=clamp(t/LEN,0,1); return u>=1 ? 1 : 1-Math.pow(2,-9*u)*Math.cos(8*u); };
+  let thumped=false;
+  if (mode==='fill') for (const k of keys){ const [a,b]=TFC.cellOf(k), x=(a+0.5)*TC, z=(b+0.5)*TC; ripple(x, z, 1.1, Math.max(0.08, groundY(x,z)+0.05)); }
+  timeline(LEN+0.25, t=>{ const k=spring(t); terrainPatch(box, snap.h, k); liveObjects(snap, Math.min(1.15,k));
+      if (!thumped && t>=LEN*0.55){ thumped=true; Snd.thunk(); for (const kk of keys){ const [a,b]=TFC.cellOf(kk); const x=(a+0.5)*TC, z=(b+0.5)*TC, g=groundY(x,z);
+          puff(new THREE.Vector3(x, g+0.2, z), mode==='dig'||mode==='fill' ? 0x9a8a6a : 0xb89a70, 7, TC*0.45, 1.3, 1.0, 0.55);
+          if (mode==='dig'){ const wl=(TERRA[kk]||{}).wl; ripple(x, z, 1.2, waterTopOf(wl)+0.05); Snd.splash(); } } } },
+    ()=>{ terrainPatch(box); liveObjects(snap, 1); done(); }); }
+
+// ---- the square you'd cast on, outlined on the ground while the book is out ----
+let spellMark=null, spellTargetDirty=true, spellTgtKey='', spellTgtOk=true;
+const SPELL_COL = { raise:0x9be070, lower:0xf0b050, path:0xe0c890, unpath:0xd8a070, dig:0x5ab8f0, fill:0xc89060 };
+function updateSpellMark(){ const on=bookOut() && !magicMode && !cine && !dlgState && !placing && !buildMode && CAN_EDIT; renderSpellBar();
+  if (!on){ if (spellMark) spellMark.visible=false; return; }
+  if (!spellMark){ spellMark=new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints([...Array(12)].map(()=>new THREE.Vector3())), new THREE.LineBasicMaterial({ color:0xffffff, transparent:true, opacity:0.9, depthTest:false })); spellMark.renderOrder=6; scene.add(spellMark); }
+  const [i,j]=spellFront(), mode=spellMode(), key=i+','+j+mode;
+  if (key!==spellTgtKey || spellTargetDirty){ spellTgtKey=key; spellTargetDirty=false; const R=handRule(i,j,mode); spellTgtOk=R.why===undefined;
+    const pts=[], ins=0.08, y=(x,z)=>Math.max(groundY(x,z),0.02)+0.08, x0=i*TC+ins, x1=(i+1)*TC-ins, z0=j*TC+ins, z1=(j+1)*TC-ins;
+    for (let q=0;q<3;q++){ const t=q/3; pts.push(new THREE.Vector3(lerp(x0,x1,t), y(lerp(x0,x1,t),z0), z0)); }
+    for (let q=0;q<3;q++){ const t=q/3; pts.push(new THREE.Vector3(x1, y(x1,lerp(z0,z1,t)), lerp(z0,z1,t))); }
+    for (let q=0;q<3;q++){ const t=q/3; pts.push(new THREE.Vector3(lerp(x1,x0,t), y(lerp(x1,x0,t),z1), z1)); }
+    for (let q=0;q<3;q++){ const t=q/3; pts.push(new THREE.Vector3(x0, y(x0,lerp(z1,z0,t)), lerp(z1,z0,t))); }
+    spellMark.geometry.setFromPoints(pts); spellMark.material.color.setHex(spellTgtOk ? SPELL_COL[mode]||0xffffff : 0xe05a3a); }
+  spellMark.visible=true; spellMark.material.opacity=0.65+Math.sin(performance.now()/260)*0.25; }
+// a tap on the ground near you with the book out casts there (further away, you walk there as usual)
+function spellTap(cx, cy){ if (!bookOut() || !canCast()) return false; const g=groundAtScreen(cx,cy); if (!g) return false;
+  if (Math.hypot(g.x-player.pos.x, g.z-player.pos.z)>HAND_REACH) return false; castSpell(Math.floor(g.x/TC), Math.floor(g.z/TC)); return true; }
+// the row of spells over the cast button
+let spellBarEl=null;
+function renderSpellBar(){ const show=bookOut() && !magicMode && CAN_EDIT; if (!spellBarEl){ if (!show) return; spellBarEl=document.createElement('div'); spellBarEl.id='spellBar'; $('#hud').appendChild(spellBarEl);
+    spellBarEl.addEventListener('pointerdown', e=>e.stopPropagation()); }
+  spellBarEl.style.display=show?'':'none'; if (!show) return; spellBarEl.style.right=(innerWidth-(parseFloat(swingBtn.style.left)||innerWidth-110)+10)+'px'; spellBarEl.style.top=((parseFloat(swingBtn.style.top)||innerHeight-210)-6)+'px'; const cur=spellMode(), key=spellModes().join(',')+'|'+cur; if (spellBarEl.dataset.k===key) return; spellBarEl.dataset.k=key;
+  spellBarEl.innerHTML=spellModes().map(m=>`<button class="sp${m===cur?' on':''}" data-sp="${m}">${SPELL_MODE[m]}</button>`).join('');
+  spellBarEl.querySelectorAll('[data-sp]').forEach(b=>b.onclick=e=>{ e.stopPropagation(); spellSt().m=b.dataset.sp; Snd.click(); spellTargetDirty=true; renderSpellBar(); updateActButton(); save(); }); }
 
 /* ---- v1.154 presets: ready-made landscapes with round edges, each small, medium or large. Pick one, tap where it goes (or
    drag it about), turn it, then Place it. The ground shows it straight away, before it is placed. Placed ones are part of the
@@ -11769,12 +11982,13 @@ layoutBar();
 const toolBtn=$('#toolBtn'), toolPop=$('#toolPop');
 const swingBtn=$('#swingBtn'); swingBtn.addEventListener('click', e=>{ e.stopPropagation(); swing(); }); swingBtn.addEventListener('pointerdown', e=>e.stopPropagation());
 const HAND_SVG='<svg viewBox="0 0 32 32"><path d="M10 17V8a2 2 0 0 1 4 0v7V6a2 2 0 0 1 4 0v9V8a2 2 0 0 1 4 0v10c0 6-3 10-8 10s-7-3-9-7l-2-4a2 2 0 0 1 3-2l2 3z" fill="#f3c9a5" stroke="#8b6b50" stroke-width="1.8" stroke-linejoin="round"/></svg>';
-function updateToolBtn(){ const on=S.equip&&hasTool(S.equip); toolBtn.innerHTML = on ? `<img src="${toolThumb(S.equip,toolTier(S.equip))}">` : HAND_SVG; swingBtn.classList.toggle('show', !!on); }
-function cycleTool(){ const owned=['',...Object.keys(TOOLS).filter(hasTool)]; const i=owned.indexOf(S.equip||''); equip(owned[(i+1)%owned.length]||null); Snd.click(); }
+function updateToolBtn(){ const book=S.equip==='book' && anySpell(), on=book || (S.equip&&hasTool(S.equip)); toolBtn.innerHTML = book ? `<img src="${bookThumb()}">` : on ? `<img src="${toolThumb(S.equip,toolTier(S.equip))}">` : HAND_SVG; swingBtn.classList.toggle('show', !!on); renderSpellBar(); }
+function cycleTool(){ const owned=['',...Object.keys(TOOLS).filter(hasTool), ...(anySpell()?['book']:[])]; const i=owned.indexOf(S.equip||''); equip(owned[(i+1)%owned.length]||null); Snd.click(); }
 toolBtn.addEventListener('click', e=>{ e.stopPropagation(); if(toolPop.classList.contains('show')){ toolPop.classList.remove('show'); return; }
   let h=`<button class="tp${!S.equip?' on':''}" data-t="">${HAND_SVG}<span>Hands</span></button>`;
   for(const t of Object.keys(TOOLS)){ const T=S.tools[t]; if(!T) continue; const d=TOOLS[t].tiers[T.tier]; h+=`<button class="tp${S.equip===t?' on':''}" data-t="${t}"><img src="${toolThumb(t,T.tier)}"><span>${TOOLS[t].name}</span><i style="width:${d.forever?100:Math.max(4,T.uses/EN.maxUses(t)*100)}%"></i></button>`; }
-  if (!Object.keys(S.tools).length) h+='<div class="muted" style="padding:6px">No tools yet.</div>';
+  if (anySpell()) h+=`<button class="tp${S.equip==='book'?' on':''}" data-t="book"><img src="${bookThumb()}"><span>Spell book</span></button>`;   // v1.163
+  if (!Object.keys(S.tools).length && !anySpell()) h+='<div class="muted" style="padding:6px">No tools yet.</div>';
   toolPop.innerHTML=h; toolPop.classList.add('show'); positionToolPop(); Snd.click();
   toolPop.querySelectorAll('[data-t]').forEach(b=>b.onclick=ev=>{ ev.stopPropagation(); equip(b.dataset.t||null); toolPop.classList.remove('show'); Snd.click(); }); });
 // v1.66 the map is always on you and takes no bag space: its own button, top left under the clock
@@ -12297,6 +12511,7 @@ function handleTap(cx,cy){
   if (Fishing.state!=='idle'){ reel(); return; }
   // v1.73 a tap while placing aims at the ground under your finger, not at a plant or stake in front of it (tapping between plants used to land on the plant)
   if (placing){ if (placing.dragged) return; const p=pickAt(cx,cy), pt=groundAtScreen(cx,cy)||(p&&(p.ground||p.point||p.water)); if(pt){ placing.m.position.set(pt.x,World.inside?0:groundY(pt.x,pt.z),pt.z); checkPlace(); } return; }
+  if (spellTap(cx,cy)) return;   // v1.163 with the spell book out, a tap near you casts there
   if (PNC.click(cx,cy)) return;   // v1.158 point and click: queue, chop until done
   const p=pickAt(cx,cy); if(!p) return;
   // On a computer, clicking walks you there (v1.19, on by default, Menu > Controls). With it off, clicking only uses
@@ -12777,7 +12992,7 @@ function updateActButton(){
   let lab=''; if(!dlgState && !placing && !buildMode && !scrim.classList.contains('show')){ if(CatchMeter.bug) lab='Swing!'; else if(Fishing.state!=='idle') lab='Reel';  else { const pl=PARTY.actLabel(); const e=pl?null:nearestEnt(); if(pl) lab=pl; else if(e) lab=e.label(); else if(facingWater()||landAimPt()) lab='Fish'; } }
   if(lab!==actLabel){ actLabel=lab; if(lab){ actBtn.textContent=lab; actBtn.classList.add('show'); } else actBtn.classList.remove('show'); }
   // v1.19: the swing button says what the tool in your hand does
-  const tl = CatchMeter.bug ? 'Catch!' : Fishing.state!=='idle' ? 'Reel' : (TOOL_LABEL[S.equip] || 'Swing');
+  const tl = CatchMeter.bug ? 'Catch!' : Fishing.state!=='idle' ? 'Reel' : bookOut() ? SPELL_MODE[spellMode()] : (TOOL_LABEL[S.equip] || 'Swing');
   if (tl!==swingBtn.textContent){ swingBtn.textContent=tl; swingBtn.setAttribute('aria-label', tl); }
 }
 const TOOL_LABEL = { axe:'Chop', shovel:'Dig', rod:'Cast', net:'Catch', can:'Water' };
@@ -12800,7 +13015,7 @@ function frame(now){
   if (TRIP){ starfallTick(dt); for (let i=FALLING.length-1;i>=0;i--) if (FALLING[i](dt)) FALLING.splice(i,1); }
   RACE.update(dt,t); if (RACE.on && RACE.scn){ renderer.render(RACE.scn, camera); return; }   // on the race island
   if (bayOn()){ bayUpdate(dt,t); renderer.render(BAYR.scn, camera); return; }   // v1.37 out in Cay Bay
-  if (started && !tankView){ updateHold(dt); if (meBody.rag) updateRag(meBody,dt,t); else { movePlayer(dt,t); PNC.tick(dt); } bonkCool=Math.max(0,bonkCool-dt); updateBugs(dt); updateFishing(dt,t); updateCatchMeter(dt); tickDialog(dt); updateActButton(); updateCutaway(); }
+  if (started && !tankView){ updateHold(dt); if (meBody.rag) updateRag(meBody,dt,t); else { movePlayer(dt,t); PNC.tick(dt); } bonkCool=Math.max(0,bonkCool-dt); updateBugs(dt); updateFishing(dt,t); updateCatchMeter(dt); tickDialog(dt); updateActButton(); updateCutaway(); updateSpellMark(); }
   if (World.inside==='reefhall' && ROOMS.reefhall) S2.swimReefHall(ROOMS.reefhall.shell, t);   // v1.38
   story3Tick(dt, t);   // v1.39
   story4Tick(dt, t);   // v1.41
@@ -13052,6 +13267,7 @@ function swing(){
   if (CatchMeter.bug){ resolveSwing(); return; }
   if (Fishing.state!=='idle'){ reel(); return; }
   if (riding) setRiding(false); if (sledding){ setSled(false); return; }
+  if (bookOut()){ hideHint(); const [i,j]=spellFront(); castSpell(i,j); return; }   // v1.163 the spell book: cast on the square in front of you
   const tool = S.equip && hasTool(S.equip) ? S.equip : null; hideHint();
   const tg=swingTarget();
   if (PARTY.trySwing(tg ? { d:Math.hypot((tg.npc||tg.remote).pos.x-player.pos.x, (tg.npc||tg.remote).pos.z-player.pos.z) } : null)) return;   // v1.13: Bonk Ball
@@ -13363,3 +13579,4 @@ window.__game.v1137 = { ripeYield, Plant, Tree, plantEnts, trees, CROPS, PLANTS,
 window.__game.v1139 = { talkHall, hallNews, hallTownLines, hallNeighborLine, HALL_COST, HALL_NAMES, dayKeyOf, today, dayNum, RESIDENTS, charterReqs, get GUEST(){ return GUEST; }, get dlg(){ return dlgState; } };   // v1.139 Clementine's quicker talk (tests)
 window.__game.v1130 = { ORC, orchTick, orchAll, orchLeft, orchWhere, orchFrame, orchCollect, orchStart, orchMore, orchSimDay, orchExtend, orchApply, orchCap, orchTier, orchRoom, orchGain, orchMigrate, orchLine, orchFruitEnts, orchAnyTree, incEnts, incOf, talkIncome, refreshIncome, trees, plantEnts, ISLES, Picker, sday, get guest(){ return GUEST; }, get dlg(){ return dlgState; } };   // v1.130 Russet's rounds: tests
 window.__game.v1162 = { get S(){ return S; }, MK, mkt, saleTotal, sellBase, sellPrice, teaBase, teaPrice, mktLine, openShop, openTeaRoom, entryPrice, get SY(){ return SY; } };   // v1.162 fruit market tests
+window.__game.v163 = { SPELLS, spellSt, nextSpell, spellPay, learnSpell, teachSpell, spellChoices, changeChoice, changeMenu, changeFresh, castSpell, handRule, handNoGo, spellFront, spellMode, bookOut, waterLevelAt, liveFromSave, liveMark, pathCells, visPathDist, paintedPathDist, PATHN, terraNet:d=>terraNet('peer', d), get spellBusy(){ return spellBusy; }, get WL_FALLS(){ return WL_FALLS; }, WL_G, TERRA, addItem:id=>addItem(id), HAND_UP, HAND_DOWN, get PAINT_IM(){ return PAINT_IM; }, TBR, liveReplanBridges, updateSpellMark, get spellMark(){ return spellMark; }, renderSpellBar };

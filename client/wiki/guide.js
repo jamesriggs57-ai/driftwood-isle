@@ -126,9 +126,25 @@ ${tip('If the island stutters or your phone gets warm, stay on Low. Switch to Hi
 <p>A small brown check in an icon's top-left corner means that fish, bug, fossil or beach find is already in the museum, so it's safe to sell. No check means the museum doesn't have one yet.</p>
 <p>The tea room works the same way: tap rows to pick them, or <b>Pick all</b>, then sell them together.</p>
 <p>To see what something is worth, hover over it in your bag or in a storage chest with a mouse. On a phone, tap it in your bag, or press and hold it (in your bag or in a chest) and the note fades a moment after you let go. It shows the most any shop pays for it today (with your shop upgrades and the size of a catch counted) and who pays that. Story items say they can't be sold.</p>
+<h3>The fruit market</h3>
+<p>Selling lots of one fruit floods the market, and the price of that fruit drops for a while. Every shop and the tea room share the same market, so selling somewhere else doesn't help.</p>
+<ul>
+<li>The first 30 or so pieces of a fruit sell at the full price.</li>
+<li>After that each piece pays a little less than the one before. A big pile is priced piece by piece, and the total in the Sell button already counts the drop.</li>
+<li>The price never falls below 30% of normal.</li>
+<li>Other fruit count half. Selling a pile of pears lowers the price of peaches a bit too, but not as much as pears.</li>
+<li>A Perfect fruit counts as two of its fruit.</li>
+<li>The market recovers on its own: half the drop is gone after a day, and most of it by the time your trees have fruit again 3 days later.</li>
+<li>Pemberton, Sprig and the tea room tell you when they've had a lot of one fruit and what they can pay for it now, and again once it's back to full price.</li>
+<li>Cider, honey, crops and everything else aren't part of the market. Russet's cider press is a good way to use fruit while the price is low.</li></ul>
+<table class="t"><tr><th>Foreign fruit sold at once (tea room)</th><th>About</th></tr>
+<tr><td>45 of one kind</td><td>16,400 (full price 16,875)</td></tr>
+<tr><td>120 of one kind</td><td>34,900 (45,000)</td></tr>
+<tr><td>300 of one kind</td><td>66,000 (112,500)</td></tr>
+<tr><td>300, 100 each of 3 kinds</td><td>72,700 (112,500)</td></tr></table>
 <h3>Good money makers</h3>
 <ul>
-<li><b>Foreign fruit.</b> Your island has one native fruit. Other fruit sells for 250 each (native 100, coconut 150). Plant foreign fruit you bring back from trips and orchards pay for themselves.</li>
+<li><b>Foreign fruit.</b> Your island has one native fruit. Other fruit sells for 250 each (native 100, coconut 150). Plant foreign fruit you bring back from trips and orchards pay for themselves. Lots of one fruit sells for less for a while (see The fruit market above), so planting a few kinds helps.</li>
 <li><b>Rare fish and bugs</b>, sold to Marlo and Sprig rather than Pemberton.</li>
 <li><b>Cooking.</b> Dishes sell for about 1.5x their ingredients plus a bit.</li>
 <li><b>Cay Bay fish</b> once the reef is growing: about double a sea fish of the same rarity.</li>

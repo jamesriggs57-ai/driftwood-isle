@@ -27,6 +27,7 @@ import { Snd } from './audio.js';
 import { LAYOUTS, DEFAULT_SHAPE, islandRadius, generateLayout, bluffD, generateTrip, TRIP_THEMES } from './layouts.js';
 import * as VY from './voyage.js';
 import * as TALK from './talk.js';
+import * as MK from './market-core.js';   // v1.162 the fruit market: lots of one fruit sells for less for a while
 import * as VO from './voices.js';   // v1.129 every islander's own one-liners, more chat, and the keepers'
 import { pickFresh, stripTags } from './talkpick.js';   // v1.129 tagged lines and a memory of what was said lately
 import * as ISL from './expand.js';
@@ -4856,7 +4857,8 @@ const BEATS2 = { tea:{
   open:['The tea room is open! Come and sit on the terrace any time.','Bring me fruit, honey, anything from the garden. I\'ll pay you more than the shops do. Cakes don\'t bake themselves.'] } };
 const teaOpen = () => !!(SY.tea && SY.tea.st==='open');
 // v1.132 the tea room takes cider, pickles and pies too
-function teaPrice(s){ const it=ITEMS[s.id]; if (!it || !(TEA_KINDS.includes(it.kind) || ['honey','flour','cider','agedcider','pickles','farmpie'].includes(s.id))) return null; return Math.round(entryPrice(s)*TEA_RATE); }
+function teaBase(s){ const it=ITEMS[s.id]; if (!it || !(TEA_KINDS.includes(it.kind) || ['honey','flour','cider','agedcider','pickles','farmpie'].includes(s.id))) return null; return entryPrice(s)*TEA_RATE; }
+function teaPrice(s){ const b=teaBase(s); return b===null ? null : Math.round(b*mktNow(s)); }   // v1.162 the fruit market
 function refreshTea(){
   const D=SY.tea, key = !D ? '' : D.st==='open' ? 'open' : ['project','building'].includes(D.st) ? 'site' : '';
   if (key===S2B.teaKey) return; S2B.teaKey=key; if (S2B.tea){ S2B.tea.remove(); setRects('tearoom',[]); S2B.tea=null; } if (!key) return;
@@ -4868,24 +4870,25 @@ function openTeaRoom(){
   const D=SY.tea, own=npcName(D.owner||dreamHolder('tea'));
   if (VISIT){ dialog(`${own}'s Tea Room`, 420, ['Cakes under glass, a pot always on, and a window seat with a view of the sea.']); return; }
   const pick=new Map();   // v1.107: rows picked to sell together (bag slot -> item id)
-  const render=()=>{ let h=`<div class="notice"><b>${own}'s Tea Room</b><br><span class="muted">${own} buys fruit, honey and anything from the garden at half again what it's worth, for the cakes and jam. ${fmt(D.nsold||0)} sold so far.</span></div>`;
+  const mSay=list=>mktLine('tea', own, list, teaBase); let mline=mSay(S.inv.map(x=>[x,x.n]));   // v1.162 the fruit market line
+  const render=()=>{ let h=(mline||'')+`<div class="notice"><b>${own}'s Tea Room</b><br><span class="muted">${own} buys fruit, honey and anything from the garden at half again what it's worth, for the cakes and jam. ${fmt(D.nsold||0)} sold so far.</span></div>`;
     const rows=[]; S.inv.forEach((s,i)=>{ const p=teaPrice(s); if (p!==null) rows.push([i,s,p]); });
     for (const [i,id] of pick) if (!S.inv[i] || S.inv[i].id!==id || teaPrice(S.inv[i])===null) pick.delete(i);
     if (!rows.length) h+=`<div class="notice"><span class="muted">Nothing in your bag ${own} can bake with right now.</span></div>`;
     else { h+=`<div class="notice"><b>Sell to ${own}</b>${rows.length>1?' <span class="muted">· tap rows to sell several together</span>':''}`; for (const [i,s,p] of rows) h+=`<div class="row tpick${pick.has(i)?' on':''}" data-tp="${i}"><span class="ckb"></span><img src="${thumb(s.id)}"><div class="grow"><div class="nm">${ITEMS[s.id].name}${s.n>1?' x'+s.n:''}</div><div class="sub">${fmt(p)} clams each</div></div><button class="btn alt" data-ts="${i}">Sell 1</button>${s.n>1?` <button class="btn" data-ta="${i}">All</button>`:''}</div>`; h+='</div>'; }
     h+=stakeHTML('tea'); pBody.innerHTML=h; bindStake('tea', render);
-    const P=[...pick.keys()].map(i=>S.inv[i]), tot=P.reduce((a,s)=>a+teaPrice(s)*s.n,0), cnt=P.reduce((a,s)=>a+s.n,0);
+    const P=[...pick.keys()].map(i=>S.inv[i]), tot=saleTotal(P.map(s=>[s,s.n]), teaBase, false), cnt=P.reduce((a,s)=>a+s.n,0);
     setFoot(pick.size ? `<div class="detail"><div class="grow"><div class="nm">${pick.size} picked · ${fmt(cnt)} thing${cnt>1?'s':''}</div><div class="sub">${own} pays <b>${fmt(tot)}</b> clams in all. Whole stacks go.</div></div><div class="acts"><button class="btn" id="tPick">Sell for ${fmt(tot)}</button>${pick.size<rows.length?'<button class="btn alt" id="tAll">Pick all</button>':''}<button class="btn alt" id="tClr">Clear</button></div></div>`
       : rows.length>1 ? '<div class="detail"><div class="grow sub">Tap rows to pick them, then sell them in one go.</div><div class="acts"><button class="btn alt" id="tAll">Pick all</button></div></div>' : '');
     const after=(n0)=>{ if (S.inv.length!==n0) pick.clear(); };   // a slot emptied, so the picks point at the wrong rows now
-    const sell=(i,n)=>{ if (noEdit()) return; const s=S.inv[i]; if (!s) return; const p=teaPrice(s); if (p===null) return; n=Math.min(n,s.n); const n0=S.inv.length; removeAt(i,n); addClams(p*n); track('earned',p*n); D.nsold=(D.nsold||0)+n; Snd.coin(); after(n0); save(); render(); };
+    const sell=(i,n)=>{ if (noEdit()) return; const s=S.inv[i]; if (!s) return; if (teaBase(s)===null) return; n=Math.min(n,s.n); const q=saleTotal([[s,n]], teaBase, true); mline=mSay([[s,n]])||mline; const n0=S.inv.length; removeAt(i,n); addClams(q); track('earned',q); D.nsold=(D.nsold||0)+n; Snd.coin(); after(n0); save(); render(); };
     pBody.querySelectorAll('[data-ts]').forEach(b=>b.onclick=e=>{ e.stopPropagation(); sell(+b.dataset.ts,1); }); pBody.querySelectorAll('[data-ta]').forEach(b=>b.onclick=e=>{ e.stopPropagation(); sell(+b.dataset.ta,1e9); });
     pBody.querySelectorAll('[data-tp]').forEach(r=>r.onclick=()=>{ const i=+r.dataset.tp; if (pick.has(i)) pick.delete(i); else if (S.inv[i]) pick.set(i,S.inv[i].id); Snd.click(); render(); });
     const ta=pFoot.querySelector('#tAll'); if (ta) ta.onclick=()=>{ for (const [i,s] of rows) pick.set(i,s.id); Snd.click(); render(); };
     const tc=pFoot.querySelector('#tClr'); if (tc) tc.onclick=()=>{ pick.clear(); Snd.click(); render(); };
     const tp=pFoot.querySelector('#tPick'); if (tp) tp.onclick=()=>{ if (noEdit()) return; let got=0, n=0;
-      for (const i of [...pick.keys()].sort((a,b)=>b-a)){ const x=S.inv[i]; if (!x || x.id!==pick.get(i)) continue; const p=teaPrice(x); if (p===null) continue; got+=p*x.n; n+=x.n; S.inv.splice(i,1); }
-      pick.clear(); if (n){ addClams(got); track('earned',got); D.nsold=(D.nsold||0)+n; Snd.coin(); save(); toast(`Sold ${fmt(n)} thing${n>1?'s':''} for ${fmt(got)} clams`); } render(); }; };
+      const L=[]; for (const i of [...pick.keys()].sort((a,b)=>b-a)){ const x=S.inv[i]; if (!x || x.id!==pick.get(i)) continue; if (teaBase(x)===null) continue; L.push([x,x.n]); n+=x.n; S.inv.splice(i,1); }
+      pick.clear(); if (n){ got=saleTotal(L, teaBase, true); mline=mSay(L)||mline; addClams(got); track('earned',got); D.nsold=(D.nsold||0)+n; Snd.coin(); save(); toast(`Sold ${fmt(n)} thing${n>1?'s':''} for ${fmt(got)} clams`); } render(); }; };
   openPanel(`${own}'s Tea Room`); render(); }
 // Clementine's project (in the town hall panel)
 function teaProjectHTML(){ const D=SY.tea; if (!D || !['project','building'].includes(D.st)) return ''; const nm=holderName('tea');
@@ -9617,13 +9620,30 @@ const shopTakes = (sh, id) => !sh.buys || sh.buys.includes(ITEMS[id].kind) || sh
 // the specialist's Sell all button: sellAll narrows it (v1.127 Sprig's takes bugs, flowers and crops, never seeds, saplings or weeds)
 const sellAllTakes = (sh, id) => !sh.sellAll || sh.sellAll.includes(ITEMS[id].kind) || sh.sellAll.includes(id);
 // what a shop pays for one bag entry, or null if it won't buy it
-function sellPrice(s, which){
+// v1.162 sellBase: the usual price before the fruit market, unrounded. sellPrice: what the next one pays here right now.
+function sellBase(s, which){
   if (ITEMS[s.id].noSell) return null;   // v1.38 relics and story parts
   const id=shopKey(which), base=entryPrice(s); if (which==='rare') return base;
   const sh=SHOPS[id]; if (!sh) return base; const t=shopTier(id);
   if (!shopTakes(sh, s.id)) return null;
-  return Math.round(base*sh.sell[t]*IM.sellMult(id, s.id));   // v1.132 improvements that pay a little more
+  return base*sh.sell[t]*IM.sellMult(id, s.id);   // v1.132 improvements that pay a little more
 }
+function sellPrice(s, which){ const b=sellBase(s, which); return b===null ? null : Math.round(b*mktNow(s)); }
+/* v1.162 THE FRUIT MARKET (market-core.js). Every shop and the tea room share one market per player, kept in S.mkt.
+   Selling lots of one fruit lowers what the next piece pays; it recovers over real hours. Sales are priced piece by piece. */
+function mkt(){ const M=S.mkt||(S.mkt=MK.fresh()); if (!M.g) M.g={}; if (!M.said) M.said={}; MK.decay(M, Time.now().getTime()); return M; }
+function mktNow(s){ const u=MK.unitOf(ITEMS[s.id]); return u ? MK.multNext(mkt(), u.f, u.u) : 1; }
+// list: [[bag entry, how many]]; base: entry -> usual price here (null if not bought). With commit the sale is recorded.
+function saleTotal(list, base, commit){
+  const lines=[]; for (const [s,n] of list){ const p=base(s); if (p===null || !n) continue; const u=MK.unitOf(ITEMS[s.id]); lines.push(u ? { f:u.f, u:u.u, n, p } : { f:null, n, p }); }
+  return MK.price(mkt(), lines, commit); }
+// The keeper's line about the fruit worth most in list (or the bag), or '' if nothing to say. who: 'shop' or 'tea'.
+function mktLine(who, nm, list, base){
+  const val={}; for (const [s,n] of list){ const u=MK.unitOf(ITEMS[s.id]), p=u && base(s); if (!p) continue; val[u.f]=(val[u.f]||0)+p*n; }
+  const f=Object.keys(val).sort((a,b)=>val[b]-val[a])[0]; if (!f) return '';
+  const M=mkt(), kind=MK.lineFor(M, f, today()); save(); if (kind===null) return '';
+  const p=MK.sayPrice((base({ id:f })||0)*MK.multNext(M, f)), r=mulberry32(hashStr(today()+':mkt:'+f+':'+kind))();
+  return `<div class="notice"><b>${nm}</b><br>${MK.lineText(who, kind, ITEMS[f].name, p, r)}</div>`; }
 const buyPrice = (which, it) => { const sh=SHOPS[shopKey(which)]; return Math.round(it.buy*(1-(sh&&which!=='rare'?sh.discount[shopTier(shopKey(which))]:0))*(shopKey(which)==='garden' && it.id===IM.bucketSeed() ? 0.5 : 1)); };   // v1.132 Sprig's flower bucket: one kind of flower seeds at half price
 function addTrade(which, n){ const id=shopKey(which); if (S.shops[id]) S.shops[id].trade+=n; }
 // Today's stock for a shop. Deterministic per day, grows with the investment tier.
@@ -9703,7 +9723,8 @@ function storeWoodPlan(){ if (!S.craft || GUEST) return null; if (S.day.wplan===
 // v1.36 one kind of tool is out of stock each day
 const toolOutToday = () => { const ks=Object.keys(TOOLS); return ks[hashStr(today()+':toolout:'+(S.seed|0))%ks.length]; };
 function openShop(which, startTab){
-  let tab=startTab||'buy'; const sid=shopKey(which), pick=new Map();   // v1.107 pick: bag slots picked in the Sell tab (slot -> item id), sold together
+  let tab=startTab||'buy'; const sid=shopKey(which), pick=new Map(); let mline=null;   // v1.162 the keeper's fruit market line for this visit
+  const sb=x=>sellBase(x,which), mSay=list=>{ if (which==='rare') return ''; const k=KEEPERS[SHOPS[sid].keeper]; return mktLine('shop', shopOpen(sid) ? k.name : `A note from ${k.name}`, list, sb); };   // v1.107 pick: bag slots picked in the Sell tab (slot -> item id), sold together
   const tabs = which==='rare' ? [['buy','Rare finds'],['sell','Sell']] : which==='stall' ? [['buy','Furniture'],...(SR.backOpen()?[['back','Back room']]:[]),['clothes','Clothes'],['home','Home goods'],['garden','Garden'],['tools','Tools'],['packs','Bags & bike'],['sell','Sell'],['invest','Invest']] : [['buy','Shop'],['sell','Sell'],['invest','Invest']];
   const buyRow=(id,i,sold,price,orig)=>{ const it=ITEMS[id]; return `<div class="row"><img src="${thumb(id)}"><div class="grow"><div class="nm">${it.name}${it.kind==='furniture'&&it.rarity!==undefined?' '+rarityTag(it):''}</div><div class="sub">${fmt(price)} clams${orig&&orig!==price?` <s>${fmt(orig)}</s>`:''}${SR.onRareShelf(id)?' · <b style="white-space:nowrap">rare shelf</b>':''}${it.buyOnly?' · <span style="white-space:nowrap">can\'t be made</span>':''}${it.kind==='seed'?' · plant on grass':''}${it.kind==='sapling'?' · needs a shovel to plant':''}</div></div><button class="btn" data-b="${i}" ${sold||S.clams<price?'disabled':''}>${sold?'Sold':'Buy'}</button></div>`; };
   let list=[];
@@ -9749,22 +9770,24 @@ function openShop(which, startTab){
     if (tab==='sell'){
       const sh=SHOPS[sid]; const pays = which==='rare' ? '' : sh.buys ? `${KEEPERS[sh.keeper].name} pays <b>${Math.round(sh.sell[shopTier(sid)]*100)}%</b> for ${buysText(sh)}. Nothing else.` : `Pemberton buys anything${shopTier('general')?` at <b>${Math.round(sh.sell[shopTier('general')]*100)}%</b>`:''}. Specialists pay more for their thing.`;
       for (const [i,id] of pick) if (!S.inv[i] || S.inv[i].id!==id) pick.delete(i);   // the bag changed under the picks
-      h+=`<div class="muted" style="margin-bottom:8px">${pays} Bigger catches are worth more. Tap several things to sell them together.</div>`+invGrid(new Set(pick.keys()), s=>sellPrice(s,which)===null, s=>{ const p=sellPrice(s,which); return p===null ? (ITEMS[s.id].noSell?'Can\'t be sold':'Not bought here') : `Sells here for ${fmt(p)} clams${s.n>1?' each':''}`; });
+      if (mline===null) mline=mSay(S.inv.map(x=>[x,x.n]));
+      h+=(mline||'')+`<div class="muted" style="margin-bottom:8px">${pays} Bigger catches are worth more. Lots of one fruit sells for less for a while. Tap several things to sell them together.</div>`+invGrid(new Set(pick.keys()), s=>sellPrice(s,which)===null, s=>{ const p=sellPrice(s,which); return p===null ? (ITEMS[s.id].noSell?'Can\'t be sold':'Not bought here') : `Sells here for ${fmt(p)} clams${s.n>1?' each':''}`; });
       if (pick.size===1){ const i0=[...pick.keys()][0], s=S.inv[i0], it=ITEMS[s.id], pr=sellPrice(s,which); const same=S.inv.filter(x=>x.id===s.id && !x.m).reduce((a,x)=>a+x.n,0);
         if (pr===null) setFoot(`<div class="detail">${itemDetail(s)}<div class="acts muted" style="max-width:220px">${KEEPERS[SHOPS[sid].keeper].refuse}</div></div>`);
-        else { setFoot(`<div class="detail">${itemDetail(s, `Sells here for <b>${fmt(pr)}</b> clams${s.n>1?' each':''}${CU.sellNote(s.id)}${SX.sellNote(s.id)}`)}<div class="acts"><button class="btn" id="s1">Sell 1</button>${!s.m&&same>1?`<button class="btn alt" id="sA">Sell all ${fmt(pr*same)}</button>`:''}</div></div>`);
-          pFoot.querySelector('#s1').onclick=()=>{ if(!walletOK(pr)) return; removeAt(i0,1); addClams(pr); addTrade(which,pr); track('sold'); track('earned',pr); CU.sold(s.id); SX.sold(s.id); IM.sold(which, s.id, 1); Snd.coin(); if(!S.inv[i0]||S.inv[i0].id!==s.id) pick.clear(); render(); };
-          const sa=pFoot.querySelector('#sA'); if(sa) sa.onclick=()=>{ if(!walletOK(pr*same)) return; removeItem(s.id,same); addClams(pr*same); addTrade(which,pr*same); CU.sold(s.id); SX.sold(s.id); IM.sold(which, s.id, same); track('sold',same); track('earned',pr*same); Snd.coin(); pick.clear(); render(); }; }
+        else { const allT=saleTotal([[s,same]], sb, false);   // v1.162 the whole lot, piece by piece
+          setFoot(`<div class="detail">${itemDetail(s, `Sells here for <b>${fmt(pr)}</b> clams${s.n>1?' each':''}${CU.sellNote(s.id)}${SX.sellNote(s.id)}`)}<div class="acts"><button class="btn" id="s1">Sell 1</button>${!s.m&&same>1?`<button class="btn alt" id="sA">Sell all ${fmt(allT)}</button>`:''}</div></div>`);
+          pFoot.querySelector('#s1').onclick=()=>{ const q=saleTotal([[s,1]], sb, false); if(!walletOK(q)) return; saleTotal([[s,1]], sb, true); removeAt(i0,1); addClams(q); addTrade(which,q); track('sold'); track('earned',q); CU.sold(s.id); SX.sold(s.id); IM.sold(which, s.id, 1); Snd.coin(); mline=mSay([[s,1]])||mline; if(!S.inv[i0]||S.inv[i0].id!==s.id) pick.clear(); render(); };
+          const sa=pFoot.querySelector('#sA'); if(sa) sa.onclick=()=>{ const q=saleTotal([[s,same]], sb, false); if(!walletOK(q)) return; saleTotal([[s,same]], sb, true); removeItem(s.id,same); addClams(q); addTrade(which,q); CU.sold(s.id); SX.sold(s.id); IM.sold(which, s.id, same); track('sold',same); track('earned',q); Snd.coin(); mline=mSay([[s,same]])||mline; pick.clear(); render(); }; }
       } else if (pick.size>1){   // v1.107: several picked, whole stacks, one button
-        const P=[...pick.keys()].map(i=>[i,S.inv[i],sellPrice(S.inv[i],which)]), tot=P.reduce((a,[,x,p])=>a+p*x.n,0), cnt=P.reduce((a,[,x])=>a+x.n,0), more=P.length>5?P.length-4:0;
+        const P=[...pick.keys()].map(i=>[i,S.inv[i],sellPrice(S.inv[i],which)]), tot=saleTotal(P.map(([,x])=>[x,x.n]), sb, false), cnt=P.reduce((a,[,x])=>a+x.n,0), more=P.length>5?P.length-4:0;
         setFoot(`<div class="detail"><div class="picks">${P.slice(0,more?4:5).map(([,x])=>`<img src="${thumb(x.id)}" alt="">`).join('')}${more?`<span>+${more}</span>`:''}</div><div class="grow"><div class="nm">${P.length} picked · ${fmt(cnt)} thing${cnt>1?'s':''}</div><div class="sub">Sells here for <b>${fmt(tot)}</b> clams in all. Whole stacks go.</div></div><div class="acts"><button class="btn" id="sPick">Sell for ${fmt(tot)}</button><button class="btn alt" id="sClr">Clear</button></div></div>`);
         pFoot.querySelector('#sClr').onclick=()=>{ pick.clear(); Snd.click(); render(); };
-        pFoot.querySelector('#sPick').onclick=()=>{ if(!walletOK(tot)) return; let got=0, n=0;
-          for (const i of [...pick.keys()].sort((a,b)=>b-a)){ const x=S.inv[i]; if(!x || x.id!==pick.get(i)) continue; const p=sellPrice(x,which); if(p===null) continue; got+=p*x.n; n+=x.n; CU.sold(x.id); SX.sold(x.id); IM.sold(which, x.id, x.n); S.inv.splice(i,1); }
-          pick.clear(); if(!n){ render(); return; } addClams(got); addTrade(which,got); track('sold',n); track('earned',got); Snd.coin(); save(); toast(`Sold ${fmt(n)} thing${n>1?'s':''} for ${fmt(got)} clams`); render(); };
+        pFoot.querySelector('#sPick').onclick=()=>{ if(!walletOK(tot)) return; let n=0; const L=[];
+          for (const i of [...pick.keys()].sort((a,b)=>b-a)){ const x=S.inv[i]; if(!x || x.id!==pick.get(i)) continue; if(sellBase(x,which)===null) continue; L.push([x,x.n]); n+=x.n; CU.sold(x.id); SX.sold(x.id); IM.sold(which, x.id, x.n); S.inv.splice(i,1); }
+          pick.clear(); if(!n){ render(); return; } const got=saleTotal(L, sb, true); mline=mSay(L)||mline; addClams(got); addTrade(which,got); track('sold',n); track('earned',got); Snd.coin(); save(); toast(`Sold ${fmt(n)} thing${n>1?'s':''} for ${fmt(got)} clams`); render(); };
       } else setFoot('');
-      // quick sell-everything-they-want button for specialists
-      if (which!=='stall' && which!=='rare'){ const ss=SHOPS[sid], total=S.inv.reduce((a,x)=>{ const p=sellAllTakes(ss,x.id)?sellPrice(x,which):null; return a+(p===null?0:p*x.n); },0); if(total>0) h+=`<button class="btn" id="sAllShop" style="margin-top:10px">Sell all ${ss.sellAllName||buysText(ss)} for ${fmt(total)}</button>`; } }
+      // quick sell-everything-they-want button for specialists (v1.162 priced through the fruit market)
+      if (which!=='stall' && which!=='rare'){ const ss=SHOPS[sid], total=saleTotal(S.inv.filter(x=>sellAllTakes(ss,x.id)).map(x=>[x,x.n]), x=>sellBase(x,which), false); if(total>0) h+=`<button class="btn" id="sAllShop" style="margin-top:10px">Sell all ${ss.sellAllName||buysText(ss)} for ${fmt(total)}</button>`; } }
     if (tab==='home'){ const st=homeStock();
       if (GUEST) h+='<div class="notice">Home goods are for homeowners. Make an account to get a house.</div>';
       else if (!st.length) h+='<div class="notice">You own every style Pemberton can get. Impressive!</div>';
@@ -9794,7 +9817,9 @@ function openShop(which, startTab){
       else if ([...pick.keys()].some(j=>S.inv[j] && sellPrice(S.inv[j],which)!==null)){ toast(ITEMS[s.id].noSell?`${ITEMS[s.id].name} can't be sold.`:`${KEEPERS[SHOPS[sid].keeper].name} won't buy that.`); return; }
       else { pick.clear(); pick.set(i,s.id); }
       render(); });
-    const sAll=pBody.querySelector('#sAllShop'); if(sAll) sAll.onclick=()=>{ let tot=0, cnt=0; for(let i=S.inv.length-1;i>=0;i--){ const x=S.inv[i], p=sellAllTakes(SHOPS[sid],x.id)?sellPrice(x,which):null; if(p===null) continue; if(GUEST && S.clams+tot+p*x.n>GUEST_CAP.clams) continue; tot+=p*x.n; cnt+=x.n; CU.sold(x.id); SX.sold(x.id); IM.sold(which, x.id, x.n); S.inv.splice(i,1); } addClams(tot); addTrade(which,tot); track('sold',cnt); track('earned',tot); Snd.coin(); save(); pick.clear(); render(); };
+    const sAll=pBody.querySelector('#sAllShop'); if(sAll) sAll.onclick=()=>{ let tot=0, cnt=0; const L=[];   // v1.162 priced through the fruit market
+      for(let i=S.inv.length-1;i>=0;i--){ const x=S.inv[i]; if(!sellAllTakes(SHOPS[sid],x.id) || sellBase(x,which)===null) continue; const p=saleTotal([...L,[x,x.n]], sb, false)-tot; if(GUEST && S.clams+tot+p>GUEST_CAP.clams) continue; L.push([x,x.n]); tot+=p; cnt+=x.n; CU.sold(x.id); SX.sold(x.id); IM.sold(which, x.id, x.n); S.inv.splice(i,1); }
+      if (L.length){ tot=saleTotal(L, sb, true); mline=mSay(L)||mline; } addClams(tot); addTrade(which,tot); track('sold',cnt); track('earned',tot); Snd.coin(); save(); pick.clear(); render(); };
     pBody.querySelectorAll('[data-fb]').forEach(b=>b.onclick=()=>{ const [id,k0]=b.dataset.fb.split(':'), k=+k0, price=ITEMS[id].buy*k; if (S.clams<price) return; if (!roomFor([[id,k]])){ toast('Your bag is full.'); return; }
       S.clams-=price; addTrade(which,price); let isNew=false; for (let q=0;q<k;q++) if (addItem(id)==='new') isNew=true; Snd.coin(); updateHUD(); toast(`${isNew?'New! ':''}Bought ${k} ${ITEMS[id].name.toLowerCase()} piece${k>1?'s':''}.`, thumb(id), isNew?'new':''); save(); render(); });
     pBody.querySelectorAll('[data-is]').forEach(b=>b.onclick=()=>{ const [id,k0]=b.dataset.is.split(':'), k=+k0, price=ISLAND_SEED_BUY*k; if (S.clams<price) return; if (!roomFor([[id,k]])){ toast('Your bag is full.'); return; }
@@ -13202,3 +13227,4 @@ window.__game.v1138 = { LUCK, addItem, countItem, luckRoll, luckStart, luckDone,
 window.__game.v1137 = { ripeYield, Plant, Tree, plantEnts, trees, CROPS, PLANTS, get ground(){ return S.ground; } };   // v1.137 chopping and digging drop what was on the plant (tests)
 window.__game.v1139 = { talkHall, hallNews, hallTownLines, hallNeighborLine, HALL_COST, HALL_NAMES, dayKeyOf, today, dayNum, RESIDENTS, charterReqs, get GUEST(){ return GUEST; }, get dlg(){ return dlgState; } };   // v1.139 Clementine's quicker talk (tests)
 window.__game.v1130 = { ORC, orchTick, orchAll, orchLeft, orchWhere, orchFrame, orchCollect, orchStart, orchMore, orchSimDay, orchExtend, orchApply, orchCap, orchTier, orchRoom, orchGain, orchMigrate, orchLine, orchFruitEnts, orchAnyTree, incEnts, incOf, talkIncome, refreshIncome, trees, plantEnts, ISLES, Picker, sday, get guest(){ return GUEST; }, get dlg(){ return dlgState; } };   // v1.130 Russet's rounds: tests
+window.__game.v1162 = { get S(){ return S; }, MK, mkt, saleTotal, sellBase, sellPrice, teaBase, teaPrice, mktLine, openShop, openTeaRoom, entryPrice, get SY(){ return SY; } };   // v1.162 fruit market tests

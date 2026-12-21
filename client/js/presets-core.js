@@ -31,6 +31,9 @@ export const KINDS = {
 };
 export const ORDER = ['pond', 'river', 'bay', 'falls', 'lake', 'hill', 'mesa'];
 export const RAISED = k => k === 'falls' || k === 'mesa';   // these two have a flat top on a terrace of their own (t)
+/* v1.163 water sits where you put it: a pond, lake or river laid on high ground keeps its water up there, its surface just
+   under the lowest ground round its edge (wl: that terrace), about a terrace deep, instead of cutting down to the sea's level */
+export const WATERY = k => k === 'pond' || k === 'lake' || k === 'river';
 export const SLOPE = 0.42;   // how steep the terraced sides of a rise are on average (metres up per metre across), gentle enough to climb
 
 const TAU = Math.PI * 2;
@@ -40,7 +43,8 @@ export function smooth(e0, e1, x){ const t = clamp((x - e0) / (e1 - e0), 0, 1); 
 
 export function valid(f){
   return !!f && typeof f === 'object' && !!KINDS[f.k] && SIZES.includes(f.s) && Number.isFinite(f.x) && Number.isFinite(f.z)
-    && Number.isInteger(f.r) && f.r >= 0 && f.r < ROT && (!RAISED(f.k) || (Number.isInteger(f.t) && f.t >= 0 && f.t <= 40)); }
+    && Number.isInteger(f.r) && f.r >= 0 && f.r < ROT && (!RAISED(f.k) || (Number.isInteger(f.t) && f.t >= 0 && f.t <= 40))
+    && (f.wl === undefined || (WATERY(f.k) && Number.isInteger(f.wl) && f.wl >= 1 && f.wl <= 40)); }
 
 // a little random number from a spot (the same spot always gives the same edge)
 function rnd(x, z, n){ const s = Math.sin(x * 12.9898 + z * 78.233 + n * 37.719) * 43758.5453; return s - Math.floor(s); }
@@ -79,6 +83,7 @@ export function compile(f, tier){
       F.poolY = F.top - 0.12; F.poolBed = F.poolY - 0.85;
       F.lip = [F.x + F.ca * F.ue, F.z + F.sa * F.ue]; }
     reach = Math.max(F.R * 1.15 + F.Ws + 1.5, f.k === 'falls' ? F.ue + F.Rb * 2.1 + 1 : 0); }
+  if (WATERY(f.k) && f.wl >= 1){ F.wl = f.wl | 0; F.poolY = tier.off + tier.step * F.wl - 0.12; F.poolBed = F.poolY - 0.85; }   // v1.163 its water up high
   F.reach = reach; F.x0 = f.x - reach; F.x1 = f.x + reach; F.z0 = f.z - reach; F.z1 = f.z + reach;
   return F; }
 
@@ -89,6 +94,9 @@ const local = (F, x, z) => { const dx = x - F.x, dz = z - F.z; return [dx * F.ca
 
 // a hill, waterfall or lookout laid after other presets covers what they put under it: their water and beaches (the newest on top)
 function cover(out, c){ if (c <= 0) return; const k = 1 - c; out.wet *= k; out.poolW *= k; out.ceilW *= k; out.sand *= k; }
+// v1.163 a pond, lake or river laid up high: its water is raised water (like the waterfall's pool), with its own kind of fish
+function waterAdd(out, w, F, kind){ if (!F.wl){ wetAdd(out, w, -1.25, kind); return; } if (w <= 0) return; out.any = true;
+  if (w > out.poolW){ out.poolW = w; out.pool = F.wl; out.poolY = F.poolY; out.poolBed = F.poolBed; if (w > 0.25) out.poolKind = kind; } }
 function wetAdd(out, w, bed, kind){ if (w <= 0) return; out.any = true; if (w > out.wet){ out.wet = w; if (w > 0.25) out.kind = kind; } out.bed = out.bedN ? Math.min(out.bed, bed) : bed; out.bedN = true; }
 
 /* How the presets at x, z change the ground there. v: the ground as it would be (before it is cut into terraces).
@@ -97,18 +105,18 @@ function wetAdd(out, w, bed, kind){ if (w <= 0) return; out.any = true; if (w > 
    pool/poolW/poolBed: raised water (its terrace, how much, and its bed), sand: how sandy (0 to 1) }. */
 export function fieldAt(list, x, z, v, out = {}){
   out.any = false; out.v = v; out.mask = 0; out.floor = -1e9; out.floorW = 0; out.ceil = 1e9; out.ceilW = 0;
-  out.wet = 0; out.bed = 0; out.bedN = false; out.kind = null; out.pool = 0; out.poolW = 0; out.poolBed = 0; out.poolY = 0; out.sand = 0;
+  out.wet = 0; out.bed = 0; out.bedN = false; out.kind = null; out.pool = 0; out.poolW = 0; out.poolBed = 0; out.poolY = 0; out.poolKind = null; out.sand = 0;
   for (const F of list){ if (x < F.x0 || x > F.x1 || z < F.z0 || z > F.z1) continue; KIND_AT[F.k](F, x, z, out); }
   return out; }
 
 export const BAY_MOUTH = 0.5;
 const KIND_AT = {
   pond(F, x, z, out){ const [u, v] = local(F, x, z), q = blobQ(F.W, u, v, F.R, F.asp); if (q > 1.13) return;
-    wetAdd(out, smooth(1.12, 0.86, q), -1.25, 'pond'); },
+    waterAdd(out, smooth(1.12, 0.86, q), F, 'pond'); },
   lake(F, x, z, out){ const [u, v] = local(F, x, z), q = blobQ(F.W, u, v, F.R, F.asp); if (q > 1.13) return;
     const qi = blobQ(F.WI, u, v, F.Ri);
-    if (qi < 1.0){ out.any = true; out.floor = Math.max(out.floor, 1.0); out.floorW = Math.max(out.floorW, smooth(1.0, 0.55, qi)); }   // the islet stands just over the water
-    wetAdd(out, smooth(1.12, 0.86, q) * smooth(0.8, 1.2, qi), -1.25, 'pond'); },
+    if (qi < 1.0){ out.any = true; out.floor = Math.max(out.floor, F.wl ? F.poolY + 0.25 : 1.0); out.floorW = Math.max(out.floorW, smooth(1.0, 0.55, qi)); }   // the islet stands just over the water
+    waterAdd(out, smooth(1.12, 0.86, q) * smooth(0.8, 1.2, qi), F, 'pond'); },
   bay(F, x, z, out){ const [u, v] = local(F, x, z), q = blobQ(F.W, u > 0 ? u * BAY_MOUTH : u, v, F.R, F.asp), qo = F.qo; if (q > qo + 0.5) return;   // it reaches twice as far the way it faces: its mouth, out to the sea
     out.any = true;
     // the beach: from the water's edge it rises gently, and back from it the ground eases down to meet it
@@ -124,7 +132,7 @@ const KIND_AT = {
     for (let i = 0; i < P.length - 1; i++){ const [ax, az, aw] = P[i], [bx, bz, bw] = P[i + 1], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz;
       const t = clamp(((u - ax) * dx + (v - az) * dz) / L2, 0, 1), d = Math.hypot(u - ax - dx * t, v - az - dz * t); if (d < best){ best = d; wd = lerp(aw, bw, t); } }
     if (best > wd + 1) return;
-    wetAdd(out, smooth(wd + 0.9, wd - 0.35, best), -1.25, 'river'); },
+    waterAdd(out, smooth(wd + 0.9, wd - 0.35, best), F, 'river'); },
 };
 
 /* The waterfall's rise and the lookout: a flat top on terrace t, with sheer cliffs on one side (the waterfall's front, or all
@@ -174,7 +182,7 @@ export function cost(fp, P, upAt){
   return s; }
 
 // tidy for saving: rounded numbers, nothing extra
-export function tidy(f){ const o = { id: String(f.id), k: f.k, s: f.s, x: +f.x.toFixed(2), z: +f.z.toFixed(2), r: f.r | 0 }; if (RAISED(f.k)) o.t = f.t | 0; return o; }
+export function tidy(f){ const o = { id: String(f.id), k: f.k, s: f.s, x: +f.x.toFixed(2), z: +f.z.toFixed(2), r: f.r | 0 }; if (RAISED(f.k)) o.t = f.t | 0; if (WATERY(f.k) && f.wl >= 1) o.wl = f.wl | 0; return o; }
 export const newId = () => Math.random().toString(36).slice(2, 9);
 
 /* The outline of a preset on the ground, as line pieces [x0, z0, x1, z1, ...]: where it starts to change the ground. Traced on

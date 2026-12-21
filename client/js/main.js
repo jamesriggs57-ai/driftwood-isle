@@ -556,8 +556,14 @@ const roomWalk = (R,x,z) => R.walk ? R.walk(x,z) : (Math.abs(x-R.ox)<R.w/2-0.4 &
 function groundY(x,z){ if (x>500) return 0; const b=onBridge(x,z); if(b) return bridgeY(b,x,z); if (onDock(x,z)) return DOCK.y; const dk=DECKS.length && deckAt(x,z); if (dk) return Math.max(dk.y, rawHeight(x,z)); return Math.max(rawHeight(x,z), -0.2); }
 const onWall = (x,z) => { if (!HG.wall) return false; const i=Math.round((x-HG.x0)/HG.step), j=Math.round((z-HG.z0)/HG.step); return i>=0&&j>=0&&i<HG.nx&&j<HG.nz && HG.wall[j*HG.nx+i]===1; };   // sheer bluff edges
 function walkable(x,z){ if (x>500){ const R=roomAt(x,z); return !!R && roomWalk(R,x,z); } return onDock(x,z) || !!onBridge(x,z) || (DECKS.length && !!deckAt(x,z)) || (rawHeight(x,z) > 0.1 && !wlAt(x,z) && hillSlope(x,z) < MAX_SLOPE && !(FALLS.length && inFallPool(x,z)) && !onWall(x,z) && !isleWet(x,z) && !(LAY.bar && !lowTide() && onBar(x,z) && !(_plr && onBar(_plr.pos.x,_plr.pos.z)))); }
-function isFishWater(x,z){ return x<500 && !walkable(x,z) && rawHeight(x,z) < -0.15; }
-function waterType(x,z){ if (Math.hypot(x-POND.x,z-POND.z)<POND.r+1.5) return 'pond'; if (ISLES.length){ const I=isleAt(x,z); const w=I && ISL.fxWater(I,x,z); if (w) return w; }   /* v1.57 the isles' ponds, brook and sunken pool */ { const xt=(XW.length||POOLS.length) && xWaterNear(x,z,1.5); if (xt) return xt; } if (FV.length && featBoxed(x,z)){ const o=featAt(x,z); if (o.wet>0.3 && o.kind) return o.kind; }   /* v1.154 a preset's water */ const c=TERRA_ANY && terraAt(x,z); if (c && c.w) return c.w===2?'river':'pond'; const t=islandT(x,z); if (polyDist(x,z,RIVER)<(LAY.riverW||1.7)+1.5 && t<1.0) return LAY.riverType||'river'; return 'sea'; }
+function isFishWater(x,z){ return x<500 && !walkable(x,z) && (rawHeight(x,z) < -0.15 || raisedDeep(x,z,0.3)); }
+// v1.163 raised water (up on the hills) holds fish too: deep enough here, d metres under its surface or more
+function raisedDeep(x,z,d){ const wl=TERRA_ANY && fishWl(x,z); return !!wl && rawHeight(x,z) < wlTop(wl)-d; }
+// raised water that holds fish: dug squares, and ponds, lakes and rivers laid up high (not a waterfall preset's pool, as before)
+function fishWl(x,z){ const c=TV[terraKey(x,z)]; if (c && c.w && c.wl) return c.wl; if (FV.length && featBoxed(x,z)){ const o=featAt(x,z); if (o.poolW>0.5 && o.poolKind) return o.pool; } return 0; }
+// the water's surface at a spot: up on a hill for raised water, else the sea's level
+const waterSurfY = (x,z) => { const wl=TERRA_ANY && wlAt(x,z); return wl ? wlTop(wl) : 0; };
+function waterType(x,z){ if (Math.hypot(x-POND.x,z-POND.z)<POND.r+1.5) return 'pond'; if (ISLES.length){ const I=isleAt(x,z); const w=I && ISL.fxWater(I,x,z); if (w) return w; }   /* v1.57 the isles' ponds, brook and sunken pool */ { const xt=(XW.length||POOLS.length) && xWaterNear(x,z,1.5); if (xt) return xt; } if (FV.length && featBoxed(x,z)){ const o=featAt(x,z); if (o.wet>0.3 && o.kind) return o.kind; if (o.poolW>0.3 && o.poolKind) return o.poolKind; }   /* v1.154 a preset's water (v1.163 up high too) */ const c=TERRA_ANY && terraAt(x,z); if (c && c.w) return c.w===2?'river':'pond'; const t=islandT(x,z); if (polyDist(x,z,RIVER)<(LAY.riverW||1.7)+1.5 && t<1.0) return LAY.riverType||'river'; return 'sea'; }
 const isBeach = (x,z) => { const h=rawHeight(x,z); if (ISLES.length){ const I=isleAt(x,z); if (I) return h>0.15 && (h<SAND_H || (I.sand && h<4.5)); }   /* v1.57 the dunes are sand from end to end */ const t=islandT(x,z); return h>0.15 && h<SAND_H && t>0.88; };
 
 /* Layout: where buildings sit. Door is in front (+z).
@@ -1272,7 +1278,22 @@ refreshFalls();
    bottom) on every edge where it meets lower ground or lower water. Built from TV, so the editor's preview shows it too. */
 const WL_G = new THREE.Group(); WL_G.name='raisedWater'; OUT.add(WL_G);
 // v1.152 less glossy than a pond (at 0.18 a whole square near a lamp lit up white, like a sheet of glass)
-const wlSurfMat = (()=>{ const m=poolWaterMat.clone(); m.roughness=0.55; return m; })();
+const wlSurfMat = (()=>{ const m=poolWaterMat.clone(); m.roughness=0.55;
+  /* v1.163 fish swim in raised water too: their shadows are drawn on its surface, the same shapes the sea's shader draws
+     (the same list of fish, so a fish up here shows up here). Fast and slow water get their streaks the same way. */
+  m.onBeforeCompile=sh=>{ sh.uniforms.uFish=WU.uFish; sh.uniforms.uFishCol=WU.uFishCol; sh.uniforms.uFishA=WU.uFishA; sh.uniforms.uTime=WU.uTime;
+    sh.vertexShader='attribute vec3 aFlow; varying vec3 vFlow; varying vec3 vWPos;\n'+sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz; vFlow = aFlow;');
+    sh.fragmentShader=`varying vec3 vFlow; varying vec3 vWPos; uniform float uTime, uFishA; uniform vec3 uFishCol; uniform vec4 uFish[${WATER_FISH_MAX}];
+float rFish(vec2 d, vec4 f){ float s=max(f.w, 0.001); vec2 h=vec2(cos(f.z), sin(f.z)); vec2 q=vec2(dot(d,h), dot(d, vec2(-h.y, h.x)))/s;
+  q.y += sin(q.x*3.2 - uTime*7.0 + f.x) * 0.07 * clamp(0.6 - q.x, 0.0, 1.6); float wdt = 0.36 * (1.0 - 0.45*smoothstep(0.2, -0.8, q.x));
+  float body = 1.0 - smoothstep(0.6, 1.0, length(vec2(q.x/0.82, q.y/wdt))); float tx = -0.66 - q.x;
+  float tail = (1.0 - smoothstep(-0.04, 0.06, abs(q.y) - (0.06 + tx*0.75))) * smoothstep(-0.06, 0.04, tx) * (1.0 - smoothstep(0.3, 0.42, tx)); return max(body, tail*0.9); }
+`+sh.fragmentShader.replace('#include <dithering_fragment>', `#include <dithering_fragment>
+  if (vFlow.z > 0.01){ vec2 dr=normalize(vFlow.xy+vec2(1e-4)), pr=vec2(-dr.y, dr.x); float al=dot(vWPos.xz, dr), cr=dot(vWPos.xz, pr);
+    float st=smoothstep(0.86, 1.0, sin(al*2.4 - uTime*(0.8+2.6*vFlow.z) + sin(cr*1.7)*1.6 + cr*0.4)); gl_FragColor.rgb += vec3(0.16)*st*vFlow.z; }   // v1.163 the river's surface streams the way it runs
+  { float fs=0.0; for (int i=0;i<${WATER_FISH_MAX};i++){ vec4 f=uFish[i]; if (f.w<=0.0) continue; vec2 d=vWPos.xz-f.xy; if (dot(d,d)>6.0*f.w*f.w) continue; fs=max(fs, rFish(d,f)); }
+    gl_FragColor.rgb = mix(gl_FragColor.rgb, uFishCol, fs*uFishA); gl_FragColor.a = max(gl_FragColor.a, fs*uFishA); }`); };
+  m.customProgramCacheKey=()=>'wlsurf-fish2'; return m; })();
 /* v1.152 the falling water and its foam are lit like everything else (they no longer glow white at night), the sheet curls
    over the lip, and the foam is a soft patch that fades out instead of a flat white board. */
 const wlFallMat = new THREE.MeshStandardMaterial({ map:fallTex, color:0xd4ecf8, transparent:true, opacity:0.88, roughness:0.35, metalness:0, side:THREE.DoubleSide, depthWrite:false, emissive:0x1c3442, emissiveIntensity:0.35 });
@@ -1281,6 +1302,7 @@ const wlFoamTex = (()=>{ const cv=document.createElement('canvas'); cv.width=64;
   const r=mulberry32(11); x.globalCompositeOperation='destination-out'; for (let i=0;i<40;i++){ x.fillStyle=`rgba(0,0,0,${0.2+r()*0.4})`; x.beginPath(); x.arc(r()*64, 10+r()*54, 2+r()*5, 0, Math.PI*2); x.fill(); }
   const t=new THREE.CanvasTexture(cv); t.wrapS=THREE.RepeatWrapping; t.wrapT=THREE.ClampToEdgeWrapping; return t; })();
 const wlFoamMat = new THREE.MeshStandardMaterial({ map:wlFoamTex, color:0xffffff, transparent:true, opacity:0.75, roughness:0.6, metalness:0, depthWrite:false, emissive:0x22323c, emissiveIntensity:0.3 });
+const wlRockMat = M(0x9aa1a8, { flatShading:true });   // v1.163 rocks in the rapids
 let WL_FALLS=[];   // the drops, for tests: { x, z, top, bot, dir, len } (one for each run of falling water along an edge)
 /* What is just over one edge of square i,j (a,b: which edge), at a fraction t along it: the water's surface if the next square
    is water, or else the ground 0.6 m out. Read along the edge, so a bank that is high in the middle and drops away at a corner
@@ -1299,12 +1321,14 @@ const wlEndHeld = (i, j, a, b, t, dir, y) => [0, 0.25, 0.5].every(d=>wlUnder(i, 
    over a drop), and along every stretch of edge where what lies beyond is lower, a sheet of water that curls over the lip and
    falls to it, with foam where it lands in water. */
 function buildRaisedWater(){
-  while (WL_G.children.length){ const c=WL_G.children[0]; WL_G.remove(c); c.geometry.dispose(); }
-  WL_FALLS=[]; if (!TERRA_ANY) return;
-  const sp=[], fp=[], fu=[], op=[], ou=[], quad=(arr, a, b, c, d)=>arr.push(...a,...b,...c, ...a,...c,...d), quv=(arr,a,b,c,d)=>arr.push(...a,...b,...c, ...a,...c,...d);
+  while (WL_G.children.length){ const c=WL_G.children[0]; WL_G.remove(c); if (!c.userData.rock) c.geometry.dispose(); }
+  WL_FALLS=[]; WL_RAPIDS=[]; if (!TERRA_ANY) return;
+  const sp=[], sf=[], fp=[], fu=[], op=[], ou=[], rp=[], ru=[], quad=(arr, a, b, c, d)=>arr.push(...a,...b,...c, ...a,...c,...d), quv=(arr,a,b,c,d)=>arr.push(...a,...b,...c, ...a,...c,...d);
+  const flow=wlFlow(), rr=mulberry32(77), rocks=[];
+  let fl=[0,0,0]; const surf=(a,b,c,d)=>{ quad(sp,a,b,c,d); for (let q=0;q<6;q++) sf.push(...fl); };
   for (const k in TV){ const c=TV[k]; if (!c || !c.w || !c.wl) continue; const [i,j]=k.split(',').map(Number), y=wlTop(c.wl);
-    const x0=i*TC, x1=(i+1)*TC, z0=j*TC, z1=(j+1)*TC;
-    quad(sp, [x0,y,z0], [x0,y,z1], [x1,y,z1], [x1,y,z0]);
+    const x0=i*TC, x1=(i+1)*TC, z0=j*TC, z1=(j+1)*TC; fl=flow.get(k)||[0,0,0];
+    surf([x0,y,z0], [x0,y,z1], [x1,y,z1], [x1,y,z0]);
     for (const [a,b] of [[1,0],[-1,0],[0,1],[0,-1]]){
       const n=TV[(i+a)+','+(j+b)], nWet=!!(n && n.w);
       // the edge from P(0) to P(1), and out = the way across it
@@ -1313,13 +1337,23 @@ function buildRaisedWater(){
       // or a fall (anything lower beyond it, down to a little spill at a corner where the bank drops away), or level water
       const segs=[]; for (let s=0;s<WL_SEG;s++){ const t0=s/WL_SEG, t1=(s+1)/WL_SEG, bank=!nWet && wlBuried(i,j,a,b,t0,t1,y);
         if (bank){ segs.push({ t0, t1, bank, fall:false }); continue; }   // (a bank needs nothing more read, which keeps this quick)
-        const q=wlBeyondAt(i,j,a,b,(t0+t1)/2); segs.push({ t0, t1, bot:q.y, wet:q.wet, bank, fall:nWet ? q.y<y-0.15 : q.y<y-0.04 }); }
-      const under=g=>!g.fall && (g.bank || nWet);
+        const q=wlBeyondAt(i,j,a,b,(t0+t1)/2), fall=nWet ? q.y<y-0.15 : q.y<y-0.04, rap=fall && nWet && q.y>y-0.62;   // v1.163 water to water one terrace down: rapids, not a fall
+        segs.push({ t0, t1, bot:q.y, wet:q.wet, bank, fall:fall && !rap, rap }); }
+      const under=g=>!g.fall && !g.rap && (g.bank || nWet);
       for (let s=0;s<WL_SEG;){ if (!under(segs[s])){ s++; continue; } let e=s; while (e+1<WL_SEG && under(segs[e+1])) e++;
         // where the bank drops away just past an end of the stretch, the part under it stops half a meter short, so it can't poke out
         const ex=nWet ? 0.02 : 0.45, t0=segs[s].t0, t1=segs[e].t1, half=(t1-t0)/2, in0=!nWet && !wlEndHeld(i,j,a,b,t0,-1,y) ? Math.min(half, 0.5/TC) : 0, in1=!nWet && !wlEndHeld(i,j,a,b,t1,1,y) ? Math.min(half, 0.5/TC) : 0;
         const A=P(t0+in0,0), B=P(t1-in1,0), C=P(t1-in1,ex), D=P(t0+in0,ex);
-        quad(sp, [A[0],y,A[1]], [D[0],y,D[1]], [C[0],y,C[1]], [B[0],y,B[1]]); s=e+1; }
+        surf([A[0],y,A[1]], [D[0],y,D[1]], [C[0],y,C[1]], [B[0],y,B[1]]); s=e+1; }
+      // v1.163 rapids: the river slides down a sloping run of white water into the square below, a few rocks poking out
+      for (let s=0;s<WL_SEG;){ if (!segs[s].rap){ s++; continue; } let e=s; while (e+1<WL_SEG && segs[e+1].rap) e++;
+        const t0=segs[s].t0, t1=segs[e].t1, bot=Math.max(...segs.slice(s,e+1).map(g=>g.bot)), RL=1.5, u0=t0*TC, u1=t1*TC, N=4;
+        let v=0; for (let r=0;r<N;r++){ const o0=r/N*RL, o1=(r+1)/N*RL, ease=t=>0.5-0.5*Math.cos(Math.PI*t), y0=lerp(y+0.02, bot+0.03, ease(r/N)), y1=lerp(y+0.02, bot+0.03, ease((r+1)/N)), A=P(t0,o0), B=P(t1,o0), C=P(t1,o1), D=P(t0,o1), dv=Math.hypot(o1-o0,y1-y0)/1.1;
+          quad(rp, [A[0],y0,A[1]], [B[0],y0,B[1]], [C[0],y1,C[1]], [D[0],y1,D[1]]); quv(ru, [u0,v],[u1,v],[u1,v+dv],[u0,v+dv]); v+=dv; }
+        { const fy=bot+0.035, w0=t0+0.03, w1=t1-0.03, A=P(w0,RL-0.1), B=P(w1,RL-0.1), C=P(w1,RL+0.8), D=P(w0,RL+0.8); quad(op, [A[0],fy,A[1]], [B[0],fy,B[1]], [C[0],fy,C[1]], [D[0],fy,D[1]]); quv(ou, [w0*TC/1.2,0],[w1*TC/1.2,0],[w1*TC/1.2,1],[w0*TC/1.2,1]); }
+        const nr=Math.max(1, Math.round((t1-t0)*TC/1.1)); for (let r=0;r<nr;r++){ const tt=lerp(t0+0.08, t1-0.08, (r+0.5)/nr+(rr()-0.5)*0.15), oo=0.3+rr()*0.9, p=P(tt,oo); rocks.push([p[0], lerp(y, bot, oo/RL)-0.02, p[1], 0.14+rr()*0.12]); }
+        const m=P((t0+t1)/2, 0.7); WL_RAPIDS.push({ x:+m[0].toFixed(2), z:+m[1].toFixed(2), top:y, bot, dir:[a,b], len:+((t1-t0)*TC).toFixed(2) });
+        s=e+1; }
       // runs of falling water
       for (let s=0;s<WL_SEG;){ if (!segs[s].fall){ s++; continue; } let e=s; while (e+1<WL_SEG && segs[e+1].fall && Math.abs(segs[e+1].bot-segs[s].bot)<0.3) e++;
         const t0=segs[s].t0, t1=segs[e].t1, bot=Math.min(...segs.slice(s,e+1).map(g=>g.bot)), h=y-bot, wet=segs.slice(s,e+1).some(g=>g.wet), u0=t0*TC, u1=t1*TC;
@@ -1333,7 +1367,18 @@ function buildRaisedWater(){
         const m=P((t0+t1)/2, 0.06); WL_FALLS.push({ x:+m[0].toFixed(2), z:+m[1].toFixed(2), top:y, bot, dir:[a,b], len:+((t1-t0)*TC).toFixed(2) });
         s=e+1; } } }
   const mesh=(pos, mat, uv)=>{ if (!pos.length) return; const g=new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos,3)); if (uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(uv,2)); g.computeVertexNormals(); const m=new THREE.Mesh(g, mat); m.castShadow=false; m.receiveShadow=mat===wlSurfMat; WL_G.add(m); return m; };
-  mesh(sp, wlSurfMat); const f=mesh(fp, wlFallMat, fu); if (f) f.renderOrder=1; const o=mesh(op, wlFoamMat, ou); if (o) o.renderOrder=2; }
+  const sm=mesh(sp, wlSurfMat); if (sm) sm.geometry.setAttribute('aFlow', new THREE.Float32BufferAttribute(sf,3));
+  const f=mesh(fp, wlFallMat, fu); if (f) f.renderOrder=1; const rm=mesh(rp, wlFallMat, ru); if (rm) rm.renderOrder=1; const o=mesh(op, wlFoamMat, ou); if (o) o.renderOrder=2;
+  if (rocks.length && !lowGfx()) for (const [x,y,z,r] of rocks){ const rk=mk(G.dod(r), wlRockMat, x, y, z, WL_G); rk.rotation.set(rr()*3, rr()*3, 0); rk.castShadow=false; rk.userData.rock=true; } }
+let WL_RAPIDS=[];   // v1.163 for tests: { x, z, top, bot, dir, len }, one for each run of rapids
+/* v1.163 which way raised river water runs, square by square: [dx, dz, speed]. Downhill to a lower water square next to it if
+   there is one (it never climbs); on the level it drifts slowly toward the water it joins (the sea, a river, a pond). Ponds lie still. */
+function wlFlow(){ const out=new Map(), isW=(i,j)=>handNatural(i,j)>0, dist=TFC.riverFlow(TV, isW);
+  for (const k in TV){ const c=TV[k]; if (!c || !c.w || !c.wl) continue; const [i,j]=k.split(',').map(Number), y=wlTop(c.wl); let best=null, by=y-0.15;
+    for (const [a,b] of [[1,0],[-1,0],[0,1],[0,-1]]){ const n=TV[(i+a)+','+(j+b)]; const ny = n && n.w ? (n.wl ? wlTop(n.wl) : -0.02) : (isW(i+a,j+b) ? -0.02 : null); if (ny!==null && ny<by){ by=ny; best=[a,b]; } }
+    if (best){ out.set(k, [best[0], best[1], 1]); continue; }
+    const d=c.w===2 && dist.get(k); out.set(k, d ? [d[0], d[1], 0.35] : [0,0,0]); }
+  return out; }
 buildRaisedWater();
 /* v1.154 the waterfall presets: the pool's surface on top (its round edge reaches just under the ground, never past the lip),
    a sheet of falling water that curls over the lip down into the pond below, foam where it lands, and on high graphics a few
@@ -1344,6 +1389,9 @@ const featRockMat = M(0x9aa1a8, { flatShading:true });
 function buildFeatures(){
   while (FEAT_G.children.length){ const c=FEAT_G.children[0]; FEAT_G.remove(c); if (c.geometry && c.userData.own) c.geometry.dispose(); }
   FEAT_FALLS=[]; const sp=[], fp=[], fu=[], op=[], ou=[], o={}, push=(arr,...ps)=>{ for (const q of ps) arr.push(...q); };
+  for (const F of FV){ if (!F.wl) continue;   // v1.163 a pond, lake or river laid up high: its surface, small squares wherever its water is
+    const st=0.35, y=F.poolY; for (let x=F.x0; x<F.x1; x+=st) for (let z=F.z0; z<F.z1; z+=st){ PC.fieldAt([F], x+st/2, z+st/2, 0, o); if (o.poolW<0.22) continue;
+      push(sp, [x,y,z], [x,y,z+st], [x+st,y,z+st], [x,y,z], [x+st,y,z+st], [x+st,y,z]); } }
   for (const F of FV){ if (F.k!=='falls') continue;
     const W=(u,v,y)=>[F.x+u*F.ca-v*F.sa, y, F.z+u*F.sa+v*F.ca], y=F.poolY, st=0.35;
     // the pool: small squares wherever the pool's water is, inside the top's edge
@@ -2249,7 +2297,7 @@ const isleNear = (x,z,t=1.7) => { for (const I of ISLES) if (!I.sky && ISL.isleT
 const fishHere = (i,type,I) => i.where===type || (i.where==='isle' && type==='sea' && !!I && I.kind===i.isle) || (i.where==='trip' && TRIP && (i.trip||[]).includes(TRIP_THEME) && (i.water==='any' ? type!=='spring' : i.water===type));
 function fishPool(type, x, z){ const h=Time.hour(), m=Time.month(), I=type==='sea' && x!==undefined ? isleNear(x,z) : null; return Object.values(ITEMS).filter(i=>i.kind==='fish' && fishHere(i,type,I) && inMonths(m,i.months) && inHours(h,i.hours)); }
 // zone: when given (a tip's water, see fishZones), only a spot inside it will do; falls back to anywhere if none turns up
-function waterSpot(zone){ for (const want of zone ? [zone, null] : [null]) for(let k=0;k<40;k++){ const a=Math.random()*TAU, d=4+Math.random()*12; const x=player.pos.x+Math.cos(a)*d, z=player.pos.z+Math.sin(a)*d; if(isFishWater(x,z) && rawHeight(x,z)<-0.45 && !onDock(x,z) && !onBridge(x,z) && (!want || want.has(x,z))) return [x,z]; } return null; }
+function waterSpot(zone){ for (const want of zone ? [zone, null] : [null]) for(let k=0;k<40;k++){ const a=Math.random()*TAU, d=4+Math.random()*12; const x=player.pos.x+Math.cos(a)*d, z=player.pos.z+Math.sin(a)*d; if(isFishWater(x,z) && (rawHeight(x,z)<-0.45 || raisedDeep(x,z,0.6)) && !onDock(x,z) && !onBridge(x,z) && (!want || want.has(x,z))) return [x,z]; } return null; }
 function spawnFish(){ if (magicMode && magicMode.kind==='land') return; const hot=Math.random()<TIPS.bias ? SR.hotNear('marlo', player.pos.x, player.pos.z) : null, p=waterSpot(hot && hot.Z); if(!p) return; const type=waterType(p[0],p[1]);   // v1.82 a tip's water draws the fish while you're near it
   const pool=(TRIP_THEME==='shimmer' && type!=='spring' ? Object.values(ITEMS).filter(i=>i.kind==='fish' && (i.rarity??5)<1.5) : fishPool(type, p[0], p[1])).filter(allowedFind); if(!pool.length) return; const sp=SR.tipSwap(tierPick(Math.random, pool, i=>luckW(i,'fish'), 'fish'), pool, 'marlo', p[0], p[1]);   // v1.44 Marlo's tip (v1.82 only in the tipped water)
   // v1.26: the fish's length is decided when it spawns, and its shadow shows it: a big shadow is a big one for its species
@@ -2325,7 +2373,7 @@ const exclaim=textSprite('!','#e2483d','rgba(255,255,255,.98)',1.1); exclaim.vis
 function biteWindow(f){ const it=ITEMS[f.id], su=EN.sure('rod'); const pen={ 'Common':0, 'Uncommon':0.05, 'Rare':0.1, 'Very rare':0.15, 'Legendary':0.2 }[rarityLabel(it.rarity)] + (it.size==='XL'?0.05:0); return 0.9 - pen*0.6 + toolDef('rod').bonus + su.win; }
 function loseInterest(f){ f.state='swim'; f.home.set(f.m.position.x-Math.sin(f.ph*0.3)*1.8, 0, f.m.position.z-Math.cos(f.ph*0.23)*1.8); f.ignore=Fishing.cast; if (Fishing.fish===f){ Fishing.fish=null; Fishing.t=1; } Snd.plip(); toast(['It lost interest.','It swam off.','Not hungry, that one.'][Math.floor(Math.random()*3)]); }
 function castAt(pt){
-  if (!needTool('rod')) return; stopMove(); Fishing.state='cast'; Fishing.cast=(Fishing.cast||0)+1; Fishing.lastLook=0; Fishing.pt=pt.clone(); Fishing.pt.y=0; Fishing.t=0; Fishing.fish=null; Fishing.dip=0;
+  if (!needTool('rod')) return; stopMove(); Fishing.state='cast'; Fishing.cast=(Fishing.cast||0)+1; Fishing.lastLook=0; Fishing.pt=pt.clone(); Fishing.pt.y=waterSurfY(pt.x,pt.z); Fishing.t=0; Fishing.fish=null; Fishing.dip=0;
   player.face=Math.atan2(pt.x-player.pos.x, pt.z-player.pos.z); bobber.visible=true; fishLine.visible=true; Snd.swoosh(); player.act=0.35;
 }
 /* v1.143 AIM ASSIST, on foot the same as from the rowboat (v1.128). The cast button (or swinging the rod) throws the line
@@ -2378,8 +2426,8 @@ function updateFishing(dt,t){
   const hand = afloat() ? player.pos.clone().add(new THREE.Vector3(Math.sin(player.face)*0.4, 1.3, Math.cos(player.face)*0.4))   // v1.128 sitting in the rowboat
     : player.pos.clone().add(new THREE.Vector3(Math.sin(player.face)*0.9, 1.9, Math.cos(player.face)*0.9));
   Fishing.t+=dt;
-  if (Fishing.state==='cast'){ const k=Math.min(1,Fishing.t/0.5); bobber.position.lerpVectors(hand, Fishing.pt, k); bobber.position.y+=Math.sin(k*Math.PI)*1.5; if(k>=1){ Fishing.state='wait'; Fishing.t=0; Snd.plip(); ripple(Fishing.pt.x,Fishing.pt.z); } }
-  else if (Fishing.state==='wait'){ bobber.position.set(Fishing.pt.x, Math.sin(t*2)*0.03-Fishing.dip, Fishing.pt.z); Fishing.dip=Math.max(0,Fishing.dip-dt);
+  if (Fishing.state==='cast'){ const k=Math.min(1,Fishing.t/0.5); bobber.position.lerpVectors(hand, Fishing.pt, k); bobber.position.y+=Math.sin(k*Math.PI)*1.5; if(k>=1){ Fishing.state='wait'; Fishing.t=0; Snd.plip(); ripple(Fishing.pt.x,Fishing.pt.z,1,Fishing.pt.y+0.08); } }
+  else if (Fishing.state==='wait'){ bobber.position.set(Fishing.pt.x, Fishing.pt.y+Math.sin(t*2)*0.03-Fishing.dip, Fishing.pt.z); Fishing.dip=Math.max(0,Fishing.dip-dt);
     // Fish only notice a bobber that lands close by, and not every fish is hungry. Landing right on top of one scares it off.
     if (!Fishing.fish && Fishing.t>0.6 && Fishing.t-(Fishing.lastLook||0)>(gtIsle()?0.6:1.2)){ Fishing.lastLook=Fishing.t; const su=EN.sure('rod'); let best=null, bd=(gtIsle()?6:4.6)*su.notice;   // v1.151 Gill's spots: they notice twice as quick
       for(const f of fishes){ if(f.state!=='swim' || f.ignore===Fishing.cast) continue; const d=Math.hypot(f.m.position.x-Fishing.pt.x, f.m.position.z-Fishing.pt.z); if(d<bd){ bd=d; best=f; } }
@@ -2388,7 +2436,7 @@ function updateFishing(dt,t){
         else if (Math.random()<want){ best.state='approach'; best.hes=0.4+Math.random()*1.0; Fishing.fish=best; }
         else best.ignore=Fishing.cast; } }
     if (Fishing.t>25 && !Fishing.fish){ reel(); toast('Nothing biting.'); } }
-  else if (Fishing.state==='bite'){ bobber.position.set(Fishing.pt.x, -0.22, Fishing.pt.z); exclaim.visible=true; exclaim.position.copy(player.pos).add(new THREE.Vector3(0,2.8,0));
+  else if (Fishing.state==='bite'){ bobber.position.set(Fishing.pt.x, Fishing.pt.y-0.22, Fishing.pt.z); exclaim.visible=true; exclaim.position.copy(player.pos).add(new THREE.Vector3(0,2.8,0));
     if (Fishing.t>Fishing.win){ exclaim.visible=false; toast('It got away!'); Snd.fail(); const f=Fishing.fish; f.state='flee'; f.t=0; Fishing.fish=null; Fishing.state='wait'; Fishing.t=0; } }
   const lp=lineGeo.attributes.position; lp.setXYZ(0,hand.x,hand.y+0.5,hand.z); lp.setXYZ(1,bobber.position.x,bobber.position.y+0.1,bobber.position.z); lp.needsUpdate=true;
 }
@@ -7607,6 +7655,16 @@ function naturalCode(V,i,j){ const k=TFC.keyOf(i,j), p=magicMode && magicMode.pe
 function fixKinds(M, near){ const V=TFC.mergeView(TERRA, M.pend), ch=TFC.waterKinds(V, (i,j)=>naturalCode(V,i,j), near);
   for (const [k,w] of Object.entries(ch)){ const cur=TERRA[k]||{}, q=TFC.tidyPlan(cur, Object.assign({}, M.pend[k]||{}, { w })); if (Object.keys(q).length) M.pend[k]=q; else delete M.pend[k]; } }
 const strandedNow = () => [];
+/* v1.163 water spills over an edge: where the plan's water meets lower dry ground, the square below becomes a small splash pool
+   for the waterfall to land in (and that one may spill again, a few at most). Worked out on the island as the plan shows it.
+   Returns how many pools it added. */
+function planSpills(M, near){ landFlush(M); const V=TFC.mergeView(TERRA, M.pend), q=[], seen=new Set(); let n=0;
+  for (const k of near){ const c=V[k]; if (c && c.w) q.push(k); }
+  while (q.length && n<SPILL_MAX*3){ const k=q.shift(); if (seen.has(k)) continue; seen.add(k); const c=V[k], [i,j]=TFC.cellOf(k), y=waterTopOf(c.wl);
+    for (const [a,b] of [[1,0],[-1,0],[0,1],[0,-1]]){ const nk=TFC.keyOf(i+a,j+b), nc=V[nk]; if ((nc && nc.w) || naturalCode(V,i+a,j+b)) continue;
+      if (!spillsOver(i,j,a,b,y)) continue;
+      if (landRule(nk, 'water')!==null) continue; n++; V[nk]=TFC.applyCell(TERRA[nk], M.pend[nk]); q.push(nk); } }
+  if (n){ M.dirty=true; landFlush(M); } return n; }
 
 /* =====================================================================
    v1.163 LIVE LAND. Every land spell used to save the island and reload the page, because the ground couldn't be worked out
@@ -7802,8 +7860,12 @@ const waterTopOf = wl => wl ? wlTop(wl) : -0.02;
 // where water in square i,j spills over an edge onto lower dry ground, the squares just below (a splash pool goes there)
 function spillTargets(i, j, y){ const out=[];
   for (const [a,b] of [[1,0],[-1,0],[0,1],[0,-1]]){ const n=TERRA[(i+a)+','+(j+b)]; if (n && n.w) continue; if (handNatural(i+a,j+b)) continue;
-    const q=wlBeyondAt(i,j,a,b,0.5); if (!q.wet && q.y<y-0.15) out.push([i+a,j+b]); }
+    if (spillsOver(i,j,a,b,y)) out.push([i+a,j+b]); }
   return out; }
+// does water at height y in square i,j spill over its edge a,b? Only where the ground well past the edge (out of the bank the
+// water's own digging softens) is lower than the surface, and isn't water already
+function spillsOver(i,j,a,b,y){ for (const t of [0.5, 0.3, 0.7]){ const x=a ? (a>0?(i+1)*TC+0.9:i*TC-0.9) : (i+t)*TC, z=b ? (b>0?(j+1)*TC+0.9:j*TC-0.9) : (j+t)*TC, h=rawHeight(x,z);
+    if (h<-0.15) return false; if (h<y-0.15) return true; } return false; }
 /* What a hand spell does to a square: { why } when it can't, or { c: { key: new square or null }, p: { key: 1, -1 or null }, wet }.
    Nothing is changed here. */
 function handRule(i, j, mode){ const k=TFC.keyOf(i,j), cx=(i+0.5)*TC, cz=(j+0.5)*TC, cur=Object.assign({}, TERRA[k]||{}), P=pathCells();
@@ -7912,7 +7974,7 @@ function featView(M, show=M.showPlan){ if (!show) return FEATS;
   if (M.gdrag){ if (M.pgShown && presetOn(M)) out.push(M.pgShown); }   // while a finger drags it, just its outline follows (the ground catches up when you let go)
   else if (M.pg && M.pg.ok && presetOn(M)) out.push(M.pgShown=PC.tidy(M.pg)); else M.pgShown=null;
   return out; }
-const featKey = f => f.id+':'+f.k+f.s+f.x+','+f.z+','+f.r+','+(f.t||0);
+const featKey = f => f.id+':'+f.k+f.s+f.x+','+f.z+','+f.r+','+(f.t||0)+','+(f.wl||0);
 // the part of the island that changes when one list of presets becomes another
 function featDiffBox(a, b){ const ka=new Set(a.map(featKey)), kb=new Set(b.map(featKey)); let box=null;
   const add=f=>{ const F=PC.compile(f, TIER); box=TFC.unionBox(box, { x0:F.x0, x1:F.x1, z0:F.z0, z1:F.z1 }); };
@@ -7921,6 +7983,11 @@ function featDiffBox(a, b){ const ka=new Set(a.map(featKey)), kb=new Set(b.map(f
   return box; }
 const h0At = M => (x,z) => baseHeight(x,z)+hillSample(M.h0,x,z);   // the ground as the editor opened
 // which terrace a preset's flat top goes on: H terraces over the ground in its middle
+/* v1.163 the terrace a pond, lake or river laid here keeps its water at: just under the lowest ground round its edge (as the
+   editor opened). 0 on the lowest ground, where it is the island's own water level as before. */
+function featWater(M, f){ const F=PC.compile({ ...f, wl:undefined }, TIER), h0=h0At(M), o={}, st=0.7; let lo=1e9;
+  for (let x=F.x0; x<=F.x1; x+=st) for (let z=F.z0; z<=F.z1; z+=st){ PC.fieldAt([F], x, z, 0, o); if (o.wet>0.08 && o.wet<0.6) lo=Math.min(lo, h0(x,z)); }
+  if (lo>1e8) return 0; const t=Math.floor((lo-TIER.off)/TIER.step+0.02); return t>=1 ? Math.min(40, t) : 0; }
 function featTop(M, f){ const g=h0At(M)(f.x, f.z); return Math.max(0, Math.floor((g-TIER.off)/TIER.step+0.02)) + PC.KINDS[f.k].H[PC.SIZES.indexOf(f.s)]; }
 // the squares a preset covers and what it costs (taking one away costs half of making it on the island as it first rose)
 function featInfo(M, f, removing){ const key=featKey(f)+(removing?'-':''); let c=M.fpc.get(key); if (c) return c; if (M.fpc.size>300) M.fpc.clear();
@@ -7990,6 +8057,7 @@ function presetMove(M, x, z, live){ const was=M.pg;
   const g={ id:'ghost', k:M.pk, s:M.ps, x:+x.toFixed(2), z:+z.toFixed(2), r:was ? was.r : 0 };
   if (g.k==='bay' && !M.turned) g.r=bayFace(M, g);   // a bay turns its mouth to the sea by itself, until you turn it
   if (PC.RAISED(g.k)) g.t=featTop(M, g);
+  if (PC.WATERY(g.k)){ const wl=featWater(M, g); if (wl) g.wl=wl; }   // v1.163 on high ground its water stays up there
   const why=presetWhy(M, g); g.ok=!why; g.why=why; M.pg=g; M.hitF=live ? null : featHit(M, x, z);
   M.dirty=true; if (!live) landFlush(M); }
 function presetTap(M, x, z){ presetMove(M, x, z, false); Snd.click(); }
@@ -8079,8 +8147,9 @@ function waterRule(X){ const { i, j, cx, cz, cur, pend, v, put, unset }=X;
   if (v.L){ if (pend.L===1){ delete pend.L; delete pend.d; delete pend.b; return put(); } if (!(inRects(cx,cz,1) || inLotZone(cx,cz,0.5))){ pend.L=0; unset('b'); return put(); } }   // land Wendell made goes back to the sea (under a building it's dug out instead, so the building gets stilts)
   else if (isWetSquare(i,j) || (FALLS.length && inFallPool(cx,cz))) return '';   // already water: nothing to dig (v1.149 the waterfall's pool too)
   for (const kk in (S.income||{})){ const I=S.income[kk]; if (I && Array.isArray(I.at) && Math.hypot(cx-I.at[0], cz-I.at[1]) < (kk==='boat'?7:3.5)+TC/2) return `${(INCOME[kk]||{}).who||'Someone'} works there, and their stand can't stand in water. Wendell can move them first.`; }
-  let lo=rawHeight(cx,cz); for (const [ox,oz] of [[0.9,0.9],[-0.9,0.9],[0.9,-0.9],[-0.9,-0.9]]) lo=Math.min(lo, rawHeight(cx+ox,cz+oz));   // v1.145 dug on high ground, the water stays up there
-  if (lo>TIER.off+TIER.step*2.2) pend.wl=Math.max(3, Math.floor((lo-TIER.off)/TIER.step+0.02)); else unset('wl');
+  // v1.145 dug on high ground, the water stays up there. v1.163 on any terrace above the lowest (it used to need three up):
+  // its surface sits just under the square's own lowest ground, about a terrace deep, not down at the sea's level
+  const wl=waterLevelAt(i,j); if (wl) pend.wl=wl; else unset('wl');
   pend.w=2; return put(); }
 // v1.145 raising and lowering one square (any income helper standing there goes up or down with the ground)
 function liftRule(X, tool){ const { i, j, cx, cz, cur, pend, v, put, unset }=X, h=rawHeight(cx,cz);
@@ -8121,7 +8190,8 @@ function strokePaint(M, x, z){ if (!M.stroke) strokeStart(M);
   if (n){ M.dirty=true; if (!M.stroke.tick){ M.stroke.tick=true; Snd.click(); } } }
 function strokeEnd(M, tap){ const s=M.stroke; if (!s) return; M.stroke=null;
   { const wet=(p,k)=>{ const c=TFC.applyCell(TERRA[k], p[k]); return (c.w?1:0)+(c.L?2:0); }, ch=[...s.done].filter(k=>wet(s.before,k)!==wet(M.pend,k));
-    if (ch.length) fixKinds(M, ch); }   // v1.149 water joined to the sea or a river is river, on its own a pond (worked out again where water came or went)
+    if (ch.length) fixKinds(M, ch);   // v1.149 water joined to the sea or a river is river, on its own a pond (worked out again where water came or went)
+    if (ch.length && planSpills(M, ch)) fixKinds(M, Object.keys(M.pend)); }   // v1.163 and water at a drop spills into a little pool below
   if (!TFC.samePlan(s.before, M.pend)){ TFC.record(M.hist, { ...planSnap(M), p:s.before }); Snd.pop(); }
   else if (s.why){ toast(s.why); Snd.fail(); }
   else if (tap && M.tool==='erase') toast('Nothing planned there.');
@@ -13579,4 +13649,4 @@ window.__game.v1137 = { ripeYield, Plant, Tree, plantEnts, trees, CROPS, PLANTS,
 window.__game.v1139 = { talkHall, hallNews, hallTownLines, hallNeighborLine, HALL_COST, HALL_NAMES, dayKeyOf, today, dayNum, RESIDENTS, charterReqs, get GUEST(){ return GUEST; }, get dlg(){ return dlgState; } };   // v1.139 Clementine's quicker talk (tests)
 window.__game.v1130 = { ORC, orchTick, orchAll, orchLeft, orchWhere, orchFrame, orchCollect, orchStart, orchMore, orchSimDay, orchExtend, orchApply, orchCap, orchTier, orchRoom, orchGain, orchMigrate, orchLine, orchFruitEnts, orchAnyTree, incEnts, incOf, talkIncome, refreshIncome, trees, plantEnts, ISLES, Picker, sday, get guest(){ return GUEST; }, get dlg(){ return dlgState; } };   // v1.130 Russet's rounds: tests
 window.__game.v1162 = { get S(){ return S; }, MK, mkt, saleTotal, sellBase, sellPrice, teaBase, teaPrice, mktLine, openShop, openTeaRoom, entryPrice, get SY(){ return SY; } };   // v1.162 fruit market tests
-window.__game.v163 = { SPELLS, spellSt, nextSpell, spellPay, learnSpell, teachSpell, spellChoices, changeChoice, changeMenu, changeFresh, castSpell, handRule, handNoGo, spellFront, spellMode, bookOut, waterLevelAt, liveFromSave, liveMark, pathCells, visPathDist, paintedPathDist, PATHN, terraNet:d=>terraNet('peer', d), get spellBusy(){ return spellBusy; }, get WL_FALLS(){ return WL_FALLS; }, WL_G, TERRA, addItem:id=>addItem(id), HAND_UP, HAND_DOWN, get PAINT_IM(){ return PAINT_IM; }, TBR, liveReplanBridges, updateSpellMark, get spellMark(){ return spellMark; }, renderSpellBar };
+window.__game.v163 = { get WL_RAPIDS(){ return WL_RAPIDS; }, wlFlow, isFishWater, waterType, fishWl, raisedDeep, waterSurfY, spillsOver, planSpills, featWater, get FV(){ return FV; }, FEATS, SPELLS, spellSt, nextSpell, spellPay, learnSpell, teachSpell, spellChoices, changeChoice, changeMenu, changeFresh, castSpell, handRule, handNoGo, spellFront, spellMode, bookOut, waterLevelAt, liveFromSave, liveMark, pathCells, visPathDist, paintedPathDist, PATHN, terraNet:d=>terraNet('peer', d), get spellBusy(){ return spellBusy; }, get WL_FALLS(){ return WL_FALLS; }, WL_G, TERRA, addItem:id=>addItem(id), HAND_UP, HAND_DOWN, get PAINT_IM(){ return PAINT_IM; }, TBR, liveReplanBridges, updateSpellMark, get spellMark(){ return spellMark; }, renderSpellBar };

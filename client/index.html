@@ -62,6 +62,10 @@ html,body{margin:0;height:100%;overflow:hidden;background:#9fd8e8;font-family:'F
 /* v1.6: Swing is its own button (Space on a keyboard); Act is for using and talking */
 #swingBtn{position:absolute;display:none;pointer-events:auto;width:72px;height:72px;border-radius:50%;border:4px solid #fff;background:radial-gradient(circle at 40% 35%,#ffc27a,#e8853a);color:#fff;font-family:inherit;font-weight:700;font-size:15px;box-shadow:0 4px 0 #b8642a,0 8px 18px rgba(0,0,0,.18);cursor:pointer;touch-action:manipulation}
 #swingBtn.show{display:block}
+#spellBar{position:absolute;display:flex;flex-direction:column;align-items:flex-end;gap:6px;pointer-events:auto;z-index:2}
+#spellBar .sp{font-family:inherit;font-weight:700;font-size:13px;padding:7px 12px;border-radius:16px;border:3px solid var(--line);background:var(--cream);color:#5b4332;box-shadow:0 3px 0 rgba(91,67,50,.22);cursor:pointer;white-space:nowrap}
+#spellBar .sp.on{background:#7a5ac0;border-color:#4e3690;color:#fff}
+#hud.magic #spellBar,.uihide #spellBar,#hud.layout #spellBar,#hud.building #spellBar,#hud.inbay #spellBar,#hud.inboat #spellBar{display:none!important}
 #swingBtn:active{transform:translateY(3px);box-shadow:0 1px 0 #b8642a}
 #hud.layout #swingBtn,.uihide #swingBtn,#hud.menuprev #swingBtn,#hud.building #swingBtn{visibility:hidden}
 #hud.magic #swingBtn{display:none}

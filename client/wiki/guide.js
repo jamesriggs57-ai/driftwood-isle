@@ -663,13 +663,13 @@ ${tip('Your saved designs are kept, so making a matching set of chairs is quick:
 <h3>Inside the tower</h3>
 <p>Wendell works inside his tower. Walk up to the door and press Enter. The first time you go in, he introduces himself if you haven't met yet, or says hello and tells you where things are if you have.</p>
 <p><b>Downstairs, the workroom:</b></p>
-<ul><li><b>Wendell</b>, by his cauldron. Talk to him for everything on this page: potions, enchanting lessons, moving buildings, shaping land and the isles.</li>
+<ul><li><b>Wendell</b>, by his cauldron. Talk to him for everything on this page: potions, enchanting lessons, changing the island (his big jobs and the hand spells he teaches) and the isles.</li>
 <li><b>The cauldron</b>: tap it to go straight to the potion shop.</li>
 <li><b>The bookshelves</b>: pull out a book at random. Two of them tell you how close you are to his moving and land spells.</li>
 <li><b>The lectern</b>: his enchanting lessons, once you've met him. When he has nothing to teach yet, a note in the margin says what comes next.</li>
 <li><b>The scrying bowl</b>: another way to start moving a building or shaping the land, once he can. Until then it says what the next spell needs.</li>
 <li><b>The star chart</b>, the workbench, his owl Hoot and the armchair are there to look at. Starfall Isle shows on the chart once it has risen.</li></ul>
-<p>Wendell only lists what he can do right now. <b>Move a building</b> and <b>Shape the land</b> appear once the island is ready for them (below), and he tells you the first time you see him after each one opens up. <b>Enchanting</b> appears when he has a charm to teach you. Until then he now and then says plainly what's needed: how big your house and how many shops backed, or for enchanting, that it starts with Pippa, or how many more enchantments to put on your tools.</p>
+<p>Wendell only lists what he can do right now. <b>Change the island</b> holds all his island work. Under it he asks: <b>Big job</b> or <b>Small job</b>. A big job is one he does himself, for clams: <b>Move a building</b> and <b>Shape the land</b>, each appearing once the island is ready for it (below). A small job is a <b>hand spell</b> he teaches you, which you then cast yourself for free (see Hand spells). Change the island shows when he has either kind to offer. When there's a new spell to learn, it goes to the top of his list and Small job comes first, and he mentions it in his hello. He also tells you the first time you see him after moving buildings or shaping land opens up. <b>Enchanting</b> appears when he has a charm to teach you. Until then he now and then says plainly what's needed: how big your house and how many shops backed, or for enchanting, that it starts with Pippa, or how many more enchantments to put on your tools.</p>
 <p>Moving a building, shaping land and raising an isle all happen outdoors, so you step out of the tower to plan and watch the spell. After you move a building or shape the land (or cancel), you're back inside the tower, where you started.</p>
 <p><b>Upstairs, the observatory</b> (take the stair by the star chart):</p>
 <ul><li><b>The telescope</b>: by day you see sky and clouds. At night you see one of five constellations, a different one each day, or Starfall Isle hanging over the Crags once it has risen.</li>
@@ -687,7 +687,7 @@ ${tip('Your saved designs are kept, so making a matching set of chairs is quick:
 <p>Shop stands, the museum and the town hall are checked at the size they grow to, so there is always room for the next upgrade. That also means other buildings can't go where one of those will grow.</p>
 <p>Things you placed or planted where it lands (furniture, flowers, saplings, dropped items) are set down beside it; if there is no room anywhere near, furniture goes to your bag. Wild flowers and stumps there are cleared.</p>
 <h3>Shaping land</h3>
-<p>Needs a house with 24 squares and all 3 shops backed. The island is cut into squares 2.5 m across. You paint a plan onto them, and the island itself shows the plan as you go: the ground rises and sinks, water fills in, and trees, plants and furniture ride along. Nothing is paid or saved until you cast the spell.</p>
+<p>Needs a house with 24 squares and all 3 shops backed (it's under Change the island, Big job). The island is cut into squares 2.5 m across. You paint a plan onto them, and the island itself shows the plan as you go: the ground rises and sinks, water fills in, and trees, plants and furniture ride along. Nothing is paid or saved until you cast the spell. When you cast it, the land settles into its new shape right where you are, and you carry on playing. Friends on your island see the change as it happens.</p>
 <table class="t"><tr><th>Tool</th><th>What it does</th><th>Price per square</th></tr>
 <tr><td>Raise</td><td>Raises the ground one terrace (0.55 m), up to 24 above where it started, about 13 m. On dug water it fills the water in. On low ground it brings it back to the lowest terrace. On the sea, the island's river or its pond it makes new land.</td><td>750 per terrace, 1,250 to fill dug water or the river or pond, 2,000 for land from the sea</td></tr>
 <tr><td>Lower</td><td>Lowers the ground one terrace. On the lowest terrace it sinks to a low meadow, dry ground a little lower still, and lowering that turns it to water. Land Wendell made from the sea goes back to the sea.</td><td>750 per terrace, 1,250 when it turns to water or back to sea</td></tr>
@@ -695,7 +695,7 @@ ${tip('Your saved designs are kept, so making a matching set of chairs is quick:
 <tr><td>Erase</td><td>Takes planned changes off those squares. It doesn't undo changes from an earlier spell (raise or lower those instead).</td><td>Free</td></tr>
 <tr><td>Look</td><td>Drag to look around without painting.</td><td>Free</td></tr></table>
 <p>Land from the open sea needs the town hall at level 2, and can't go in the water by the dock (boats tie up there) or past the edge of the map. Turning the island's own river or pond into land doesn't need the town hall.</p>
-<p>Water dug up on a hill stays up there. Its surface sits just under the lowest ground in that square, and wherever it meets lower ground or lower water it spills over the edge as a waterfall, with foam where it lands in water. A river can run from a pond on a hilltop down over the edge to the sea. Fish only live in water at sea level, so a pond or river up on a hill has none. When a tall hill stands between you and the camera, the camera rises over it, or comes in closer if it would have to go very high.</p>
+<p>Water sits where you put it. Dug on any terrace above the lowest, its surface sits just under the lowest ground in that square and it is about a terrace deep, so a pond on a mountain is a mountain pond, not a pit down to the sea. On the lowest terrace it is at the sea's level, as before. Wherever water meets lower dry ground, it spills over the edge as a waterfall into a small splash pool Wendell digs in the square below (that pool can spill again, a few times at most, and it is part of the plan and its price). Where it meets lower water, it falls into that, with foam where it lands. Water stepping down just one terrace into more water runs down as rapids instead: a sloping run of white water with a few rocks poking out. Rivers run on their own: downhill to lower water next to them, never uphill, and on the level they drift slowly toward the water they join. Ponds lie still. A river can run from a pond on a hilltop down over the edge to the sea. Fish live in water up on the hills too: pond fish in ponds, river fish in rivers. When a tall hill stands between you and the camera, the camera rises over it, or comes in closer if it would have to go very high.</p>
 <p>You can shape the whole island: the shore, the beach, the island's river and pond, the plaza, the waterfall and Wendell's isles. Only a few things are kept as they are, because breaking them would leave you stuck:</p>
 <ul><li><b>The dock's water</b>: boats need it.</li>
 <li><b>A helper's work spot</b>: water can't go where a helper you fund works, because their stand has no stilts. Have Wendell move them first.</li>
@@ -736,11 +736,29 @@ ${tip('Your saved designs are kept, so making a matching set of chairs is quick:
 <li>Every square it covers is already water, so there is nothing to change.</li>
 <li>A bay needs some shore to sit on, and its water has to reach the sea.</li>
 <li>The island already has 40 presets.</li></ul>
-<p>When presets overlap, the newest is on top: a hill, waterfall or lookout covers the water and beach of presets under it, and a pond, river or lake dug into a hill cuts down to sea level. A preset over the waterfall's pool or lip stops the water falling, the same as raising or flooding those squares, and the water comes back if the preset is taken away.</p>
+<p>A pond, river or lake laid on high ground keeps its water up there: its surface sits just under the lowest ground round its edge, about a terrace deep, with pond or river fish. On the lowest ground it is at the sea's level. When presets overlap, the newest is on top: a hill, waterfall or lookout covers the water and beach of presets under it. A preset over the waterfall's pool or lip stops the water falling, the same as raising or flooding those squares, and the water comes back if the preset is taken away.</p>
 <p>A hill, waterfall or lookout fills in any water you dug and any low ground under it, and a waterfall or lookout first levels squares you raised or lowered under it, so its top sits where it shows. That is part of its price.</p>
 <p>Your things in a preset's water are cleared the same way as for dug water. Undo, Redo, Clear all, Before and After, Preview and Cancel all include presets. If the Presets tool is showing one that fits when you cast, it goes in with the plan.</p>
 <p>The bar shows what the plan changes and what it costs. Cast takes the clams and the ground settles into its new shape. A spell voucher from the Wizard's Garden comes off the price. Cancel puts everything back as it was.</p>
 <p>Wendell also raises new isles from the sea, below.</p>
+`},
+
+{ id:'handspells', group:'magic', title:'Hand spells', html:`
+<p>Wendell teaches three spells you cast yourself. They cost nothing to cast, and once you know one it's yours for good, on any island where you can change things. Ask him to <b>Change the island</b>, then <b>Small job</b>. He only offers the next spell you can learn, one at a time, in this order:</p>
+<table class="t"><tr><th>Spell</th><th>What it does</th><th>Wendell asks for</th><th>When</th></tr>
+<tr><td>Raise and Lower</td><td>Raises or lowers one square one terrace (0.55 m) per cast, up to 6 terraces above where it started and 4 below. Lowering the lowest terrace sinks it to a low meadow, and that's as low as it goes.</td><td>A fossil (any kind)</td><td>Once you've met him</td></tr>
+<tr><td>Paths</td><td>Paints a square of path (packed dirt with stones), or erases one. Erasing works on the island's own paths too, and painting there again brings the old path back.</td><td>5 stones</td><td>After 10 casts of Raise and Lower</td></tr>
+<tr><td>Water</td><td>Digs a square of water, or fills in a square you dug.</td><td>A fish from a pond</td><td>After 10 casts of Paths</td></tr></table>
+<h3>Casting</h3>
+<ul><li>Learning a spell puts your <b>spell book</b> in your hand. It's with your tools (the tool button) from then on, next to the watering can and the rest.</li>
+<li>With the book out, the buttons above the cast button pick the spell: Raise, Lower, Path, Erase path, Dig water or Fill in.</li>
+<li>The square you'd cast on is outlined on the ground in front of you, in the spell's color, or red when that square can't be changed (the reason pops up if you cast anyway). Press the cast button to cast there. You can also tap a square near you (within about 6.5 m) to cast on it; tapping further away walks you there as usual.</li>
+<li>Each cast changes one square, 2.5 m across, right away: the ground swells up or sinks with a puff of dust and a soft thump, water fills in with a ripple, or drains away as the ground comes up. Things standing there (furniture, plants, lamps, grass) go up and down with the ground. Wild trees and rocks that end up in water or on a cliff go.</li>
+<li>Friends on your island see your casts as they happen.</li></ul>
+<h3>Water by hand</h3>
+<p>Hand-dug water follows the same rules as Wendell's (see Shaping land): it sits just under its square's own ground, it is a river where it joins the sea or a river and a pond where it doesn't, and where it meets lower ground it spills over into a splash pool below (up to 4 pools per cast). Rapids and waterfalls form by themselves where it steps down. You can't dig the square you're standing on, or one with your furniture, plants, things on the ground, fences or garden soil in it (move them first). Wild flowers and stumps in it wash away. Where a path crosses your water, a footbridge goes over it for free.</p>
+<h3>What hand spells leave alone</h3>
+<p>The island's own river and pond, the shore and beach, the waterfall, bridges, the dock and the water by it, buildings and the ground they stand on (walls, doors, your lot), the plaza and the spots where helpers you fund work. Paths can go right up to a front door, though. And they don't do Wendell's big jobs: moving buildings, raising land out of the sea or sending it back, going higher than 6 terraces, presets. For those, ask him for a big job.</p>
 `},
 
 { id:'isles', group:'magic', title:'Wendell\'s isles', html:`
@@ -1362,6 +1380,7 @@ export const SUMS = {
   cooking: "Learning to cook and every recipe",
   style: "Changing your look and wearing clothes",
   wendell: "How Wendell arrives, what he does in his tower, and shaping land with presets",
+  handspells: "The free spells Wendell teaches: raise and lower land, paths and water, square by square",
   isles: "All six isles, what they need and what they hold",
   relics: "Where to find each relic and what it is for",
   trips: "Skipper Wick's boat trips and how they work",

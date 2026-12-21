@@ -1093,7 +1093,7 @@ function buildTerrain(o={}){
 const terrain = buildTerrain(); OUT.add(terrain);
 /* v1.136 Wendell's editor redraws a patch of the island's ground in place (heights, colors, shading), from the height grid
    as it stands. blend (0 to 1) with from (the heights before) is the spell settling in. */
-function terrainPatch(box, from=null, blend=1, to=null, mesh=terrain){   // blend: a number, or (i,x,z)=>number; to: the heights to blend to (else the grid's)
+function terrainPatch(box, from=null, blend=1, to=null, mesh=terrain, quick=false){   // blend: a number, or (i,x,z)=>number; to: the heights to blend to (else the grid's); v1.163 quick: skip the bounds (the frames of a hand spell)
   const T=mesh.userData.T, g=mesh.geometry, IS=T.I, pos=g.attributes.position, col=g.attributes.color, gw=g.attributes.grassy, nrm=g.attributes.normal, sp=T.SX/T.NX, W=T.NX+1;
   const c0=Math.max(0, Math.floor((box.x0-T.ox+T.SX/2)/sp)-1), c1=Math.min(T.NX, Math.ceil((box.x1-T.ox+T.SX/2)/sp)+1);
   const r0=Math.max(0, Math.floor((box.z0-T.oz+T.SZZ/2)/sp)-1), r1=Math.min(T.NZ, Math.ceil((box.z1-T.oz+T.SZZ/2)/sp)+1); if (c0>c1 || r0>r1) return;
@@ -1108,7 +1108,7 @@ function terrainPatch(box, from=null, blend=1, to=null, mesh=terrain){   // blen
     const yl=pos.getY(r*W+Math.max(0,q-1)), yr=pos.getY(r*W+Math.min(T.NX,q+1)), yu=pos.getY(Math.max(0,r-1)*W+q), yd=pos.getY(Math.min(T.NZ,r+1)*W+q);
     const dx=(yr-yl)/((Math.min(T.NX,q+1)-Math.max(0,q-1))*sp), dz=(yd-yu)/((Math.min(T.NZ,r+1)-Math.max(0,r-1))*sp), L=Math.hypot(dx,1,dz); nrm.setXYZ(i, -dx/L, 1/L, -dz/L); }
   pos.needsUpdate=true; nrm.needsUpdate=true; if (full){ col.needsUpdate=true; gw.needsUpdate=true; }
-  g.computeBoundingSphere(); }
+  if (!quick) g.computeBoundingSphere(); }
 // the heights of a patch of ground as drawn now (so the spell can settle from them)
 function terrainHeights(box){ const T=terrain.userData.T, pos=terrain.geometry.attributes.position, sp=T.SX/T.NX, W=T.NX+1, out=new Map();
   const c0=Math.max(0, Math.floor((box.x0-T.ox+T.SX/2)/sp)-1), c1=Math.min(T.NX, Math.ceil((box.x1-T.ox+T.SX/2)/sp)+1);
@@ -7930,7 +7930,7 @@ function handCastFx(mode, R, cx, cz, box, snap, done){ const keys=Object.keys(R.
   const spring = t => { const u=clamp(t/LEN,0,1); return u>=1 ? 1 : 1-Math.pow(2,-9*u)*Math.cos(8*u); };
   let thumped=false;
   if (mode==='fill') for (const k of keys){ const [a,b]=TFC.cellOf(k), x=(a+0.5)*TC, z=(b+0.5)*TC; ripple(x, z, 1.1, Math.max(0.08, groundY(x,z)+0.05)); }
-  timeline(LEN+0.25, t=>{ const k=spring(t); terrainPatch(box, snap.h, k); liveObjects(snap, Math.min(1.15,k));
+  timeline(LEN+0.25, t=>{ const k=spring(t); terrainPatch(box, snap.h, k, null, terrain, true); liveObjects(snap, Math.min(1.15,k));
       if (!thumped && t>=LEN*0.55){ thumped=true; Snd.thunk(); for (const kk of keys){ const [a,b]=TFC.cellOf(kk); const x=(a+0.5)*TC, z=(b+0.5)*TC, g=groundY(x,z);
           puff(new THREE.Vector3(x, g+0.2, z), mode==='dig'||mode==='fill' ? 0x9a8a6a : 0xb89a70, 7, TC*0.45, 1.3, 1.0, 0.55);
           if (mode==='dig'){ const wl=(TERRA[kk]||{}).wl; ripple(x, z, 1.2, waterTopOf(wl)+0.05); Snd.splash(); } } } },

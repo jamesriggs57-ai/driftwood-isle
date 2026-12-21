@@ -512,12 +512,12 @@ const terraAt = (x,z) => TV[terraKey(x,z)];
    list the ground is drawn from: the saved ones, or while the editor is open, the saved ones with the plan's laid over them. */
 const FEATS = Array.isArray(S.terra.feats) ? S.terra.feats.filter(PC.valid).map(f=>PC.tidy({ ...f, id:f.id||PC.newId() })) : [];
 let FV = PC.compileAll(FEATS, TIER);
-const FV0 = FV;
+let FV0 = FV;   // v1.163 changes when a land spell settles in without a reload
 const FO = {};   // what featAt read last (read it straight away: the next call fills it again)
 const featAt = (x,z,v=0) => PC.fieldAt(FV, x, z, v, FO);
 const featBoxed = (x,z) => { for (const F of FV) if (x>=F.x0 && x<=F.x1 && z>=F.z0 && z<=F.z1) return true; return false; };
 let TERRA_ANY = Object.keys(TERRA).length>0 || FEATS.length>0;
-const TERRA_ANY0 = TERRA_ANY;   // as the island loaded (trees and rocks were judged on this)
+let TERRA_ANY0 = TERRA_ANY;   // as the island loaded (trees and rocks were judged on this); v1.163 and after each spell, which no longer reloads
 const SOFT=[[-0.35,-0.35],[0,-0.35],[0.35,-0.35],[-0.35,0],[0,0],[0.35,0],[-0.35,0.35],[0,0.35],[0.35,0.35]];
 function terraDelta(x,z){ if(!TERRA_ANY) return 0; let s=0; for(const [ox,oz] of SOFT){ const c=TV[terraKey(x+ox,z+oz)]; if(c&&c.d) s+=c.d; } return s/9; }
 // v1.136 low ground: how much of the ground round here was sunk below the lowest terrace (0 to 1)
@@ -966,7 +966,19 @@ function seaClear(I,x,z,rr){ return Math.hypot(x,z) > islandR(Math.atan2(z,x))*1
 /* ---------- Terrain (smooth, vertex colored) ---------- */
 const PAL = PALETTE[World.season];
 const plazaD = (x,z) => (PLACES.plaza && !TRIP) ? Math.hypot(x-PLACES.plaza[0], z-PLACES.plaza[1]) : 1e9;   // v1.113 distance to the plaza's center (the paved circle is PLAZA_R across)
-const visPathDist = (x,z) => { let m=1e9; for(const p of PATHS) m=Math.min(m, polyDist(x,z,p)); return m; };
+/* v1.163 paths you paint (Wendell's Paths spell) and stretches of the island's own paths you erase, per 2.5 m square:
+   S.terra.paths { "i,j": 1 painted, -1 erased }. The ground there turns to packed dirt with stones (or back to grass). */
+const NOPATHS = {};
+const pathCells = () => (S.terra && S.terra.paths) || NOPATHS;
+const PATHN = { paint:0, erase:0 };
+function pathRecount(){ let a=0, b=0; for (const v of Object.values(pathCells())){ if (v===1) a++; else if (v===-1) b++; } PATHN.paint=a; PATHN.erase=b; }
+pathRecount();
+// how far a spot is from the nearest painted square (0 inside its packed middle)
+function paintedPathDist(x,z){ const C=pathCells(), i0=Math.floor(x/TC), j0=Math.floor(z/TC), IN=0.75; let m=1e9;
+  for (let a=-1;a<=1;a++) for (let b=-1;b<=1;b++){ if (C[(i0+a)+','+(j0+b)]!==1) continue; const x0=(i0+a)*TC+IN, x1=(i0+a+1)*TC-IN, z0=(j0+b)*TC+IN, z1=(j0+b+1)*TC-IN;
+    const dx=Math.max(x0-x, 0, x-x1), dz=Math.max(z0-z, 0, z-z1); m=Math.min(m, Math.hypot(dx,dz)); }
+  return m; }
+const visPathDist = (x,z) => { let m=1e9; if (!PATHN.erase || pathCells()[terraKey(x,z)]!==-1) for(const p of PATHS) m=Math.min(m, polyDist(x,z,p)); if (PATHN.paint) m=Math.min(m, paintedPathDist(x,z)); return m; };
 const CLIFF_ROCK=new THREE.Color(0x9a8a74), TIER_EDGE=new THREE.Color(0x6f8c3c), SAND=new THREE.Color(0xf3dca6), WETSAND=new THREE.Color(0xd9be86), DIRT=new THREE.Color(0xc9a06a), SEABED=new THREE.Color(0x6fc8c0), DEEP=new THREE.Color(0x2f7f9a), RIVERBED=new THREE.Color(0x8ab89a);
 // Painted ground: a tiling brush-stroke texture sampled in world space at two scales, strongest on grass
 function groundTex(){ const cv=document.createElement('canvas'); cv.width=cv.height=512; const x=cv.getContext('2d'), W=512, r=mulberry32(5);
@@ -1444,6 +1456,7 @@ function pathGlowPatch(mat){
   mat.onBeforeCompile=mat.userData.patch; mat.customProgramCacheKey=()=>'pathglow1'; }
 const STONE_MAT=new THREE.MeshStandardMaterial({ roughness:0.88, map:stoneTex() }); pathGlowPatch(STONE_MAT);
 const PATH_STONES=[];   // [x, y, z, s] for each stone, for the glowing paths' sparkles
+const PATH_IMS=[];   // v1.163 the path stones' instanced meshes: { im, orig: matrices as laid, off: each stone's height over the ground }
 { const r=mulberry32(77), K=4, N=2000, mat=STONE_MAT, sArr=[...Array(K)].map(()=>new Float32Array(N));
   const ims=[...Array(K)].map((_,k)=>new THREE.InstancedMesh(stoneGeo(31+k*17), mat, N)), cnt=new Array(K).fill(0); const dm=new THREE.Object3D(), col=new THREE.Color();
   let run=0;
@@ -1457,7 +1470,8 @@ const PATH_STONES=[];   // [x, y, z, s] for each stone, for the glowing paths' s
         sArr[k][cnt[k]]=run+d; PATH_STONES.push([x, dm.position.y, z, run+d]);
         col.setHex(stoneCols[Math.floor(r()*stoneCols.length)]).offsetHSL((r()-0.5)*0.03,(r()-0.5)*0.06,(r()-0.5)*0.09); if (r()<0.12) col.lerp(new THREE.Color(0x8aa060), 0.25+r()*0.2);   // some mossy
         ims[k].setColorAt(cnt[k], col); cnt[k]++; } } run+=L; }
-  ims.forEach((im,k)=>{ im.geometry.setAttribute('aS', new THREE.InstancedBufferAttribute(sArr[k], 1)); im.count=cnt[k]; im.receiveShadow=true; im.castShadow=false; OUT.add(im); }); }
+  ims.forEach((im,k)=>{ im.geometry.setAttribute('aS', new THREE.InstancedBufferAttribute(sArr[k], 1)); im.count=cnt[k]; im.receiveShadow=true; im.castShadow=false; OUT.add(im);
+    const o=im.instanceMatrix.array.slice(), off=new Float32Array(cnt[k]); for (let q=0;q<cnt[k];q++) off[q]=o[q*16+13]-groundY(o[q*16+12], o[q*16+14]); PATH_IMS.push({ im, orig:o, off }); }); }   // v1.163 kept so the stones can follow the ground when it changes live
 /* Part 2: entities (things you can interact with), tools, critters */
 
 const ents=[]; const pickList=[];
@@ -1820,7 +1834,9 @@ function fenceMenu(f){ if (noEdit()) return; const F=GARDEN_FENCES[f.s]||GARDEN_
     ...(run.length>1 ? [{ label:`Take down all ${run.length} joined pieces`, fn:()=>takeDownFences(run) }] : []),
     { label:'Leave it', fn:()=>{} } ]); }
 // grass tufts, clover and wild flowers inside a garden are hidden so the soil shows
-function applyCover(){ for (const c of COVER){ const a=c.im.instanceMatrix.array; a.set(c.orig); for (let k=0, n=Math.max(c.im.count, c.im.userData.thin||0);k<n;k++){ if (gardenAtXZ(a[k*16+12], a[k*16+14])) for (let q=0;q<16;q++) a[k*16+q]=0; } c.im.instanceMatrix.needsUpdate=true; } }
+function applyCover(){ for (const c of COVER){ const a=c.im.instanceMatrix.array; a.set(c.orig); for (let k=0, n=Math.max(c.im.count, c.im.userData.thin||0);k<n;k++){ const x=a[k*16+12], z=a[k*16+14]; if (gardenAtXZ(x,z) || (LIVE_ON && a[k*16+15]!==0 && liveBare(x,z))) for (let q=0;q<16;q++) a[k*16+q]=0; } c.im.instanceMatrix.needsUpdate=true; } }
+// v1.163 once the land has changed while you play, grass that ended up under water or on a painted path stays hidden
+let LIVE_ON=false; const liveBare = (x,z) => terraWet(x,z)>0 || !!wlAt(x,z) || rawHeight(x,z)<0.12 || pathCells()[terraKey(x,z)]===1;
 function rebuildGardens(){
   if (S.gardens){ const t=tidyGardens(S.gardens); if (t.changed) S.gardens.splice(0, S.gardens.length, ...t.list); }
   indexGardens(); if (GARDEN_GFX) OUT.remove(GARDEN_GFX); GARDEN_GFX=new THREE.Group(); OUT.add(GARDEN_GFX);
@@ -7574,6 +7590,103 @@ function fixKinds(M, near){ const V=TFC.mergeView(TERRA, M.pend), ch=TFC.waterKi
   for (const [k,w] of Object.entries(ch)){ const cur=TERRA[k]||{}, q=TFC.tidyPlan(cur, Object.assign({}, M.pend[k]||{}, { w })); if (Object.keys(q).length) M.pend[k]=q; else delete M.pend[k]; } }
 const strandedNow = () => [];
 
+/* =====================================================================
+   v1.163 LIVE LAND. Every land spell used to save the island and reload the page, because the ground couldn't be worked out
+   again while you played. Now only the patch that changed is worked out again, in place: the height grid, the ground's mesh,
+   colors and shading, the water's depth map (so dug or filled water looks right at once), raised water and its falls, the
+   island's waterfall, stilts under buildings and footbridges. Everything standing there moves with the ground: trees, rocks,
+   plants, furniture, lamps, grass and path stones. Wild trees and rocks that end up in water or on a cliff go, as they would
+   on the next load. Walking and tap-to-walk read the ground as it is, so they follow by themselves.
+   Used by the hand spells (every tap), by a friend's changes as they arrive, and when one of Wendell's spells settles in.
+   ===================================================================== */
+let LAND_ANIM=0;   // hand spells playing out right now (a friend's changes wait for them)
+const LIVE_SKIP = e => e instanceof Resident || e instanceof Peddler || e instanceof Bug || e instanceof Keeper || e===player;
+// what stands in a patch, and the ground under each thing as it is now (read before the ground changes)
+function liveSnap(box){ const out={ box, ents:[], lamps:[], cover:[], h:terrainHeights(box) };
+  for (const e of ents){ if (!e.obj || e.obj.parent!==OUT || e.removed || LIVE_SKIP(e) || !inBox(box, e.pos.x, e.pos.z)) continue; out.ents.push([e, groundY(e.pos.x, e.pos.z)]); }
+  for (const L of LAMP_OBJS) if (inBox(box, L.x, L.z)) out.lamps.push([L, groundY(L.x, L.z)]);
+  for (const c of COVER){ const o=c.orig; for (let q=0, n=Math.max(c.im.count, c.im.userData.thin||0); q<n; q++){ const x=o[q*16+12], z=o[q*16+14]; if (o[q*16+15]===0 || !inBox(box,x,z)) continue; out.cover.push(c, q, rawHeight(x,z)); } }
+  return out; }
+// the island's state, worked out again for a patch (from TERRA, FEATS and the painted paths as they are now)
+function liveRegen(box, o={}){ LIVE_ON=true;
+  TV=TERRA; if (Object.keys(TERRA).length || FEATS.length) TERRA_ANY=true; TERRA_ANY0=TERRA_ANY;
+  if (o.feats){ FV=FV0=PC.compileAll(FEATS, TIER); }
+  HG.regen(box.x0, box.z0, box.x1, box.z1); isleRegen(box);
+  if (!o.noMesh) terrainPatch(box); islePatch(box); depthPatch(box); buildRaisedWater(); if (o.feats) buildFeatures(); buildDecks(); refreshFalls(); }
+// a wild tree or rock that can't stand here any more (in water, off the land, on a cliff)
+const liveDrops = (x,z) => terraWet(x,z)>0 || !!wlAt(x,z) || !walkable(x,z) || hillSlope(x,z)>1.5;
+// k: how far the move has got (1: all the way). Wild trees and rocks that can't stay go once it's all the way.
+function liveObjects(snap, k=1){
+  for (const [e, g0] of snap.ents){ if (e.removed) continue; const dy=(groundY(e.pos.x, e.pos.z)-g0)*k;
+    if (e._ly===undefined){ e._ly=e.pos.y; e._oy=e.obj.position.y; }
+    e.pos.y=e._ly+dy; e.obj.position.y=e._oy+dy;
+    if (k>=1){ delete e._ly; delete e._oy; if (((e instanceof Tree && !e.rec) || e instanceof Rock) && liveDrops(e.pos.x, e.pos.z)){ puff(e.pos.clone().add(new THREE.Vector3(0,0.5,0)), 0xd8c8a8, 5, 0.5, 1.4, 0.8, 0.5); e.remove(); } } }
+  for (const [L, g0] of snap.lamps){ if (L._ly===undefined) L._ly=L.g.position.y; L.g.position.y=L._ly+(groundY(L.x,L.z)-g0)*k; if (k>=1) delete L._ly; }
+  const touched=new Set(), cv=snap.cover;
+  for (let n=0;n<cv.length;n+=3){ const c=cv[n], q=cv[n+1], h0=cv[n+2], o=c.orig, a=c.im.instanceMatrix.array, x=o[q*16+12], z=o[q*16+14];
+    const dy=(rawHeight(x,z)-h0)*k; touched.add(c);
+    if (gardenAtXZ(x,z) || (k>=1 && (terraWet(x,z)>0 || wlAt(x,z) || rawHeight(x,z)<0.12 || pathCells()[terraKey(x,z)]===1))){ for (let t=0;t<16;t++) a[q*16+t]=0; }
+    else { for (let t=0;t<16;t++) a[q*16+t]=o[q*16+t]; a[q*16+13]=o[q*16+13]+dy; }
+    if (k>=1) o[q*16+13]+=rawHeight(x,z)-h0; }   // grass that goes under water keeps its spot, so it comes back if the water is filled in
+  for (const c of touched) c.im.instanceMatrix.needsUpdate=true;
+  if (k>=1){ pathStonesPatch(snap.box); const gb=snap.box; if ((S.fences||[]).some(f=>{ const g=segOf(f.k); return g && inBox(gb, g.mid[0], g.mid[1]); }) || [...GCELLS.keys()].some(kk=>{ const [i,j]=kk.split(',').map(Number); return inBox(gb, i*CELL, j*CELL); })) rebuildGardens(); } }
+// the island's path stones in a patch: on the ground, and gone where it's water, cliff, or a stretch of path you erased
+function pathStonesPatch(box){
+  for (const P of PATH_IMS){ const o=P.orig, a=P.im.instanceMatrix.array; let ch=false;
+    for (let q=0;q<P.off.length;q++){ const x=o[q*16+12], z=o[q*16+14]; if (!inBox(box,x,z)) continue; ch=true;
+      if (!walkable(x,z) || rawHeight(x,z)<0.3 || terraWet(x,z)>0 || pathCells()[terraKey(x,z)]===-1){ for (let t=0;t<16;t++) a[q*16+t]=0; continue; }
+      for (let t=0;t<16;t++) a[q*16+t]=o[q*16+t]; a[q*16+13]=groundY(x,z)+P.off[q]; }
+    if (ch) P.im.instanceMatrix.needsUpdate=true; }
+  paintedStones(); }
+/* stones on the squares you painted with the Paths spell: the same stones as the island's own paths, laid the same way on
+   each square every time (worked out from the square), so nothing jumps when one square changes */
+let PAINT_IM=null; const PAINT_MAX=3600, PAINT_PER=9;
+function paintedStones(){
+  if (!PAINT_IM){ if (!PATHN.paint) return; PAINT_IM=new THREE.InstancedMesh(stoneGeo(48), STONE_MAT, PAINT_MAX); PAINT_IM.geometry=PAINT_IM.geometry.clone(); PAINT_IM.geometry.setAttribute('aS', new THREE.InstancedBufferAttribute(new Float32Array(PAINT_MAX), 1)); PAINT_IM.receiveShadow=true; PAINT_IM.castShadow=false; PAINT_IM.count=0; OUT.add(PAINT_IM); }
+  const dm=new THREE.Object3D(), col=new THREE.Color(), cols=[0xd8cdb8,0xc8bca6,0xe2d8c4,0xbfb29a,0xcfc2a8,0xb8b0a0,0xd8c8b0]; let n=0;
+  for (const [k,v] of Object.entries(pathCells())){ if (v!==1) continue; const [i,j]=k.split(',').map(Number), r=mulberry32(hashStr('pp'+k));
+    for (let s=0;s<PAINT_PER && n<PAINT_MAX;s++){ const x=(i+0.12+r()*0.76)*TC, z=(j+0.12+r()*0.76)*TC, sc=0.55+r()*0.55, ry=r()*TAU, c=cols[Math.floor(r()*cols.length)], dy=-0.015-r()*0.02;
+      if (!walkable(x,z) || terraWet(x,z)>0 || onBridge(x,z)) continue;
+      dm.position.set(x, groundY(x,z)+dy, z); dm.rotation.set(0, ry, 0); dm.scale.set(sc, 0.8+r()*0.4, sc); dm.updateMatrix(); PAINT_IM.setMatrixAt(n, dm.matrix);
+      col.setHex(c).offsetHSL(0,0,(r()-0.5)*0.08); PAINT_IM.setColorAt(n, col); n++; } }
+  PAINT_IM.count=n; PAINT_IM.instanceMatrix.needsUpdate=true; if (PAINT_IM.instanceColor) PAINT_IM.instanceColor.needsUpdate=true; PAINT_IM.computeBoundingSphere(); }
+// the footbridges, as a list (from the save, or worked out for the paths now)
+function liveBridges(list){ TBR0=list; TBR.length=0; TBR.push(...list);
+  while (TBR_G.children.length){ const c=TBR_G.children[0]; TBR_G.remove(c); c.traverse(o=>{ if (o.geometry) o.geometry.dispose(); }); }
+  for (const b of list) TBR_G.add(ISL.buildIsleBridge(b, rawHeight)); TBR_G.visible=true; }
+const bridgesFromSave = () => Array.isArray(S.terra.br) ? S.terra.br.filter(r=>Array.isArray(r) && r.length===6 && r.every(Number.isFinite)).map(r=>ISL.makeIsleBridge('trestle', [r[0],r[1]], [r[2],r[3]], r[4], r[5], 0.85)) : [];
+// the bridges are worked out again for the paths (a hand spell dug water across one, or filled one in)
+function liveReplanBridges(){ const list=planBridges(); if (JSON.stringify(list.map(brRow))===JSON.stringify(TBR0.map(brRow))) return false; liveBridges(list); S.terra.br=list.map(brRow); return true; }
+/* what was last drawn, so a change from somewhere else (a friend, your other device) can be drawn by what changed */
+let LIVE_DRAWN=null;
+function liveMark(){ const c={}; for (const [k,v] of Object.entries(TERRA)) c[k]=JSON.stringify(v); LIVE_DRAWN={ c, f:JSON.stringify(FEATS.map(PC.tidy)), p:JSON.stringify(pathCells()), br:JSON.stringify(S.terra.br||null) }; }
+liveMark();
+const liveNetQ=[];
+// draw whatever changed in S.terra since the last drawing (cells, presets, painted paths, footbridges). Moved buildings wait for the next load.
+function liveFromSave(){
+  for (const d of liveNetQ.splice(0)) liveNetPut(d);
+  if (S.terra.cells && S.terra.cells!==TERRA){ for (const k of Object.keys(TERRA)) delete TERRA[k]; Object.assign(TERRA, S.terra.cells); }
+  S.terra.cells=TERRA;
+  const D=LIVE_DRAWN, keys=[]; for (const k of new Set([...Object.keys(D.c), ...Object.keys(TERRA)])) if ((D.c[k]||null)!==(TERRA[k]?JSON.stringify(TERRA[k]):null)) keys.push(k);
+  let box=keys.length ? TFC.boundsOf(keys, TC, TC+1.5) : null, feats=false;
+  const fl=Array.isArray(S.terra.feats) ? S.terra.feats.filter(PC.valid).map(f=>PC.tidy({ ...f, id:f.id||PC.newId() })) : [];
+  if (JSON.stringify(fl)!==D.f){ const fb=featDiffBox(FEATS, fl); FEATS.length=0; FEATS.push(...fl); feats=true; if (fb) box=TFC.unionBox(box, { x0:fb.x0-2, x1:fb.x1+2, z0:fb.z0-2, z1:fb.z1+2 }); }
+  const pc=pathCells(); if (JSON.stringify(pc)!==D.p){ const old=JSON.parse(D.p||'{}'), pk=[...new Set([...Object.keys(old), ...Object.keys(pc)])].filter(k=>old[k]!==pc[k]); pathRecount(); if (pk.length) box=TFC.unionBox(box, TFC.boundsOf(pk, TC, 1.5)); }
+  const brCh=JSON.stringify(S.terra.br||null)!==D.br;
+  if (box){ const snap=liveSnap(box); liveRegen(box, { feats }); liveObjects(snap); }
+  if (brCh || box) liveBridges(bridgesFromSave());
+  liveMark(); }
+/* a friend's hand spell, sent straight to everyone on the island as it's cast (their save follows a little later):
+   { c: { "i,j": square or null }, p: { "i,j": 1, -1 or null } }. Only plain squares are taken. */
+const TERRA_FIELDS = ['d','w','L','b','wl'];
+function liveNetPut(d){ if (!d || typeof d!=='object') return;
+  if (d.c && typeof d.c==='object') for (const [k,v] of Object.entries(d.c)){ if (!/^-?\d+,-?\d+$/.test(k)) continue;
+    if (v===null){ delete TERRA[k]; continue; } if (!v || typeof v!=='object') continue; const c={}; for (const f of TERRA_FIELDS) if (Number.isInteger(v[f]) && v[f]!==0 && Math.abs(v[f])<=40) c[f]=v[f]; if (Object.keys(c).length) TERRA[k]=c; else delete TERRA[k]; }
+  if (d.p && typeof d.p==='object'){ const P=S.terra.paths||(S.terra.paths={}); for (const [k,v] of Object.entries(d.p)){ if (!/^-?\d+,-?\d+$/.test(k)) continue; if (v===1 || v===-1) P[k]=v; else delete P[k]; } } }
+function terraNet(id, d){ if (TRIP) return; liveNetQ.push(d); applyWorld(['terra']); }
+// send a hand spell's squares to everyone here
+function terraSend(c, p){ if (TRIP || !BOOT.sendLive) return; const d={}; if (c) d.c=c; if (p) d.p=p; BOOT.sendLive({ t:'game', d:{ terra:d } }); }
+
 /* ---- v1.154 presets: ready-made landscapes with round edges, each small, medium or large. Pick one, tap where it goes (or
    drag it about), turn it, then Place it. The ground shows it straight away, before it is placed. Placed ones are part of the
    plan like any painted square: Undo, Redo, Clear all, Before and Cancel all work on them, and nothing is saved until the
@@ -7710,7 +7823,7 @@ function planBridges(){
   return out; }
 const brRow = b => [b.a[0], b.a[1], b.b[0], b.b[1], b.ya, b.yb];
 // the footbridges as saved (an island shaped before there were footbridges gets them worked out as it loads)
-const TBR0 = Array.isArray(S.terra.br) ? S.terra.br.filter(r=>Array.isArray(r) && r.length===6 && r.every(Number.isFinite)).map(r=>ISL.makeIsleBridge('trestle', [r[0],r[1]], [r[2],r[3]], r[4], r[5], 0.85)) : (TERRA_ANY0 && !TRIP ? planBridges() : []);
+let TBR0 = Array.isArray(S.terra.br) ? S.terra.br.filter(r=>Array.isArray(r) && r.length===6 && r.every(Number.isFinite)).map(r=>ISL.makeIsleBridge('trestle', [r[0],r[1]], [r[2],r[3]], r[4], r[5], 0.85)) : (TERRA_ANY0 && !TRIP ? planBridges() : []);
 TBR.push(...TBR0);
 const TBR_G = new THREE.Group(); for (const b of TBR0) TBR_G.add(ISL.buildIsleBridge(b, rawHeight)); OUT.add(TBR_G);
 
@@ -7976,7 +8089,7 @@ function castMagic(){
     if (M.feats.length || M.featDel.length){ const keep=FEATS.filter(f=>!M.featDel.includes(f.id)).concat(M.feats.map(PC.tidy)); FEATS.length=0; FEATS.push(...keep);   // v1.154 the presets are saved with the land
       if (FEATS.length) S.terra.feats=FEATS.map(PC.tidy); else delete S.terra.feats; }
     TERRA_ANY=TERRA_ANY0 || Object.keys(TERRA).length>0 || FEATS.length>0; refreshFalls();
-    const aside=setAside(asideList(M)); P.msg=asideNote(aside)||null; M.asideDone=aside;   // v1.145 your things out of the water's way
+    const AL=asideList(M), aside=setAside(AL); P.msg=asideNote(aside)||null; M.asideDone=aside; P.aside=AL;   // v1.145 your things out of the water's way (v1.163 set down again live after the spell)
     S.terra.br=TBR.map(brRow); }   // v1.136 the footbridges over dug water are saved with the land
   P.ghost=M.bghost; P.camT=M.camT.clone(); P.dist=M.dist;
   updateHUD(); save(); endMagic(true);
@@ -8051,7 +8164,7 @@ function spellLand(P){
     if (!brShown && t>=total-0.5){ brShown=true; if (M.brG && M.brG.children.length){ M.brG.visible=true; Snd.thunk(); for (const b of TBR) puff(new THREE.Vector3(b.x, Math.max(b.ya,b.yb), b.z), 0xd8c8a8, 8, b.len*0.3, 1.2, 1, 0.6); } }
     if (t>=total-0.2 && !P.burst){ P.burst=true; sparkBurst(new THREE.Vector3(cx, groundY(cx,cz)+1, cz), 26, 5); Snd.jingle(); }
     if (t>=total && !wz.gone){ wz.gone=true; wz.leave(); }
-  }, ()=>{ terrainPatch(box); previewObjects(M, box, 1); magicExit(P); });
+  }, ()=>{ terrainPatch(box); previewObjects(M, box, 1); landSettleLive(P); });
 }
 // the lilac shimmer comes up, the island is saved and reloaded behind it, and you land back where you were
 async function magicExit(P){
@@ -8061,6 +8174,26 @@ async function magicExit(P){
   try { if (BOOT.flush) await BOOT.flush(); } catch(e){}
   setTimeout(()=>location.reload(), 700);
 }
+/* v1.163 the land spell has settled: what the island shows is now its own (no reload). The plan's footbridges stay, wild trees
+   and rocks left in water or on a cliff go, grass and path stones keep to the new ground, and your things that were set aside
+   show up where Wendell put them. Then the camera comes back to you. */
+function landSettleLive(P){ const M=P.M, box=TFC.unionBox(M.box, TFC.boundsOf(P.keys||[], TC, TC+1.5));
+  LIVE_ON=true; TV=TERRA; TERRA_ANY0=TERRA_ANY;
+  const fl=PC.compileAll(FEATS, TIER), fch=JSON.stringify(fl.map(featKey))!==JSON.stringify(FV.map(featKey)); FV=FV0=fl; if (fch) buildFeatures();
+  if (M.brG){ while (TBR_G.children.length){ const c=TBR_G.children[0]; TBR_G.remove(c); c.traverse(o=>{ if (o.geometry) o.geometry.dispose(); }); } for (const c of M.brG.children.slice()) TBR_G.add(c); scene.remove(M.brG); M.brG=null; }
+  TBR0=TBR.slice(); TBR_G.visible=true;
+  for (const r of M.objs.values()){ const e=r.ent; if (e && !e.removed && r.vis && !r.o.visible && ((e instanceof Tree && !e.rec) || e instanceof Rock)) e.remove(); }
+  M.objs.clear();
+  if (box){ for (const c of COVER){ const o=c.orig; for (let q=0, n=Math.max(c.im.count, c.im.userData.thin||0); q<n; q++){ const x=o[q*16+12], z=o[q*16+14]; if (o[q*16+15]===0 || !inBox(box,x,z)) continue; o[q*16+13]+=groundShift(M,x,z); } }
+    applyCover(); pathStonesPatch(box); }
+  asideRespawn(P.aside); liveMark();
+  cine=null; $('#hud').classList.remove('magic'); Snd.jingle();
+  toast('The land settles.', null, 'new', typeof P.msg==='string' ? P.msg : undefined);
+  if (P.back) setTimeout(()=>backInside(P.back), 900); }
+// your things that a spell set aside: drawn again where they are now (or gone, if they went in your bag)
+function asideRespawn(A){ if (!A) return; const recs=new Set([...A.placed, ...A.plants, ...A.gplants, ...A.ground, ...A.wild, ...A.stumps]);
+  for (const e of ents.slice()) if (!e.removed && e.rec && recs.has(e.rec)) e.remove();
+  applyWorld(['placed','ground','plants','stumps', ...(A.soil.length || A.fences.length ? ['gardens','fences'] : [])]); }
 // slide the view across the island (screen pixels), whichever way it's turned
 function magicPan(dx,dy){ const M=magicMode; if (!M) return; const k=M.dist/innerHeight*1.5, c=Math.cos(M.yaw||0), s=Math.sin(M.yaw||0);
   M.camT.x-=(c*dx+s*dy)*k; M.camT.z+=(s*dx-c*dy)*k; const r=60*SC; M.camT.x=clamp(M.camT.x,Math.min(-r,HG.x0+6),Math.max(r,HG.x0+HG.nx*HG.step-6)); M.camT.z=clamp(M.camT.z,Math.min(-r,HG.z0+6),Math.max(r,HG.z0+HG.nz*HG.step-6));   // v1.58 out over the far shore too
@@ -13122,7 +13255,8 @@ const RACE = createRaces({ player, remotes, BOOT, toast, dialog, dialogOpen:()=>
    the scene matches without a reload. Furniture, dropped items, plants, stumps, felled trees, fruit and gardens update
    right away (things that didn't change keep their objects, so nothing flickers). Buildings (house, shops, museum,
    town) wait until you're outdoors, and everything waits while you're placing, building or casting.
-   Terrain and spell changes (terra, magic) are saved but only drawn after the next load. */
+   v1.163 reshaped land, presets, painted paths and footbridges (terra) are drawn live too; buildings Wendell moved and
+   other spell changes (magic) are saved but only drawn after the next load. */
 const syncPend=new Set(); let syncTimer=null;
 function applyWorld(keys){ for (const k of keys) syncPend.add(k); runWorldSync(); }
 function runWorldSync(){
@@ -13144,7 +13278,8 @@ function runWorldSync(){
   if (has('cut')){ for (const t of trees) if (!t.removed && !t.rec && S.cut[t.key]==='gone') t.remove(); done('cut'); }
   if (has('fruitPicked')){ for (const e of ents) if (e instanceof Tree && !e.removed) e.refresh(); done('fruitPicked'); }
   if (has('gardens') || has('fences')){ rebuildGardens(); done('gardens'); done('fences'); }
-  for (const k of ['terra','magic','layout','gen','seed','refLamps','island','nativeFruit','house','fund','mentor']) done(k);   // data only, or drawn on next load
+  if (has('terra')){ if (cine || LAND_ANIM) return later(); liveFromSave(); done('terra'); }   // v1.163 reshaped land, presets, painted paths and footbridges are drawn live (moved buildings wait for the next load)
+  for (const k of ['magic','layout','gen','seed','refLamps','island','nativeFruit','house','fund','mentor']) done(k);   // data only, or drawn on next load
   if (has('story') || has('reef')){ refreshNurseryTank(); spawnRowboat(); refreshWorkshop(); refreshStory2(); done('story'); done('reef'); } done('pinesCut');   // v1.37
   if (syncPend.size){   // buildings: only from outdoors
     if (World.inside) return later();
@@ -13155,7 +13290,7 @@ function runWorldSync(){
     syncPend.clear();
   }
 }
-window.__game = { v113:{ HOLI, refreshPlazaMid, buildPlaza, festDay, festOn, festLevel, eventTalk, holidayShelf, holidayPresent, holidayGift, refreshFest, get plazaMid(){ return plazaMid; } }, v140:EN.dev, v140b:BN.dev, v123:{ toolPitch, pitchTool, buyTool, talkShop, get storeVisit(){ return storeVisit; } }, v120:{ track, checkAch, achValue, grantWear, ownsWear, openAchievements, makeFavor, rollFavors, favorChoices, npcOf, clothesStock, wardrobeOwned, get Q(){ return Q; } }, party:PARTY, race:RACE, v119:{ tierPick, openChest, townCap:()=>townCap() }, v13:{ shopStock:w=>shopStock(w), learnPlan, rareRoll, knowsPlan, unfoundPlans, stockWeight, RARE_WORK, GroundItem, ShopItem, Furniture }, v1:{ scene, camera, OUT, updateSky, updateHUD, snowPass, SNOW_U, townNewDay, applyTown, talkHall, openHallPanel, buildPlaza, refreshStoreItems, buildStoreAll, buildShop, buildMuseumAll, spawnExhibits, mentorMoment, teachWoodworking, openCraft, doCook, nearStation, toggleSled, setSled, get sledding(){ return sledding; }, sledV, eatFood, Plant, fullBagCatch, KB, landRule, terraLand, LAMPS:()=>LAMPS, hasUpstairs, ShopItem, Stairs, get exhibits(){ return exhibits; }, onDisplay, museumNeeds, museumExpand, museumFitState, get museumTanks(){ return [...museumTanks, ...wingTanks.fish, ...wingTanks.bug]; }, wingTanks, loadWing, museumGo, MUSEUM_ROOMS, museumQ:()=>[exhibitQ.length, exhibitJob], renderer, nearestEnt:()=>nearestEnt(), doAction:()=>doAction(), openTankView, closeTankView, get tankView(){ return tankView; }, KEEPOUT, dayKeyOf, World, startPlacing, checkPlace, get placing(){ return placing; }, FX, homeStock, buyHome, draftUnowned, get homeRack(){ return homeRack; }, openShop, openBuild:(o)=>openBuild(o), closeBuild, get buildMode(){ return buildMode; }, ents, Tree, Stump, Weed, Bug, bugs, player, interact, layoutBar, pickNote, itemToast, reel, Fishing, fishes, spawnFish, WU, relayout, enterRoom:(id)=>enterRoom(id), trees }, get S(){ return S; }, dbg:{ setCine:(c)=>{ cine=c; }, showChoices:(t,c)=>showChoices(t,c), dialog:(...a)=>dialog(...a), setRiding:(v)=>setRiding(v), enterRoom:(id)=>enterRoom(id), openBuild:()=>openBuild(), rooms:()=>Object.keys(ROOMS), get yaw(){ return camYaw; }, set yaw(v){ camYaw=v; }, get riding(){ return riding; }, get snow(){ return SNOW_U.value; }, setWeather:(w)=>{ weatherOverride=w; World.weather=w; snowT=0; }, get dlg(){ return !!dlgState; } }, walkable, blocked, groundY, launchRag, ragdolls, swing, meBody, refreshPortals, portalArches, get portalEnt(){ return portalEnt; }, enterRoom, PLACES, net:{ party:(id,d)=>{ if (d && d.tree) treeNet(id, d.tree); else if (d && d.cc) CATCH.onNet(id,d); else if (d && typeof d.k==='string' && d.k.slice(0,2)==='R:') RACE.onNet(id,d); else PARTY.onNet(id,d); }, trip:(id,name,d)=>onTripNet(id,name,d), bonked, visibleRemotes:()=>[...remotes.values()].filter(r=>r.obj.visible).map(r=>[r.name,+r.pos.x.toFixed(1),+r.pos.z.toFixed(1)]), remoteUpsert, remotePos, remoteLeave, remoteEmote, playerState, setInventory, toast:(m)=>toast(m), updateHUD:()=>updateHUD(), get started(){ return started; } }, ITEMS, itemThumb:(id)=>thumb(id), layoutInfo:()=>({ id:LAYOUT_ID, PLACES, PATHS, LOT, rects:RECTS.map(r=>r.slice(0,4)), lot:lotRect() }), terrainH:(x,z)=>rawHeight(x,z), terrainSlope:(x,z)=>hillSlope(x,z), interact, spawnBug:(id,x,z)=>new Bug(id,x,z), tapOdds:()=>Object.fromEntries(Object.keys(TAP_BASE).map(k=>[k, +tapChance({rarity:k}).toFixed(2)])), placingObj:()=>placing&&placing.m, toScreen:v=>{ const p=v.clone().project(camera); return [(p.x*0.5+0.5)*innerWidth, (-p.y*0.5+0.5)*innerHeight]; }, rebuildHome:()=>{ buildPlayerHouse(); rebuildHomeRoom(); }, openBuild, closeBuild, get buildMode(){ return buildMode; }, talkShop, openDonate, talkCurator, spawnMossby, onFelled, findPath, startPlacing, LOT, RECTS, shopEnts, museumEnt, houseEnt:()=>houseEnt, Time, player, ents, ITEMS, residents, World, ROOMS, goTo, handleTap, doAction, updateSky, rollDay, spawnDaily, castAt, Fishing, fishes, bugs, openBag, openBook, openShop, openBoard, openMenu, openCraft, doCraft, WOODWORK, enterRoom, exitRoom, equip, startLayout, endLayout, trees, applyControls, magic:{ startMagic, endMagic, landTap, magicPlace, castMagic, get mode(){ return magicMode; }, raiseTower, talkWizard, drinkPotion, potionOn, luckW, rollFavors, Q, favorChoices, findTowerSpot, get tower(){ return towerEnt; }, PLACES, TERRA, FALLS } };
+window.__game = { v113:{ HOLI, refreshPlazaMid, buildPlaza, festDay, festOn, festLevel, eventTalk, holidayShelf, holidayPresent, holidayGift, refreshFest, get plazaMid(){ return plazaMid; } }, v140:EN.dev, v140b:BN.dev, v123:{ toolPitch, pitchTool, buyTool, talkShop, get storeVisit(){ return storeVisit; } }, v120:{ track, checkAch, achValue, grantWear, ownsWear, openAchievements, makeFavor, rollFavors, favorChoices, npcOf, clothesStock, wardrobeOwned, get Q(){ return Q; } }, party:PARTY, race:RACE, v119:{ tierPick, openChest, townCap:()=>townCap() }, v13:{ shopStock:w=>shopStock(w), learnPlan, rareRoll, knowsPlan, unfoundPlans, stockWeight, RARE_WORK, GroundItem, ShopItem, Furniture }, v1:{ scene, camera, OUT, updateSky, updateHUD, snowPass, SNOW_U, townNewDay, applyTown, talkHall, openHallPanel, buildPlaza, refreshStoreItems, buildStoreAll, buildShop, buildMuseumAll, spawnExhibits, mentorMoment, teachWoodworking, openCraft, doCook, nearStation, toggleSled, setSled, get sledding(){ return sledding; }, sledV, eatFood, Plant, fullBagCatch, KB, landRule, terraLand, LAMPS:()=>LAMPS, hasUpstairs, ShopItem, Stairs, get exhibits(){ return exhibits; }, onDisplay, museumNeeds, museumExpand, museumFitState, get museumTanks(){ return [...museumTanks, ...wingTanks.fish, ...wingTanks.bug]; }, wingTanks, loadWing, museumGo, MUSEUM_ROOMS, museumQ:()=>[exhibitQ.length, exhibitJob], renderer, nearestEnt:()=>nearestEnt(), doAction:()=>doAction(), openTankView, closeTankView, get tankView(){ return tankView; }, KEEPOUT, dayKeyOf, World, startPlacing, checkPlace, get placing(){ return placing; }, FX, homeStock, buyHome, draftUnowned, get homeRack(){ return homeRack; }, openShop, openBuild:(o)=>openBuild(o), closeBuild, get buildMode(){ return buildMode; }, ents, Tree, Stump, Weed, Bug, bugs, player, interact, layoutBar, pickNote, itemToast, reel, Fishing, fishes, spawnFish, WU, relayout, enterRoom:(id)=>enterRoom(id), trees }, get S(){ return S; }, dbg:{ setCine:(c)=>{ cine=c; }, showChoices:(t,c)=>showChoices(t,c), dialog:(...a)=>dialog(...a), setRiding:(v)=>setRiding(v), enterRoom:(id)=>enterRoom(id), openBuild:()=>openBuild(), rooms:()=>Object.keys(ROOMS), get yaw(){ return camYaw; }, set yaw(v){ camYaw=v; }, get riding(){ return riding; }, get snow(){ return SNOW_U.value; }, setWeather:(w)=>{ weatherOverride=w; World.weather=w; snowT=0; }, get dlg(){ return !!dlgState; } }, walkable, blocked, groundY, launchRag, ragdolls, swing, meBody, refreshPortals, portalArches, get portalEnt(){ return portalEnt; }, enterRoom, PLACES, net:{ party:(id,d)=>{ if (d && d.tree) treeNet(id, d.tree); else if (d && d.terra) terraNet(id, d.terra); else if (d && d.cc) CATCH.onNet(id,d); else if (d && typeof d.k==='string' && d.k.slice(0,2)==='R:') RACE.onNet(id,d); else PARTY.onNet(id,d); }, trip:(id,name,d)=>onTripNet(id,name,d), bonked, visibleRemotes:()=>[...remotes.values()].filter(r=>r.obj.visible).map(r=>[r.name,+r.pos.x.toFixed(1),+r.pos.z.toFixed(1)]), remoteUpsert, remotePos, remoteLeave, remoteEmote, playerState, setInventory, toast:(m)=>toast(m), updateHUD:()=>updateHUD(), get started(){ return started; } }, ITEMS, itemThumb:(id)=>thumb(id), layoutInfo:()=>({ id:LAYOUT_ID, PLACES, PATHS, LOT, rects:RECTS.map(r=>r.slice(0,4)), lot:lotRect() }), terrainH:(x,z)=>rawHeight(x,z), terrainSlope:(x,z)=>hillSlope(x,z), interact, spawnBug:(id,x,z)=>new Bug(id,x,z), tapOdds:()=>Object.fromEntries(Object.keys(TAP_BASE).map(k=>[k, +tapChance({rarity:k}).toFixed(2)])), placingObj:()=>placing&&placing.m, toScreen:v=>{ const p=v.clone().project(camera); return [(p.x*0.5+0.5)*innerWidth, (-p.y*0.5+0.5)*innerHeight]; }, rebuildHome:()=>{ buildPlayerHouse(); rebuildHomeRoom(); }, openBuild, closeBuild, get buildMode(){ return buildMode; }, talkShop, openDonate, talkCurator, spawnMossby, onFelled, findPath, startPlacing, LOT, RECTS, shopEnts, museumEnt, houseEnt:()=>houseEnt, Time, player, ents, ITEMS, residents, World, ROOMS, goTo, handleTap, doAction, updateSky, rollDay, spawnDaily, castAt, Fishing, fishes, bugs, openBag, openBook, openShop, openBoard, openMenu, openCraft, doCraft, WOODWORK, enterRoom, exitRoom, equip, startLayout, endLayout, trees, applyControls, magic:{ startMagic, endMagic, landTap, magicPlace, castMagic, get mode(){ return magicMode; }, raiseTower, talkWizard, drinkPotion, potionOn, luckW, rollFavors, Q, favorChoices, findTowerSpot, get tower(){ return towerEnt; }, PLACES, TERRA, FALLS } };
 window.__game.net.applyWorld = applyWorld;
 window.__game.landEdit = { get M(){ return magicMode; }, landPreview, buildRaisedWater, natKind, isWetSquare, pendCost, isleRegen, islePatch, isleEd, loadIsle:I=>loadIsle(I,true), refreshFalls, landRule, landTap, strokeStart, strokePaint, strokeEnd, strokeDrop, landUndo, landClear, landCancel, setShowPlan, landFlush, castMagic, reachCheck, landCutOff, planBridges, strandedNow, previewRestore, TBR, get TBR0(){ return TBR0; }, fromIndoors, backInside, terrainHeights, get TV(){ return TV; }, TERRA, HG, terrain, magicPan, magicKeys, renderViewBar, groundAtScreen, get viewBar(){ return viewBar; }, WL_G, get WL_FALLS(){ return WL_FALLS; }, wlAt, wlTop, buildRaisedWater, TERRA_UP, get camLift(){ return camLift; }, get camPull(){ return camPull; }, asideSpot, drowned, structGroups, get DECKS(){ return DECKS; }, deckAt, DECK_G, buildDecks, homeProblem, hillSlope, blocked, inRects, inLotZone, gardenAtXZ, PC, featView, featInfo, presetMove, presetTap, presetSet, presetTurn, presetPlace, presetRemove, presetWhy, featHit, planKeys, planSize, featPlanCost, featWetKeys, landToolPick, FEATS, get FV(){ return FV; }, get FEAT_FALLS(){ return FEAT_FALLS; }, FEAT_G, featAt, walkable, isFishWater, waterType, rawHeight, groundY, asideList, asideCount, LAND_PRICES };   // v1.136 tests (v1.145 raised water, taller hills)
 window.__game.mailbox = { refresh:()=>refreshMail(), open:()=>openMailbox(), get mail(){ return netMail; }, get ent(){ return mailEnt; }, get pkg(){ return pkgEnt; } };

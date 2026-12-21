@@ -1760,6 +1760,10 @@ const islandFlowers = () => islandFlowerPool(S.seed);
 // Fences you can't walk through. Every side that has a fence piece is a segment; the gate is left open.
 var FENCE_SEGS=[], moverFrom=null;
 function fenceDist(x,z,s){ const [x1,z1,x2,z2]=s, dx=x2-x1, dz=z2-z1, t=Math.max(0,Math.min(1,((x-x1)*dx+(z-z1)*dz)/(dx*dx+dz*dz))); return Math.hypot(x-x1-dx*t, z-z1-dz*t); }
+// v1.161 does the straight line a to b pass through a fence?
+function fenceCross(ax,az,bx,bz){ const cr=(px,pz,qx,qz,rx,rz)=>(qx-px)*(rz-pz)-(qz-pz)*(rx-px);
+  for (const s of FENCE_SEGS){ const d1=cr(ax,az,bx,bz,s[0],s[1]), d2=cr(ax,az,bx,bz,s[2],s[3]), d3=cr(s[0],s[1],s[2],s[3],ax,az), d4=cr(s[0],s[1],s[2],s[3],bx,bz);
+    if (d1*d2<0 && d3*d4<0) return true; } return false; }
 function fenceHit(x,z,r){ for (const s of FENCE_SEGS){ if (x<Math.min(s[0],s[2])-r-0.1 || x>Math.max(s[0],s[2])+r+0.1 || z<Math.min(s[1],s[3])-r-0.1 || z>Math.max(s[1],s[3])+r+0.1) continue;
   const d=fenceDist(x,z,s); if (d>=r) continue; if (moverFrom){ const d0=fenceDist(moverFrom.x,moverFrom.z,s); if (d0<r && d>=d0) continue; }   // already touching it: you can always step away
   return true; } return false; }
@@ -12081,30 +12085,46 @@ const PCELL=0.45, PR=0.37;
 function planPath(){ const t=player.target, e=player.targetEnt; if(!t) return;
   const goalR = e ? Math.max(0.35, e.reach-0.3) : 0.3;
   player.path = findPath(player.pos.x, player.pos.z, t.x, t.z, goalR, e); player.pathI=0; player.pathFor=t.clone(); }
-function findPath(sx,sz,gx,gz,goalR,ent){
-  const pad=7, x0=Math.min(sx,gx)-pad, z0=Math.min(sz,gz)-pad, x1=Math.max(sx,gx)+pad, z1=Math.max(sz,gz)+pad;
-  const W=Math.ceil((x1-x0)/PCELL), H=Math.ceil((z1-z0)/PCELL); if (W*H>70000) return null;
+/* v1.161 fences count as walls here too (the walking code always bumped into them, so a route straight through a garden fence
+   got you stuck and the fruit round skipped the tree). If nothing is found close by, look again further out, so a way round to
+   the gate is found. */
+function findPath(sx,sz,gx,gz,goalR,ent){ const mf=moverFrom; moverFrom=null;
+  // a gap only a little wider than you (a garden gate onto a narrow strip) can fall between the grid's squares, so each try is
+  // made twice, the second time with the grid shifted half a square, and last of all on a finer grid
+  // the wider tries cost more, so they aren't repeated for the same thing within 3 s (a bug out of reach is re-planned twice a second)
+  try { const h=PCELL/2, p=findPath0(sx,sz,gx,gz,goalR,ent,7,14000,0) || findPath0(sx,sz,gx,gz,goalR,ent,7,14000,h); if (p) return p;
+    const now=performance.now(); if (ent && pathGaveUp.e===ent && now-pathGaveUp.t<3000) return null;
+    const q=findPath0(sx,sz,gx,gz,goalR,ent,18,40000,0) || findPath0(sx,sz,gx,gz,goalR,ent,18,40000,h) || findPath0(sx,sz,gx,gz,goalR,ent,18,80000,0,0.3);
+    if (!q){ pathGaveUp.e=ent; pathGaveUp.t=now; } return q; } finally { moverFrom=mf; } }
+const pathGaveUp={ e:null, t:0 };
+function findPath0(sx,sz,gx,gz,goalR,ent,pad,maxN,off,CELL=PCELL){
+  const x0=Math.min(sx,gx)-pad-off, z0=Math.min(sz,gz)-pad-off, x1=Math.max(sx,gx)+pad, z1=Math.max(sz,gz)+pad;
+  const W=Math.ceil((x1-x0)/CELL), H=Math.ceil((z1-z0)/CELL); if (W*H>70000) return null;
   const sol=ents.filter(e=>e.solid && !e.removed && e.pos.x>x0-4 && e.pos.x<x1+4 && e.pos.z>z0-4 && e.pos.z<z1+4 && !(e instanceof Resident) && e!==ent);
   if (ent && ent.solid) sol.push(ent);
-  const st=new Uint8Array(W*H); const cx=i=>x0+(i+0.5)*PCELL, cz=j=>z0+(j+0.5)*PCELL;
-  const free=(i,j)=>{ if(i<0||j<0||i>=W||j>=H) return false; const k=j*W+i; if(!st[k]){ const x=cx(i), z=cz(j); let ok=walkable(x,z) && !inRects(x,z,PR);
-      if(ok) for(const e of sol){ const dx=x-e.pos.x, dz=z-e.pos.z; const rr=e.r+PR; if(dx*dx+dz*dz<rr*rr){ ok=false; break; } } st[k]=ok?1:2; } return st[k]===1; };
-  const si=clamp(Math.floor((sx-x0)/PCELL),0,W-1), sj=clamp(Math.floor((sz-z0)/PCELL),0,H-1); st[sj*W+si]=1;
-  let gr=goalR; const gi=Math.floor((gx-x0)/PCELL), gj=Math.floor((gz-z0)/PCELL); if (!ent && !free(gi,gj)) gr=1.3;
+  const st=new Uint8Array(W*H); const cx=i=>x0+(i+0.5)*CELL, cz=j=>z0+(j+0.5)*CELL;
+  const free=(i,j)=>{ if(i<0||j<0||i>=W||j>=H) return false; const k=j*W+i; if(!st[k]){ const x=cx(i), z=cz(j); let ok=walkable(x,z) && !inRects(x,z,PR) && !(FENCE_SEGS.length && fenceHit(x,z,PR));
+      if(ok) for(const e of sol){ const dx=x-e.pos.x, dz=z-e.pos.z; const rr=e.r+PR; if(dx*dx+dz*dz<rr*rr){ ok=false; break; } }
+      if(!ok && Math.hypot(x-sx,z-sz)<0.8) ok=nearStart(x,z);   // v1.161 standing right up against a fence: you can still step away, so the cells around you are open
+      st[k]=ok?1:2; } return st[k]===1; };
+  // (walking lets you slide along a fence you're touching, but not past anything else closer than your own width, 0.35)
+  const nearStart=(x,z)=>{ const r=0.35; if (!walkable(x,z) || inRects(x,z,r) || (FENCE_SEGS.length && (fenceHit(x,z,0.12) || fenceCross(sx,sz,x,z)))) return false; for(const e of sol){ const rr=e.r+r; if((x-e.pos.x)**2+(z-e.pos.z)**2<rr*rr) return false; } return true; };
+  const si=clamp(Math.floor((sx-x0)/CELL),0,W-1), sj=clamp(Math.floor((sz-z0)/CELL),0,H-1); st[sj*W+si]=1;
+  let gr=goalR; const gi=Math.floor((gx-x0)/CELL), gj=Math.floor((gz-z0)/CELL); if (!ent && !free(gi,gj)) gr=1.3;
   const hd=(i,j)=>Math.max(0, Math.hypot(cx(i)-gx, cz(j)-gz)-gr);
   const g=new Float32Array(W*H).fill(1e9), from=new Int32Array(W*H).fill(-1), closed=new Uint8Array(W*H);
   const heap=[]; const push=(k,f)=>{ heap.push([f,k]); let i=heap.length-1; while(i>0){ const p=(i-1)>>1; if(heap[p][0]<=heap[i][0]) break; [heap[p],heap[i]]=[heap[i],heap[p]]; i=p; } };
   const pop=()=>{ const top=heap[0], last=heap.pop(); if(heap.length){ heap[0]=last; let i=0; for(;;){ const l=i*2+1, r=l+1; let m=i; if(l<heap.length&&heap[l][0]<heap[m][0]) m=l; if(r<heap.length&&heap[r][0]<heap[m][0]) m=r; if(m===i) break; [heap[m],heap[i]]=[heap[i],heap[m]]; i=m; } } return top; };
   const s0=sj*W+si; g[s0]=0; push(s0,hd(si,sj)); let goal=-1, n=0;
   const NB=[[1,0,1],[-1,0,1],[0,1,1],[0,-1,1],[1,1,1.414],[1,-1,1.414],[-1,1,1.414],[-1,-1,1.414]];
-  while (heap.length && n++<14000){ const [,k]=pop(); if(closed[k]) continue; closed[k]=1; const i=k%W, j=(k-i)/W;
+  while (heap.length && n++<maxN){ const [,k]=pop(); if(closed[k]) continue; closed[k]=1; const i=k%W, j=(k-i)/W;
     if (hd(i,j)<=0 && (k===s0 || free(i,j))){ goal=k; break; }
-    for (const [di,dj,c] of NB){ const ni=i+di, nj=j+dj; if(!free(ni,nj)) continue; if(di&&dj && (!free(i+di,j)||!free(i,j+dj))) continue; const nk=nj*W+ni; if(closed[nk]) continue; const ng=g[k]+c*PCELL; if(ng<g[nk]){ g[nk]=ng; from[nk]=k; push(nk, ng+hd(ni,nj)); } } }
+    for (const [di,dj,c] of NB){ const ni=i+di, nj=j+dj; if(!free(ni,nj)) continue; if(di&&dj && (!free(i+di,j)||!free(i,j+dj))) continue; const nk=nj*W+ni; if(closed[nk]) continue; const ng=g[k]+c*CELL; if(ng<g[nk]){ g[nk]=ng; from[nk]=k; push(nk, ng+hd(ni,nj)); } } }
   if (goal<0) return null;
   const pts=[]; for(let k=goal;k>=0;k=from[k]){ const i=k%W, j=(k-i)/W; pts.push([cx(i),cz(j)]); } pts.reverse(); pts[0]=[sx,sz];
   if (!ent && gr<1) pts[pts.length-1]=[gx,gz];
   // straighten: keep only the waypoints needed to stay clear
-  const clear=(a,b)=>{ const L=Math.hypot(b[0]-a[0],b[1]-a[1]), n=Math.ceil(L/0.18); for(let s=1;s<n;s++){ const x=a[0]+(b[0]-a[0])*s/n, z=a[1]+(b[1]-a[1])*s/n; if(!free(Math.floor((x-x0)/PCELL), Math.floor((z-z0)/PCELL))) return false; } return true; };
+  const clear=(a,b)=>{ if (FENCE_SEGS.length && fenceCross(a[0],a[1],b[0],b[1])) return false; const L=Math.hypot(b[0]-a[0],b[1]-a[1]), n=Math.ceil(L/0.18); for(let s=1;s<n;s++){ const x=a[0]+(b[0]-a[0])*s/n, z=a[1]+(b[1]-a[1])*s/n; if(!free(Math.floor((x-x0)/CELL), Math.floor((z-z0)/CELL))) return false; } return true; };
   const out=[]; let a=0; while (a<pts.length-1){ let b=pts.length-1; while (b>a+1 && !clear(pts[a],pts[b])) b--; out.push(pts[b]); a=b; }
   return out;
 }
@@ -12228,12 +12248,14 @@ const PNC = (()=>{
     goTo(it.e.pos, it.e, it.cb); chip(); }
   // the fruit round: one tree at a time, always the nearest one left with fruit, until there are none
   const roundOk = (R,e) => R.kind==='fruit' ? hasFruit(e) && !R.done.has(e) : sweepOk(e,R);
+  // v1.161 couldn't get there (an islander in a narrow gap, say): it's tried once more when the round comes back round, then left
+  function skipOnce(R,e){ const T=(R.retried=R.retried||new Set()); if (T.has(e)) { R.done.add(e); return; } T.add(e); R.done.delete(e); R.got=Math.max(0,R.got-1); }
   function refill(R){ const list = R.kind==='fruit' ? fruitTrees().filter(e=>!R.done.has(e)) : gather(R, player.pos); R.pending=planTour(list, player.pos); return R.pending.length; }
   function nextOf(R){ if (!R.pending) refill(R);
     for (let k=0;k<2;k++){ while (R.pending.length){ const e=R.pending.shift(); if (roundOk(R,e)) return e; } if (!refill(R)) return null; }
     return null; }
   function tick(dt){ if (!(Q.length||cur)) return;
-    if (cur){ if (!cur.arrived && player.cb!==cur.cb){ if (cur.parent) cur.parent.done.add(cur.e); if (cur.batch) cur.batch.skipped++; cur=null; chip(); }   // couldn't get there: skip it
+    if (cur){ if (!cur.arrived && player.cb!==cur.cb){ if (cur.parent) skipOnce(cur.parent, cur.e); if (cur.batch) cur.batch.skipped++; cur=null; chip(); }   // couldn't get there: skip it
       return; }
     if (busy() || player.target) return; wait-=dt; if (wait>0) return;
     while (Q.length && !Q[0].round && Q[0].e.removed){ const x=Q.shift(); if (x.batch){ x.batch.skipped++; if (!Q.some(q=>q.batch===x.batch)) finishBatch(x.batch); } }

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Vinatix - Games for Web and Mobile</title>
-<meta name="description" content="Vinatix makes small, cozy games you can play in your browser on phone or computer. Play Driftwood Isle, Splash Par and Block Drop.">
+<meta name="description" content="Vinatix makes small, cozy games you can play in your browser on phone or computer. Play Driftwood Isle, Splash Par, Block Drop and Doodle Ragdoll Party.">
 <link rel="canonical" href="https://vinatix.com/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Vinatix">
@@ -41,10 +41,14 @@ h2{font-family:'Fredoka',system-ui,sans-serif;font-weight:600;font-size:22px;mar
 .dw .art{background:linear-gradient(180deg,#9fd8e8 0%,#c9ecf2 62%,#f3dfb5 62%)}
 .sp .art{background:linear-gradient(180deg,#bfe6ff 0%,#dff3ff 58%,#8fd17a 58%)}
 .bd .art{background:linear-gradient(180deg,#f3e6cf 0%,#fbf4e6 100%)}
+.rp .art{background:linear-gradient(180deg,#2b2238 0%,#4a3b63 74%,#7fd6c2 74%)}
 .body{padding:18px 20px 20px;display:flex;flex-direction:column;flex:1}
 .body h3{font-family:'Fredoka',system-ui,sans-serif;font-weight:600;font-size:22px;margin:0 0 6px}
 .body p{margin:0 0 16px;color:var(--soft)}
 .play{margin-top:auto;align-self:flex-start;background:var(--accent);color:#fff;font-weight:700;padding:9px 18px;border-radius:999px}
+.modes{margin-top:auto;display:flex;flex-wrap:wrap;gap:10px}
+.modes .play{margin:0;text-decoration:none}
+.play.alt{background:transparent;color:var(--accent);box-shadow:inset 0 0 0 2px var(--accent)}
 .extra{margin-top:10px;font-size:14px;color:var(--soft)}
 footer{border-top:1px solid var(--line);padding:22px 0 34px;font-size:14px;color:var(--soft)}
 </style>
@@ -89,6 +93,16 @@ footer{border-top:1px solid var(--line);padding:22px 0 34px;font-size:14px;color
             <span class="play">Play now</span>
           </div>
         </a>
+      </div>
+      <div>
+        <div class="game rp">
+          <div class="art" aria-hidden="true"><svg viewBox="0 0 96 96" fill="none" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"><g stroke="#ffb52e"><circle cx="28" cy="34" r="9"/><path d="M28 43v22M28 65l-10 18M28 65l10 18M28 50L12 40M28 50l15-9"/></g><g stroke="#ff6b6b" transform="rotate(68 68 36)"><circle cx="68" cy="16" r="9"/><path d="M68 25v20M68 45l-12 14M68 45l14 11M68 31l-15 4M68 31l14-9"/></g></svg></div>
+          <div class="body">
+            <h3>Doodle Ragdoll Party</h3>
+            <p>Draw a guy on your phone and throw your friends around the room. Play live with friends, or try any game in the demo against computer players.</p>
+            <div class="modes"><a class="play" href="/party/">Live mode</a><a class="play alt" href="/party/demo/">Demo mode</a></div>
+          </div>
+        </div>
       </div>
     </div>
   </section>

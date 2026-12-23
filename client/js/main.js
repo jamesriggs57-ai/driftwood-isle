@@ -7692,7 +7692,7 @@ function liveRegen(box, o={}){ LIVE_ON=true;
 // a wild tree or rock that can't stand here any more (in water, off the land, on a cliff)
 const liveDrops = (x,z) => terraWet(x,z)>0 || !!wlAt(x,z) || !walkable(x,z) || hillSlope(x,z)>1.5;
 // k: how far the move has got (1: all the way; a hand spell's spring goes a little past 1 on the way). fin: this is the last call
-// for this move, so the new heights are kept and wild trees and rocks that can't stay go. v1.165 only the last call keeps them:
+// for this move, so the new heights are kept and wild trees and rocks that can't stay go. v1.164 only the last call keeps them:
 // the spell's frames used to keep them every frame k reached 1, so grass, trees and lamps climbed (or sank) again each frame.
 function liveObjects(snap, k=1, fin=true){
   for (const [e, g0] of snap.ents){ if (e.removed) continue; const dy=(groundY(e.pos.x, e.pos.z)-g0)*k;

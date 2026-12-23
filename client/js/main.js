@@ -7760,7 +7760,7 @@ function liveFromSave(){
 const TERRA_FIELDS = ['d','w','L','b','wl'];
 function liveNetPut(d){ if (!d || typeof d!=='object') return;
   if (d.c && typeof d.c==='object') for (const [k,v] of Object.entries(d.c)){ if (!/^-?\d+,-?\d+$/.test(k)) continue;
-    if (v===null){ delete TERRA[k]; continue; } if (!v || typeof v!=='object') continue; const c={}; for (const f of TERRA_FIELDS) if (Number.isInteger(v[f]) && v[f]!==0 && Math.abs(v[f])<=40) c[f]=v[f]; if (Object.keys(c).length) TERRA[k]=c; else delete TERRA[k]; }
+    if (v===null){ delete TERRA[k]; continue; } if (!v || typeof v!=='object') continue; const c={}; for (const f of TERRA_FIELDS) if (Number.isInteger(v[f]) && v[f]!==0 && Math.abs(v[f])<=999) c[f]=v[f]; if (Object.keys(c).length) TERRA[k]=c; else delete TERRA[k]; }   // v1.166 hand spells have no height limit (999 only turns away junk; it was 40)
   if (d.p && typeof d.p==='object'){ const P=S.terra.paths||(S.terra.paths={}); for (const [k,v] of Object.entries(d.p)){ if (!/^-?\d+,-?\d+$/.test(k)) continue; if (v===1 || v===-1) P[k]=v; else delete P[k]; } } }
 function terraNet(id, d){ if (TRIP) return; liveNetQ.push(d); applyWorld(['terra']); }
 // send a hand spell's squares to everyone here
@@ -7770,11 +7770,12 @@ function terraSend(c, p){ if (TRIP || !BOOT.sendLive) return; const d={}; if (c)
    v1.163 HAND SPELLS. Wendell teaches three spells, one at a time, each for one small thing (Change the island > Small job).
    Once learned they're yours: pull out the spell book like the watering can and change the island square by square
    (2.5 m squares, the same grid as Wendell's own work), for free, with no reload:
-     Raise and Lower: one terrace up or down per cast, up to 6 up and 4 down from where the square started (Wendell goes higher)
+     Raise and Lower: one terrace up or down per cast, as high as you like and down to the lowest ground (v1.166: no limit)
      Paths: paint packed-dirt paths with stones, or erase them (the island's own paths too)
      Water: dig a pond or river square, or fill one you dug back in
-   They leave the island's own river and pond, the shore, the waterfall, bridges, the dock and its lane, buildings, doors
-   and the plaza alone, and they don't do Wendell's big jobs: moving buildings, new land out of the sea, sending land back.
+   They leave the island's own river and pond, the open sea, bridges, the dock and its lane, buildings, doors and the plaza
+   alone (v1.166 the shore and the waterfall are yours to shape), and they don't do Wendell's big jobs: moving buildings,
+   new land out of the sea, sending land back.
    The spells you know go with you (S.spells: { k: learned, u: casts of each, m: the spell in hand }).
    ===================================================================== */
 const SPELLS = [
@@ -7784,7 +7785,7 @@ const SPELLS = [
 const SPELL_MODE = { raise:'Raise', lower:'Lower', path:'Path', unpath:'Erase path', dig:'Dig water', fill:'Fill in' };
 const SPELL_OF = { raise:'land', lower:'land', path:'path', unpath:'path', dig:'water', fill:'water' };
 const SPELL_NEXT = 10;          // casts of one spell before Wendell will teach the next
-const HAND_UP = 6, HAND_DOWN = 4, HAND_REACH = 6.5, SPILL_MAX = 4;
+const HAND_REACH = 6.5, SPILL_MAX = 4;   // v1.166 no height limit (it was 6 terraces up and 4 down)
 const spellSt = () => (S.spells && typeof S.spells==='object') ? S.spells : (S.spells={ k:{}, u:{} });
 const knowsSpell = id => !!(spellSt().k||{})[id];
 const anySpell = () => SPELLS.some(sp=>knowsSpell(sp.id));
@@ -7836,13 +7837,13 @@ const inSquare = (i,j,x,z,m=0) => x>i*TC-m && x<(i+1)*TC+m && z>j*TC-m && z<(j+1
 function handNoGo(i, j, mode){ const cx=(i+0.5)*TC, cz=(j+0.5)*TC, k=TFC.keyOf(i,j), cur=TERRA[k]||{}, path=mode==='path'||mode==='unpath';
   if (!cur.w) for (const [ox,oz] of [[0,0],[1,1],[-1,1],[1,-1],[-1,-1]]){ const nk=natKind(cx+ox, cz+oz); if (nk==='river' && (polyDist(cx+ox,cz+oz,RIVER)<(LAY.riverW||1.7)+1 || XW.some(W=>polyDist(cx+ox,cz+oz,W.pts)<W.w+1))) return 'That\'s the island\'s own river. Leave it be.';
     if (nk==='pond' && !(FALLS.length && inFallPool(cx+ox,cz+oz))) return 'That\'s the island\'s own pond. Leave it be.'; }
-  if (FALLS.some(F=>fallsKeys(F).has(k) || Math.hypot(cx-F.cx, cz-F.cz)<F.Rp+1)) return 'Leave the waterfall be.';
   if (cx>DOCK.x0-6 && Math.abs(cz-DOCK.z)<4.5) return 'Boats need the dock and the water by it.';
   for (const [ox,oz] of [[0,0],[1.1,1.1],[-1.1,1.1],[1.1,-1.1],[-1.1,-1.1]]) if (onOldBridge(cx+ox,cz+oz) || onBridge(cx+ox,cz+oz)) return 'A bridge stands there.';
   if (plazaD(cx,cz)<PLAZA_R+1.6) return 'Leave the plaza as it is.';
   if (inRects(cx,cz,path?0.2:1.2)) return 'That\'s right up against a building. Hand spells leave buildings be (Wendell can move one).';
   if (!path){ for (const g of structGroups()){ if (!g.core.has(k) && !(g.names[0]==='plaza' && g.keys.has(k))) continue; const nm=bldName(g.names[0]); return `That's ${nm}'s own ground, and hand spells leave buildings be. Wendell's big jobs can raise a building with its ground.`; } }
-  if (!cur.w && !cur.L && (wetShare(i,j)>0 || (rawHeight(cx,cz)<SAND_H && islandT(cx,cz)>0.8))) return 'That\'s the shore. Only Wendell works the land at the water\'s edge.';
+  // v1.166 the shore and the waterfall are yours to shape too. Only open sea stays Wendell's (new land out of the sea is a big job)
+  if (!cur.w && !cur.L && (mode==='raise' || mode==='lower') && isWetSquare(i,j) && natKind(cx,cz)==='sea') return mode==='raise' ? 'That\'s the open sea. Raising new land out of it is one of Wendell\'s big jobs.' : 'That\'s water already.';
   if (!path) for (const kk in (S.income||{})){ const I=S.income[kk]; if (I && Array.isArray(I.at) && Math.hypot(cx-I.at[0], cz-I.at[1]) < (kk==='boat'?7:3)+TC/2) return `${(INCOME[kk]||{}).who||'Someone'} works there. Wendell can move them first.`; }
   return ''; }
 // your things in a square (water would drown them): a word for the first one, or ''
@@ -7880,16 +7881,16 @@ function handRule(i, j, mode){ const k=TFC.keyOf(i,j), cx=(i+0.5)*TC, cz=(j+0.5)
   const nogo=handNoGo(i,j,mode); if (nogo) return { why:nogo };
   const put=c=>{ const o={}; for (const f of TERRA_FIELDS) if (c[f]) o[f]=c[f]; return { c:{ [k]:Object.keys(o).length?o:null } }; };
   if (mode==='raise'){ if (cur.w) return { why:'That\'s water. Fill it in first, with the Water spell.' }; if (cur.b){ delete cur.b; return put(cur); }
-    if ((cur.d||0)+1>HAND_UP) return { why:`That's as high as a hand spell goes: ${HAND_UP} terraces up. Wendell can take it higher.` };
     cur.d=(cur.d||0)+1; return put(cur); }
-  if (mode==='lower'){ if (cur.w) return { why:'That\'s water already.' }; if ((cur.d||0)<=-HAND_DOWN) return { why:`That's as low as a hand spell goes: ${HAND_DOWN} terraces down.` };
+  if (mode==='lower'){ if (cur.w) return { why:'That\'s water already.' };   // v1.166 no height limit either way: up as far as you like, down to the lowest ground
     const h=rawHeight(cx,cz); if ((cur.d||0)>0 || h>=TIER.off+0.25){ cur.d=(cur.d||0)-1; return put(cur); }
     if (!cur.b && h>LOW_H+0.15){ cur.b=1; return put(cur); }
     return { why:knowsSpell('water') ? 'That\'s as low as the land goes. The Water spell can dig it out.' : 'That\'s as low as the land goes.' }; }
-  if (mode==='path'){ if (cur.w || isWetSquare(i,j)) return { why:'Paths don\'t go on water.' }; if (P[k]===1) return { why:'That\'s a path already.' };
+  const pool=!cur.w && FALLS.length && inFallPool(cx,cz);   // v1.166 the waterfall's pool up top (its own water)
+  if (mode==='path'){ if (cur.w || isWetSquare(i,j) || pool) return { why:'Paths don\'t go on water.' }; if (P[k]===1) return { why:'That\'s a path already.' };
     if (P[k]===-1) return { p:{ [k]:null } }; if (polyDistPaths(cx,cz)<1.1) return { why:'That\'s a path already.' }; return { p:{ [k]:1 } }; }
   if (mode==='unpath'){ if (P[k]===1) return { p:{ [k]:null } }; if (P[k]!==-1 && polyDistPaths(cx,cz)<TC*0.75) return { p:{ [k]:-1 } }; return { why:'There\'s no path there.' }; }
-  if (mode==='dig'){ if (cur.w || isWetSquare(i,j)) return { why:'That\'s water already.' }; if (cur.L) return { why:'Wendell raised that land. Only he can send it back to the sea.' };
+  if (mode==='dig'){ if (cur.w || isWetSquare(i,j) || pool) return { why:'That\'s water already.' }; if (cur.L) return { why:'Wendell raised that land. Only he can send it back to the sea.' };
     if (inSquare(i,j,player.pos.x,player.pos.z,0.3)) return { why:'Step off that square first.' };
     const thing=handInWay(i,j); if (thing) return { why:`There's ${thing} in the way. Move it off that square first.` };
     const out={ c:{}, wet:true }, dig=(a,b)=>{ const kk=TFC.keyOf(a,b), c=Object.assign({}, TERRA[kk]||{}), wl=waterLevelAt(a,b); delete c.b; c.w=2; if (wl) c.wl=wl; else delete c.wl; out.c[kk]=c; return waterTopOf(wl); };
@@ -7919,7 +7920,10 @@ function castSpell(i, j, mode=spellMode()){ if (!canCast()){ noEdit(); return fa
   if (R.c && Object.keys(R.c).length) S.terra.cells=TERRA;
   if (R.wet){ const rm=[...Object.keys(R.c)]; S.plants=S.plants.filter(p=>!(p.wild && rm.some(k=>{ const [a,b]=TFC.cellOf(k); return inSquare(a,b,p.x,p.z,0.2); })));   // wild flowers and stumps there are washed away
     S.stumps=(S.stumps||[]).filter(p=>!rm.some(k=>{ const [a,b]=TFC.cellOf(k); return inSquare(a,b,p.x,p.z,0.2); })); }
+  const fb=FALLS.map(F=>!!F.broken);
   liveRegen(box, { noMesh:true });
+  if (FALLS.some((F,n)=>F.broken && !fb[n])) setTimeout(()=>toast('The waterfall stops while its pool or lip is changed. Put those squares back as they were and it runs again.'), 500);
+  else if (FALLS.some((F,n)=>!F.broken && fb[n])) setTimeout(()=>toast('The waterfall runs again.'), 500);
   const cx=(i+0.5)*TC, cz=(j+0.5)*TC;
   spellBusy++; LAND_ANIM++; player.act=0.4; stopMove(); player.face=Math.atan2(cx-player.pos.x, cz-player.pos.z); player.obj.rotation.y=player.face;
   const st=spellSt(), id=SPELL_OF[mode]; (st.u=st.u||{})[id]=((st.u||{})[id]||0)+1; st.m=mode;
@@ -13668,4 +13672,4 @@ window.__game.v1137 = { ripeYield, Plant, Tree, plantEnts, trees, CROPS, PLANTS,
 window.__game.v1139 = { talkHall, hallNews, hallTownLines, hallNeighborLine, HALL_COST, HALL_NAMES, dayKeyOf, today, dayNum, RESIDENTS, charterReqs, get GUEST(){ return GUEST; }, get dlg(){ return dlgState; } };   // v1.139 Clementine's quicker talk (tests)
 window.__game.v1130 = { ORC, orchTick, orchAll, orchLeft, orchWhere, orchFrame, orchCollect, orchStart, orchMore, orchSimDay, orchExtend, orchApply, orchCap, orchTier, orchRoom, orchGain, orchMigrate, orchLine, orchFruitEnts, orchAnyTree, incEnts, incOf, talkIncome, refreshIncome, trees, plantEnts, ISLES, Picker, sday, get guest(){ return GUEST; }, get dlg(){ return dlgState; } };   // v1.130 Russet's rounds: tests
 window.__game.v1162 = { get S(){ return S; }, MK, mkt, saleTotal, sellBase, sellPrice, teaBase, teaPrice, mktLine, openShop, openTeaRoom, entryPrice, get SY(){ return SY; } };   // v1.162 fruit market tests
-window.__game.v163 = { get WL_RAPIDS(){ return WL_RAPIDS; }, wlFlow, isFishWater, waterType, fishWl, raisedDeep, waterSurfY, spillsOver, planSpills, featWater, get FV(){ return FV; }, FEATS, SPELLS, spellSt, nextSpell, spellPay, learnSpell, teachSpell, spellChoices, changeChoice, changeMenu, changeFresh, castSpell, handRule, handNoGo, spellFront, spellMode, bookOut, waterLevelAt, dryGround, liveFromSave, liveMark, pathCells, visPathDist, paintedPathDist, PATHN, terraNet:d=>terraNet('peer', d), get spellBusy(){ return spellBusy; }, get WL_FALLS(){ return WL_FALLS; }, WL_G, TERRA, addItem:id=>addItem(id), HAND_UP, HAND_DOWN, get PAINT_IM(){ return PAINT_IM; }, COVER, TBR, liveReplanBridges, updateSpellMark, get spellMark(){ return spellMark; }, renderSpellBar, get spellListOpen(){ return spellListOpen; } };
+window.__game.v163 = { get WL_RAPIDS(){ return WL_RAPIDS; }, wlFlow, isFishWater, waterType, fishWl, raisedDeep, waterSurfY, spillsOver, planSpills, featWater, get FV(){ return FV; }, FEATS, SPELLS, spellSt, nextSpell, spellPay, learnSpell, teachSpell, spellChoices, changeChoice, changeMenu, changeFresh, castSpell, handRule, handNoGo, spellFront, spellMode, bookOut, waterLevelAt, dryGround, liveFromSave, liveMark, pathCells, visPathDist, paintedPathDist, PATHN, terraNet:d=>terraNet('peer', d), get spellBusy(){ return spellBusy; }, get WL_FALLS(){ return WL_FALLS; }, WL_G, TERRA, addItem:id=>addItem(id), get PAINT_IM(){ return PAINT_IM; }, COVER, TBR, liveReplanBridges, updateSpellMark, get spellMark(){ return spellMark; }, renderSpellBar, get spellListOpen(){ return spellListOpen; } };

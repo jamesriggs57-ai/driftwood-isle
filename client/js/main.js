@@ -7854,10 +7854,16 @@ function handInWay(i, j){ const r=TC/2+0.25, cx=(i+0.5)*TC, cz=(j+0.5)*TC, hit=(
 function handNatural(i,j){ const k=TFC.keyOf(i,j), c=TERRA[k]; if (c && (c.L || c.w)) return 0; const x=(i+0.5)*TC, z=(j+0.5)*TC; let wet=null;
   for (const [ox,oz] of [[0,0],[0.9,0],[-0.9,0],[0,0.9],[0,-0.9]]) if (rawHeight(x+ox,z+oz)<-0.05){ wet=[x+ox,z+oz]; break; }
   return !wet ? 0 : natKind(wet[0], wet[1])==='pond' ? 1 : 2; }
-/* v1.163 water sits where you put it: its surface just under the lowest ground of its own square, about a terrace deep (a pond
-   on a mountain is a mountain pond, not a mine shaft). On the lowest ground it is the island's own water level. */
-function waterLevelAt(i,j){ const cx=(i+0.5)*TC, cz=(j+0.5)*TC; let lo=rawHeight(cx,cz); for (const [ox,oz] of [[0.9,0.9],[-0.9,0.9],[0.9,-0.9],[-0.9,-0.9]]) lo=Math.min(lo, rawHeight(cx+ox,cz+oz));
-  const t=Math.floor((lo-TIER.off)/TIER.step+0.02); return t>=1 ? t : 0; }
+/* v1.163 water sits where you put it: its surface just under its own square's ground, about a terrace deep (a pond on a
+   mountain is a mountain pond, not a mine shaft). On the lowest ground it is the island's own water level.
+   v1.166 read from the square's own dry ground (the terrace most of it stands on, nearest terrace at each spot), not the lowest point near its edge: that
+   picked up the slope down to a lower neighbour, or the bed of water dug next door, so a dig often dropped two or three levels. */
+const dryGround = (x,z) => { if (ISLE_ED && !mainOnly && !isleEdOff) for (const I of ISLES) if (I.eg && ISL.inBox(I,x,z)) return rawHeightNat(x,z)+egSample(I.eg, I.eg.dry, x, z); return dryAt(x,z); };
+const WL_SAMP = [-0.8,-0.4,0,0.4,0.8];
+function waterLevelAt(i,j){ const cx=(i+0.5)*TC, cz=(j+0.5)*TC, tierOf=h=>Math.max(0, Math.round((h-TIER.off)/TIER.step)), n={};   // the nearest terrace (a terrace edge's slope is 'nearly the one above')
+  for (const ox of WL_SAMP) for (const oz of WL_SAMP){ const t=tierOf(dryGround(cx+ox,cz+oz)); n[t]=(n[t]||0)+1; }
+  const mid=tierOf(dryGround(cx,cz)); let best=mid; for (const [t,c] of Object.entries(n)) if (c>n[best]) best=+t;
+  return best>=1 ? best : 0; }
 const waterTopOf = wl => wl ? wlTop(wl) : -0.02;
 // where water in square i,j spills over an edge onto lower dry ground, the squares just below (a splash pool goes there)
 function spillTargets(i, j, y){ const out=[];
@@ -13651,4 +13657,4 @@ window.__game.v1137 = { ripeYield, Plant, Tree, plantEnts, trees, CROPS, PLANTS,
 window.__game.v1139 = { talkHall, hallNews, hallTownLines, hallNeighborLine, HALL_COST, HALL_NAMES, dayKeyOf, today, dayNum, RESIDENTS, charterReqs, get GUEST(){ return GUEST; }, get dlg(){ return dlgState; } };   // v1.139 Clementine's quicker talk (tests)
 window.__game.v1130 = { ORC, orchTick, orchAll, orchLeft, orchWhere, orchFrame, orchCollect, orchStart, orchMore, orchSimDay, orchExtend, orchApply, orchCap, orchTier, orchRoom, orchGain, orchMigrate, orchLine, orchFruitEnts, orchAnyTree, incEnts, incOf, talkIncome, refreshIncome, trees, plantEnts, ISLES, Picker, sday, get guest(){ return GUEST; }, get dlg(){ return dlgState; } };   // v1.130 Russet's rounds: tests
 window.__game.v1162 = { get S(){ return S; }, MK, mkt, saleTotal, sellBase, sellPrice, teaBase, teaPrice, mktLine, openShop, openTeaRoom, entryPrice, get SY(){ return SY; } };   // v1.162 fruit market tests
-window.__game.v163 = { get WL_RAPIDS(){ return WL_RAPIDS; }, wlFlow, isFishWater, waterType, fishWl, raisedDeep, waterSurfY, spillsOver, planSpills, featWater, get FV(){ return FV; }, FEATS, SPELLS, spellSt, nextSpell, spellPay, learnSpell, teachSpell, spellChoices, changeChoice, changeMenu, changeFresh, castSpell, handRule, handNoGo, spellFront, spellMode, bookOut, waterLevelAt, liveFromSave, liveMark, pathCells, visPathDist, paintedPathDist, PATHN, terraNet:d=>terraNet('peer', d), get spellBusy(){ return spellBusy; }, get WL_FALLS(){ return WL_FALLS; }, WL_G, TERRA, addItem:id=>addItem(id), HAND_UP, HAND_DOWN, get PAINT_IM(){ return PAINT_IM; }, COVER, TBR, liveReplanBridges, updateSpellMark, get spellMark(){ return spellMark; }, renderSpellBar };
+window.__game.v163 = { get WL_RAPIDS(){ return WL_RAPIDS; }, wlFlow, isFishWater, waterType, fishWl, raisedDeep, waterSurfY, spillsOver, planSpills, featWater, get FV(){ return FV; }, FEATS, SPELLS, spellSt, nextSpell, spellPay, learnSpell, teachSpell, spellChoices, changeChoice, changeMenu, changeFresh, castSpell, handRule, handNoGo, spellFront, spellMode, bookOut, waterLevelAt, dryGround, liveFromSave, liveMark, pathCells, visPathDist, paintedPathDist, PATHN, terraNet:d=>terraNet('peer', d), get spellBusy(){ return spellBusy; }, get WL_FALLS(){ return WL_FALLS; }, WL_G, TERRA, addItem:id=>addItem(id), HAND_UP, HAND_DOWN, get PAINT_IM(){ return PAINT_IM; }, COVER, TBR, liveReplanBridges, updateSpellMark, get spellMark(){ return spellMark; }, renderSpellBar };

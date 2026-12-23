@@ -12662,16 +12662,6 @@ const PNC = (()=>{
   // v1.160 walking distance: straight within an island, over the bridges between Wendell's isles (Russet's way of measuring)
   const reg = p => ({ x:p.x, z:p.z, r:orchRegion(p.x,p.z) });
   const walkLen = (a,b) => ORC.legLen(a, b, orchUp);
-  // a good walking order: nearest next, then tidied (2-opt) so it doesn't double back or cross a bridge twice
-  function planTour(list, from){ const pts=list.map(e=>reg(e.pos)), n=pts.length; if (n<2) return list.slice();
-    const st=reg(from), order=[], used=new Array(n).fill(false); let at=st;
-    for (let k=0;k<n;k++){ let bi=-1, bd=1e18; for (let i=0;i<n;i++) if (!used[i]){ const d=walkLen(at,pts[i]); if (d<bd){ bd=d; bi=i; } } used[bi]=true; order.push(bi); at=pts[bi]; }
-    if (n<=400){ const P=i=>i<0?st:pts[order[i]]; let better=true, pass=0;
-      while (better && pass++<8){ better=false;
-        for (let i=0;i<n-1;i++) for (let j=i+1;j<n;j++){ const a=P(i-1), b=P(i), c=P(j), d=j+1<n?P(j+1):null;
-          const before=walkLen(a,b)+(d?walkLen(c,d):0), after=walkLen(a,c)+(d?walkLen(b,d):0);
-          if (after<before-0.01){ for (let x=i,y=j;x<y;x++,y--){ const t=order[x]; order[x]=order[y]; order[y]=t; } better=true; } } } }
-    return order.map(i=>list[i]); }
   function chip(){ if (!chipEl){ chipEl=document.createElement('div'); chipEl.id='pcChip';
       chipEl.style.cssText='position:fixed;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:30;display:none;align-items:center;gap:8px;padding:6px 8px 6px 14px;border-radius:999px;border:2px solid #e7d1a6;background:rgba(255,248,234,.96);color:#5b4336;font:700 14px/1.2 inherit;box-shadow:0 2px 8px rgba(0,0,0,.18)';
       chipEl.innerHTML='<span id="pcChipT"></span><button class="btn alt" id="pcChipX" style="padding:4px 10px;min-height:0;font-size:13px">Stop</button>';
@@ -12679,7 +12669,7 @@ const PNC = (()=>{
     const n=Q.length+(cur?1:0); chipEl.style.display=n?'flex':'none'; if (!n) return;
     const top=Q[0], now=cur || top, round=Q.find(i=>i.round);
     let t;
-    if (round){ const left=(round.pending||[]).filter(e=>roundOk(round,e)).length; t = round.kind==='fruit' ? `${FRUIT}: ${round.got} tree${round.got===1?'':'s'} done, ${left} to go` : `${round.label} everything near: ${round.got} done${left?`, ${left} to go`:''}`; }
+    if (round){ const left=round.left||0; t = round.kind==='fruit' ? `${FRUIT}: ${round.got} tree${round.got===1?'':'s'} done, ${left} to go` : `${round.label} everything near: ${round.got} done${left?`, ${left} to go`:''}`; }
     else if (now && now.batch){ const B=now.batch; t=`${B.label}: ${B.done} of ${B.total}`; }
     else { const rest=Q.length-(cur?0:1); t = rest>0 ? `${now.label}, then ${rest} more` : now.label+'...'; }
     chipEl.querySelector('#pcChipT').textContent=t; }
@@ -12694,7 +12684,7 @@ const PNC = (()=>{
     // chain: anything within 14 m of you, then within 14 m of any of those, and so on (a spread-out pile is one job)
     const got=[], left=pool.slice(), front=[from]; while (front.length){ const p=front.pop(); for (let i=left.length-1;i>=0;i--) if (d2(left[i].pos,p)<NEAR_R){ const x=left.splice(i,1)[0]; got.push(x); front.push(x.pos); } }
     return got; }
-  const newSweep = o => ({ round:true, kind:'sweep', label:o.label, tool:o.tool, C:o.e.constructor, origin:o.e.pos.clone(), done:new Set(), got:0, pending:null, e:o.e });
+  const newSweep = o => ({ round:true, kind:'sweep', label:o.label, tool:o.tool, C:o.e.constructor, origin:o.e.pos.clone(), done:new Set(), got:0, left:0, e:o.e });
   function nearAll(o){ const R=newSweep(o); return gather(R, o.e.pos); }
   // fruit: pick up what's already lying under the tree, and claim what's still falling (it goes straight into the bag as it lands)
   function collectAt(e){ DROP_CLAIMED.set('tree:'+e.key, performance.now()+CLAIM_MS);
@@ -12712,14 +12702,33 @@ const PNC = (()=>{
       if (R && it.reps<R.cap){ setTimeout(()=>{ if (on() && R.more(it.e) && labelWith(it.e, S.equip)===it.label && (Q.length || !busy())) { Q.unshift(it); chip(); } }, 350); }
       chip(); };
     goTo(it.e.pos, it.e, it.cb); chip(); }
-  // the fruit round: one tree at a time, always the nearest one left with fruit, until there are none
+  // the fruit round: one tree at a time, always the nearest one left with fruit (picked fresh each time), until there are none
   const roundOk = (R,e) => R.kind==='fruit' ? hasFruit(e) && !R.done.has(e) : sweepOk(e,R);
   // v1.161 couldn't get there (an islander in a narrow gap, say): it's tried once more when the round comes back round, then left
-  function skipOnce(R,e){ const T=(R.retried=R.retried||new Set()); if (T.has(e)) { R.done.add(e); return; } T.add(e); R.done.delete(e); R.got=Math.max(0,R.got-1); }
-  function refill(R){ const list = R.kind==='fruit' ? fruitTrees().filter(e=>!R.done.has(e)) : gather(R, player.pos); R.pending=planTour(list, player.pos); return R.pending.length; }
-  function nextOf(R){ if (!R.pending) refill(R);
-    for (let k=0;k<2;k++){ while (R.pending.length){ const e=R.pending.shift(); if (roundOk(R,e)) return e; } if (!refill(R)) return null; }
-    return null; }
+  function skipOnce(R,e){ const T=(R.retried=R.retried||new Set()); if (T.has(e)) { R.done.add(e); return; } T.add(e); R.done.delete(e); R.got=Math.max(0,R.got-1); R.left=(R.left||0)+1; }
+  /* v1.165 the next stop is picked fresh each time, from where you're standing now: the one you chose first (if it still has
+     something to do), then the nearest left on the island or isle you're on, by the real walk there. The route used to be planned
+     in one go for the shortest walk overall, and the shortest walk overall often starts at the far end of an orchard, or at a lone
+     tree across the island, walking you straight past the trees around you. */
+  const NEXT_TRY=4, NEXT_SLACK=1.5, NEXT_PATH_R=45, NEXT_DETOUR_OK=2;
+  function walkTo(e){ const from=player.pos, gr=Math.max(0.35, (e.reach||1.5)-0.3), mf=moverFrom; moverFrom=null;   // metres you'd walk to reach it, or null (no way found close by)
+    try { const p=findPath0(from.x, from.z, e.pos.x, e.pos.z, gr, e, 7, 14000, 0); if (!p) return null;
+      let d=0, a=[from.x, from.z]; for (const q of p){ d+=Math.hypot(q[0]-a[0], q[1]-a[1]); a=q; } return d+Math.max(0, Math.hypot(e.pos.x-a[0], e.pos.z-a[1])-gr); }
+    catch(err){ return null; } finally { moverFrom=mf; } }
+  function candidates(R){ return (R.kind==='fruit' ? fruitTrees() : gather(R, player.pos)).filter(e=>roundOk(R,e)); }
+  function pickNext(R){ let list=candidates(R); R.left=list.length; if (!list.length) return null;
+    if (!R.started){ R.started=true; if (R.e && list.includes(R.e)) return R.e; }   // the tree (or thing) you opened the menu on comes first
+    const fresh=list.filter(e=>!(R.retried && R.retried.has(e))); if (fresh.length) list=fresh;   // one you couldn't reach waits till the rest are done
+    const here=orchRegion(player.pos.x, player.pos.z), same=list.filter(e=>orchRegion(e.pos.x, e.pos.z)===here); if (same.length) list=same;   // finish this island or isle before crossing a bridge
+    // measured from the last tree (where you just were), so in a row you keep going the same way instead of zig-zagging on
+    // which side of the trunk you happened to stand; from you, for the first one
+    const last=R.last && !R.last.removed && orchRegion(R.last.pos.x, R.last.pos.z)===here ? R.last.pos : player.pos;
+    const at=reg(last), me=reg(player.pos), byLine=list.map(e=>({ e, d:walkLen(at, reg(e.pos)) })).sort((a,b)=>a.d-b.d);
+    // the nearest few, then a check of the real walk to each: a tree just over a pond or behind a house is a long way round
+    const near=byLine.filter((c,i)=>i<NEXT_TRY && c.d<=byLine[0].d*NEXT_SLACK+3 && c.d<=NEXT_PATH_R);
+    if (near.length<2) return byLine[0].e;
+    let best=null, bd=1e18; for (const c of near){ const line=walkLen(me, reg(c.e.pos)), w=walkTo(c.e), detour=w==null ? line*2+20 : Math.max(0, w-line-NEXT_DETOUR_OK), d=c.d+detour; if (d<bd){ bd=d; best=c.e; } }
+    return best || byLine[0].e; }
   function tick(dt){ if (!(Q.length||cur)) return;
     if (cur){ if (!cur.arrived && player.cb!==cur.cb){ if (cur.parent) skipOnce(cur.parent, cur.e); if (cur.batch) cur.batch.skipped++; cur=null; chip(); }   // couldn't get there: skip it
       return; }
@@ -12727,11 +12736,11 @@ const PNC = (()=>{
     while (Q.length && !Q[0].round && Q[0].e.removed){ const x=Q.shift(); if (x.batch){ x.batch.skipped++; if (!Q.some(q=>q.batch===x.batch)) finishBatch(x.batch); } }
     if (!Q.length){ chip(); return; }
     const R=Q[0];
-    if (R.round){ const e=nextOf(R);
+    if (R.round){ const e=pickNext(R);
       if (!e){ Q.shift(); if (R.kind==='fruit') toast(R.got ? `Done: ${R.got} tree${R.got>1?'s':''} shaken and the fruit picked up.` : 'No trees with fruit left today.'); else if (R.got) toast(`Done: ${R.label.toLowerCase()} ${R.got} time${R.got>1?'s':''}.`); chip(); return; }
       if (R.kind==='fruit' && !roomFor([[e.fruit, e.fruitLeft()]])){ Q.shift(); toast('Your bag is full, so I stopped shaking trees.'); Snd.fail(); chip(); return; }
       if (e instanceof GroundItem && !e.rec.wrap && !e.rec.note && !roomFor([[e.rec.id, e.rec.n||1]])){ Q.shift(); toast('Your bag is full, so I stopped picking things up.'); Snd.fail(); chip(); return; }   // v1.160 it used to carry on, bag full each time
-      R.done.add(e); R.got++; const it = R.kind==='fruit' ? { label:'Shake', tool:null, e, reps:0, collect:true, parent:R } : { label:R.label, tool:R.tool, e, reps:0, parent:R }; start(it); return; }
+      R.done.add(e); R.got++; R.last=e; R.left=Math.max(0,(R.left||1)-1); const it = R.kind==='fruit' ? { label:'Shake', tool:null, e, reps:0, collect:true, parent:R } : { label:R.label, tool:R.tool, e, reps:0, parent:R }; start(it); return; }
     start(Q.shift()); }
   /* ----- garden: harvest everything ready, walking crop to crop ----- */
   function harvestOne(e){ const rec=e.rec, P=PLANTS[rec.sp]; if (!isRipe(rec)) return true; const B=this;
@@ -12753,7 +12762,7 @@ const PNC = (()=>{
       rows.push([o.label, ()=>{ cancel(true); add(o); }]); }
     if (opts.length){ const o=opts[0];
       rows.push([`Add to queue: ${o.label}`, ()=>{ add(o); toast(`Queued: ${o.label}`); }, true]);
-      { const n=fruitTrees().length; if (ent instanceof Tree && n) rows.push([`${FRUIT} on the island (${n} tree${n>1?'s':''})`, ()=>{ cancel(true); Q.push({ round:true, kind:'fruit', label:FRUIT, done:new Set(), got:0, pending:null, e:ent }); chip(); }, true]); }
+      { const n=fruitTrees().length; if (ent instanceof Tree && n) rows.push([`${FRUIT} on the island (${n} tree${n>1?'s':''})`, ()=>{ cancel(true); Q.push({ round:true, kind:'fruit', label:FRUIT, done:new Set(), got:0, left:n, e:ent }); chip(); }, true]); }
       for (const oo of opts){ if (oo.label==='Shake' || oo.label==='Look') continue; const n=nearAll(oo).length; if (n>1) rows.push([`${oo.label} everything near (${n})`, ()=>{ cancel(true); Q.push(newSweep(oo)); chip(); }, true]); }
       if (ent instanceof Plant && isRipe(ent.rec)){ const g=gardenAtXZ(ent.rec.x, ent.rec.z), ripe=g ? gardenPlants(g).filter(isRipe) : [];
         if (ripe.length>1) rows.push([`Harvest everything ready here (${ripe.length})`, ()=>harvestGarden(ripe), true]); } }
@@ -12790,7 +12799,7 @@ const PNC = (()=>{
     if (keys['shift'] && !isTouchDevice){ const o=p && p.ent && options(p.ent)[0]; if (o){ add(o); Snd.click(); return true; } return false; }
     cancel(false); const e=p && p.ent; if (!e) return false; const l=e.label(); if (!l || !REPEAT[l]) return false;
     add({ label:l, tool:S.equip, e }); return true; }
-  return { on, tick, click, openMenu, openMenuFor, closeMenu, cancel, options, nearAll, harvestGarden, fruitTrees, planTour, walkLen:(a,b)=>walkLen(reg(a),reg(b)), get queue(){ return Q; }, get cur(){ return cur; }, get menu(){ return menuEl; } };
+  return { on, tick, click, openMenu, openMenuFor, closeMenu, cancel, options, nearAll, harvestGarden, fruitTrees, pickNext, walkLen:(a,b)=>walkLen(reg(a),reg(b)), get queue(){ return Q; }, get cur(){ return cur; }, get menu(){ return menuEl; } };
 })();
 function interact(e, mode='tap'){ if(!ents.includes(e)) return; if (e.rag) return; player.face=Math.atan2(e.pos.x-player.pos.x, e.pos.z-player.pos.z); if(!(e instanceof Bug)) player.act=0.35; hideHint(); e.act(mode); }
 function nearestEnt(){ let best=null, bd=1e9; for(const e of ents){ if(e.removed||!e.label()||Math.abs(e.pos.y-player.pos.y)>4) continue; const d=Math.hypot(e.pos.x-player.pos.x,e.pos.z-player.pos.z); if(d<e.reach+0.3 && d<bd && entVisible(e)){ bd=d; best=e; } } return best; }

@@ -7691,21 +7691,23 @@ function liveRegen(box, o={}){ LIVE_ON=true;
   if (!o.noMesh) terrainPatch(box); islePatch(box); depthPatch(box); buildRaisedWater(); if (o.feats) buildFeatures(); buildDecks(); refreshFalls(); }
 // a wild tree or rock that can't stand here any more (in water, off the land, on a cliff)
 const liveDrops = (x,z) => terraWet(x,z)>0 || !!wlAt(x,z) || !walkable(x,z) || hillSlope(x,z)>1.5;
-// k: how far the move has got (1: all the way). Wild trees and rocks that can't stay go once it's all the way.
-function liveObjects(snap, k=1){
+// k: how far the move has got (1: all the way; a hand spell's spring goes a little past 1 on the way). fin: this is the last call
+// for this move, so the new heights are kept and wild trees and rocks that can't stay go. v1.165 only the last call keeps them:
+// the spell's frames used to keep them every frame k reached 1, so grass, trees and lamps climbed (or sank) again each frame.
+function liveObjects(snap, k=1, fin=true){
   for (const [e, g0] of snap.ents){ if (e.removed) continue; const dy=(groundY(e.pos.x, e.pos.z)-g0)*k;
     if (e._ly===undefined){ e._ly=e.pos.y; e._oy=e.obj.position.y; }
     e.pos.y=e._ly+dy; e.obj.position.y=e._oy+dy;
-    if (k>=1){ delete e._ly; delete e._oy; if (((e instanceof Tree && !e.rec) || e instanceof Rock) && liveDrops(e.pos.x, e.pos.z)){ puff(e.pos.clone().add(new THREE.Vector3(0,0.5,0)), 0xd8c8a8, 5, 0.5, 1.4, 0.8, 0.5); e.remove(); } } }
-  for (const [L, g0] of snap.lamps){ if (L._ly===undefined) L._ly=L.g.position.y; L.g.position.y=L._ly+(groundY(L.x,L.z)-g0)*k; if (k>=1) delete L._ly; }
+    if (fin){ delete e._ly; delete e._oy; if (((e instanceof Tree && !e.rec) || e instanceof Rock) && liveDrops(e.pos.x, e.pos.z)){ puff(e.pos.clone().add(new THREE.Vector3(0,0.5,0)), 0xd8c8a8, 5, 0.5, 1.4, 0.8, 0.5); e.remove(); } } }
+  for (const [L, g0] of snap.lamps){ if (L._ly===undefined) L._ly=L.g.position.y; L.g.position.y=L._ly+(groundY(L.x,L.z)-g0)*k; if (fin) delete L._ly; }
   const touched=new Set(), cv=snap.cover;
   for (let n=0;n<cv.length;n+=3){ const c=cv[n], q=cv[n+1], h0=cv[n+2], o=c.orig, a=c.im.instanceMatrix.array, x=o[q*16+12], z=o[q*16+14];
     const dy=(rawHeight(x,z)-h0)*k; touched.add(c);
-    if (gardenAtXZ(x,z) || (k>=1 && (terraWet(x,z)>0 || wlAt(x,z) || rawHeight(x,z)<0.12 || pathCells()[terraKey(x,z)]===1))){ for (let t=0;t<16;t++) a[q*16+t]=0; }
+    if (gardenAtXZ(x,z) || (fin && (terraWet(x,z)>0 || wlAt(x,z) || rawHeight(x,z)<0.12 || pathCells()[terraKey(x,z)]===1))){ for (let t=0;t<16;t++) a[q*16+t]=0; }
     else { for (let t=0;t<16;t++) a[q*16+t]=o[q*16+t]; a[q*16+13]=o[q*16+13]+dy; }
-    if (k>=1) o[q*16+13]+=rawHeight(x,z)-h0; }   // grass that goes under water keeps its spot, so it comes back if the water is filled in
+    if (fin) o[q*16+13]+=rawHeight(x,z)-h0; }   // grass that goes under water keeps its spot, so it comes back if the water is filled in
   for (const c of touched) c.im.instanceMatrix.needsUpdate=true;
-  if (k>=1){ pathStonesPatch(snap.box); const gb=snap.box; if ((S.fences||[]).some(f=>{ const g=segOf(f.k); return g && inBox(gb, g.mid[0], g.mid[1]); }) || [...GCELLS.keys()].some(kk=>{ const [i,j]=kk.split(',').map(Number); return inBox(gb, i*CELL, j*CELL); })) rebuildGardens(); } }
+  if (fin){ pathStonesPatch(snap.box); const gb=snap.box; if ((S.fences||[]).some(f=>{ const g=segOf(f.k); return g && inBox(gb, g.mid[0], g.mid[1]); }) || [...GCELLS.keys()].some(kk=>{ const [i,j]=kk.split(',').map(Number); return inBox(gb, i*CELL, j*CELL); })) rebuildGardens(); } }
 // the island's path stones in a patch: on the ground, and gone where it's water, cliff, or a stretch of path you erased
 function pathStonesPatch(box){
   for (const P of PATH_IMS){ const o=P.orig, a=P.im.instanceMatrix.array; let ch=false;
@@ -7930,7 +7932,7 @@ function handCastFx(mode, R, cx, cz, box, snap, done){ const keys=Object.keys(R.
   const spring = t => { const u=clamp(t/LEN,0,1); return u>=1 ? 1 : 1-Math.pow(2,-9*u)*Math.cos(8*u); };
   let thumped=false;
   if (mode==='fill') for (const k of keys){ const [a,b]=TFC.cellOf(k), x=(a+0.5)*TC, z=(b+0.5)*TC; ripple(x, z, 1.1, Math.max(0.08, groundY(x,z)+0.05)); }
-  timeline(LEN+0.25, t=>{ const k=spring(t); terrainPatch(box, snap.h, k, null, terrain, true); liveObjects(snap, Math.min(1.15,k));
+  timeline(LEN+0.25, t=>{ const k=spring(t); terrainPatch(box, snap.h, k, null, terrain, true); liveObjects(snap, Math.min(1.15,k), false);
       if (!thumped && t>=LEN*0.55){ thumped=true; Snd.thunk(); for (const kk of keys){ const [a,b]=TFC.cellOf(kk); const x=(a+0.5)*TC, z=(b+0.5)*TC, g=groundY(x,z);
           puff(new THREE.Vector3(x, g+0.2, z), mode==='dig'||mode==='fill' ? 0x9a8a6a : 0xb89a70, 7, TC*0.45, 1.3, 1.0, 0.55);
           if (mode==='dig'){ const wl=(TERRA[kk]||{}).wl; ripple(x, z, 1.2, waterTopOf(wl)+0.05); Snd.splash(); } } } },
@@ -13649,4 +13651,4 @@ window.__game.v1137 = { ripeYield, Plant, Tree, plantEnts, trees, CROPS, PLANTS,
 window.__game.v1139 = { talkHall, hallNews, hallTownLines, hallNeighborLine, HALL_COST, HALL_NAMES, dayKeyOf, today, dayNum, RESIDENTS, charterReqs, get GUEST(){ return GUEST; }, get dlg(){ return dlgState; } };   // v1.139 Clementine's quicker talk (tests)
 window.__game.v1130 = { ORC, orchTick, orchAll, orchLeft, orchWhere, orchFrame, orchCollect, orchStart, orchMore, orchSimDay, orchExtend, orchApply, orchCap, orchTier, orchRoom, orchGain, orchMigrate, orchLine, orchFruitEnts, orchAnyTree, incEnts, incOf, talkIncome, refreshIncome, trees, plantEnts, ISLES, Picker, sday, get guest(){ return GUEST; }, get dlg(){ return dlgState; } };   // v1.130 Russet's rounds: tests
 window.__game.v1162 = { get S(){ return S; }, MK, mkt, saleTotal, sellBase, sellPrice, teaBase, teaPrice, mktLine, openShop, openTeaRoom, entryPrice, get SY(){ return SY; } };   // v1.162 fruit market tests
-window.__game.v163 = { get WL_RAPIDS(){ return WL_RAPIDS; }, wlFlow, isFishWater, waterType, fishWl, raisedDeep, waterSurfY, spillsOver, planSpills, featWater, get FV(){ return FV; }, FEATS, SPELLS, spellSt, nextSpell, spellPay, learnSpell, teachSpell, spellChoices, changeChoice, changeMenu, changeFresh, castSpell, handRule, handNoGo, spellFront, spellMode, bookOut, waterLevelAt, liveFromSave, liveMark, pathCells, visPathDist, paintedPathDist, PATHN, terraNet:d=>terraNet('peer', d), get spellBusy(){ return spellBusy; }, get WL_FALLS(){ return WL_FALLS; }, WL_G, TERRA, addItem:id=>addItem(id), HAND_UP, HAND_DOWN, get PAINT_IM(){ return PAINT_IM; }, TBR, liveReplanBridges, updateSpellMark, get spellMark(){ return spellMark; }, renderSpellBar };
+window.__game.v163 = { get WL_RAPIDS(){ return WL_RAPIDS; }, wlFlow, isFishWater, waterType, fishWl, raisedDeep, waterSurfY, spillsOver, planSpills, featWater, get FV(){ return FV; }, FEATS, SPELLS, spellSt, nextSpell, spellPay, learnSpell, teachSpell, spellChoices, changeChoice, changeMenu, changeFresh, castSpell, handRule, handNoGo, spellFront, spellMode, bookOut, waterLevelAt, liveFromSave, liveMark, pathCells, visPathDist, paintedPathDist, PATHN, terraNet:d=>terraNet('peer', d), get spellBusy(){ return spellBusy; }, get WL_FALLS(){ return WL_FALLS; }, WL_G, TERRA, addItem:id=>addItem(id), HAND_UP, HAND_DOWN, get PAINT_IM(){ return PAINT_IM; }, COVER, TBR, liveReplanBridges, updateSpellMark, get spellMark(){ return spellMark; }, renderSpellBar };

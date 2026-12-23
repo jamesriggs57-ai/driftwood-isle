@@ -152,6 +152,18 @@
   let gravTimer, softCount, clearRows, clearTimer, downArmed;
   let hi = 0;
   try { hi = parseInt(localStorage.getItem('bd_hi') || '0', 10) || 0; } catch(e) {}
+  // Signed in on vinatix.com: the best score is kept with the account too, so it follows you to other devices
+  let signedIn = false;
+  const saveBest = () => { if (signedIn) fetch('/api/games/blockdrop/best', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ data: hi }) }).catch(() => {}); };
+  (async () => {
+    try {
+      const who = await (await fetch('/api/account')).json(); if (!who.user) return;
+      const r = await fetch('/api/games/blockdrop/best'); if (!r.ok) return;
+      const best = +(await r.json()).data || 0; signedIn = true;
+      if (best > hi) { hi = best; try { localStorage.setItem('bd_hi', String(hi)); } catch(e) {} }
+      else if (hi > best) saveBest();
+    } catch(e) {}
+  })();
 
   const held = { left:false, right:false, down:false };
   let dasDir = 0, dasTimer = 0;
@@ -216,7 +228,7 @@
 
   function gameOver() {
     state = 'over'; cur = null;
-    if (score > hi) { hi = score; try { localStorage.setItem('bd_hi', String(hi)); } catch(e) {} }
+    if (score > hi) { hi = score; try { localStorage.setItem('bd_hi', String(hi)); } catch(e) {} saveBest(); }
     showOverlay('Game over', 'Score ' + score, true);
   }
 

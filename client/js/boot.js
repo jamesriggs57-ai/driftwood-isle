@@ -80,7 +80,7 @@ function islandMaker(title, opts = {}) {
 export function signUpScreen(opts = {}) {
   return new Promise(res => {
     const el = screen(`<div id="suStep1"><h2 style="margin:0 0 4px">${opts.title || 'Make an account'}</h2>
-      <div class="muted" style="margin-bottom:8px">${opts.sub || 'Your island gets saved online, and you can invite friends to visit. We email you a 6-digit code, no password needed.'}</div>
+      <div class="muted" style="margin-bottom:8px">${opts.sub || 'Your island gets saved online, and you can invite friends to visit. We email you a 6-digit code, no password needed. The same account works for every game on vinatix.com.'}</div>
       <label class="f">Email</label><input type="email" id="suEmail" autocomplete="email" maxlength="200">
       <div id="suNew"><label class="f">Your name</label><input type="text" id="suName" maxlength="40" autocomplete="name">
       <label class="f">Character name <span class="muted">(what friends see)</span></label><input type="text" id="suDisp" maxlength="16"></div>

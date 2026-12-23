@@ -63,3 +63,12 @@ CREATE TABLE IF NOT EXISTS mail (
 );
 CREATE INDEX IF NOT EXISTS mail_to ON mail(to_id, claimed);
 CREATE INDEX IF NOT EXISTS links_friend ON links(friend_id);
+-- Small things the other games on vinatix.com keep per account (party game settings, Block Drop's best score)
+CREATE TABLE IF NOT EXISTS game_data (
+  user_id TEXT NOT NULL,
+  game TEXT NOT NULL,
+  key TEXT NOT NULL,
+  data TEXT NOT NULL,
+  updated INTEGER NOT NULL,
+  PRIMARY KEY (user_id, game, key)
+);

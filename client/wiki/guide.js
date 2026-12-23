@@ -167,7 +167,7 @@ ${note('Guest mode caps your wallet at 10,000 clams. Make an account to lift it.
 <tr><td>Finds</td><td>Common and uncommon only</td><td>Everything</td></tr>
 <tr><td>House</td><td>Up to 12 squares, fewer styles</td><td>Up to 20 x 20, four floors</td></tr>
 <tr><td>Friends, trips, loans, income</td><td>No</td><td>Yes</td></tr></table>
-<p>Sign in with an emailed 6-digit code, no password. Making an account can carry your guest island over, or start fresh in the island maker. Hilly, mountainous and cliff islands get a waterfall.</p>
+<p>Sign in with an emailed 6-digit code, no password. The same account works for every game on vinatix.com, so signing in or out of one does it for all of them. Making an account can carry your guest island over, or start fresh in the island maker. Hilly, mountainous and cliff islands get a waterfall.</p>
 <h3>Saving</h3>
 <p>An account island saves online as you play. On your own it saves about once a minute (every 30 seconds on a visit or boat trip). With someone else on the island it saves a couple of seconds after each change, so everyone sees the same island. It also saves right away when you switch apps, close the game, travel, trade, send mail or open a gift. Every change is kept in your browser straight away too, so if the game closes before it saves, you carry on from where you were the next time you open it on that device, as long as the island wasn't saved from another device in between.</p>
 <h3>Playing on more than one device</h3>

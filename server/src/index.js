@@ -93,9 +93,9 @@ function clampGuest(d) {
 async function sendLoginEmail(env, to, code, link) {
   const r = await fetch('https://api.resend.com/emails', {
     method: 'POST', headers: { Authorization: 'Bearer ' + env.RESEND_API_KEY, 'content-type': 'application/json' },
-    body: JSON.stringify({ from: env.MAIL_FROM, to: [to], subject: `${code} is your Driftwood Isle sign-in code`,
-      text: `Your Driftwood Isle sign-in code is ${code}\n\nType it into the game. It works once and expires in ${CODE_MIN} minutes.\n\nOr sign in with this link: ${link}\n\nIf you didn't ask for this, ignore this email.`,
-      html: `<p>Your Driftwood Isle sign-in code:</p><p style="font-size:32px;font-weight:bold;letter-spacing:6px;margin:8px 0">${code}</p><p>Type it into the game. It works once and expires in ${CODE_MIN} minutes.</p><p>Or <a href="${link}">sign in with this link</a> instead.</p><p>If you didn't ask for this, ignore this email.</p>` }) });
+    body: JSON.stringify({ from: env.MAIL_FROM, to: [to], subject: `${code} is your Vinatix sign-in code`,
+      text: `Your Vinatix sign-in code is ${code}\n\nOne account for Driftwood Isle and every other game on vinatix.com. Type the code in where you asked for it. It works once and expires in ${CODE_MIN} minutes.\n\nOr sign in with this link: ${link}\n\nIf you didn't ask for this, ignore this email.`,
+      html: `<p>Your Vinatix sign-in code:</p><p style="font-size:32px;font-weight:bold;letter-spacing:6px;margin:8px 0">${code}</p><p>One account for Driftwood Isle and every other game on vinatix.com. Type the code in where you asked for it. It works once and expires in ${CODE_MIN} minutes.</p><p>Or <a href="${link}">sign in with this link</a> instead.</p><p>If you didn't ask for this, ignore this email.</p>` }) });
   return r.ok;
 }
 
@@ -117,6 +117,15 @@ async function startSession(env, row) {
   await env.DB.prepare('INSERT INTO sessions (id, user_id, expires) VALUES (?, ?, ?)').bind(sid, user.id, Date.now() + SESSION_DAYS * DAY).run();
   return `dw_sess=${sid}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${SESSION_DAYS * 86400}`;
 }
+
+/* ---------- one account for every game on vinatix.com ----------
+   The session cookie is set on path /, so every page on vinatix.com sends it, also the ones other Workers serve
+   (like /party). Those pages call this Worker's /api/... at the root of the site. Each game can keep a few small
+   things per account in game_data, by game and key. Only the games listed here can. */
+const GAMES = ['party', 'blockdrop'], DATA_MAX = 32000, DATA_KEYS = 12;
+// where the backup link in the email lands, by the page the sign-in was started on. Without one: Driftwood
+const LANDING = { home: '/', party: '/party/', blockdrop: '/blockdrop/' };
+const landing = k => Object.hasOwn(LANDING, k) ? LANDING[k] : null;
 
 /* ---------- friend links ---------- */
 async function getLink(env, ownerId, friendId) { return env.DB.prepare('SELECT * FROM links WHERE owner_id = ? AND friend_id = ?').bind(ownerId, friendId).first(); }
@@ -150,6 +159,9 @@ async function api(req, env, url, base) {
     return json({ now, user: me, save: s || { data: null, version: 0 } });
   }
 
+  // Who is signed in, for the other games and the home page. Unlike /api/me, being signed out is not an error.
+  if (p === '/api/account' && M === 'GET') { const u = await currentUser(env, req); return json({ user: u && { displayName: u.displayName, email: u.email } }); }
+
   // Sign up or sign in: email a 6-digit code (and a backup link)
   if (p === '/api/auth/start' && M === 'POST') {
     const b = await body(req); const email = cleanText(b.email, 200).toLowerCase();
@@ -158,14 +170,14 @@ async function api(req, env, url, base) {
     let name = null, display = null;
     if (!existing) {
       name = cleanText(b.name, 40); display = cleanText(b.displayName, 16);
-      if (!name || !display) return err(400, 'New here? Enter your name and a character name too.');
+      if (!name || !display) return json({ error: 'New here? Enter your name and a character name too.', needName: true }, 400);
       if (display.length < 2) return err(400, 'Character name needs at least 2 letters.');
     }
     const token = rid(24), code = sixDigits(), exp = Date.now() + CODE_MIN * 60e3;
     await env.DB.batch([...clearCodes(env, email),
       env.DB.prepare('INSERT INTO login_tokens (token, email, name, display_name, expires) VALUES (?, ?, ?, ?, ?)').bind(token, email, name, display, exp),
       env.DB.prepare('INSERT INTO login_tokens (token, email, name, display_name, expires) VALUES (?, ?, ?, ?, ?)').bind(await codeKey(email, code), email, name, display, exp)]);
-    const link = `${url.origin}${base}/api/auth/verify?t=${token}`;
+    const link = `${url.origin}${base}/api/auth/verify?t=${token}${landing(b.from) ? '&from=' + b.from : ''}`;
     if (env.RESEND_API_KEY) { if (!(await sendLoginEmail(env, email, code, link))) return err(502, 'Could not send the email. Try again in a minute.'); return json({ sent: true, isNew: !existing }); }
     if (env.DEV_LOGIN === '1') return json({ sent: false, isNew: !existing, devLink: link, devCode: code });
     return err(500, 'Email sending is not set up on this server.');
@@ -194,7 +206,7 @@ async function api(req, env, url, base) {
     if (!row || row.used || row.expires < Date.now()) return new Response('This sign-in link has expired or was already used. Go back to the game and ask for a new one.', { status: 400 });
     await env.DB.prepare('UPDATE login_tokens SET used = 1 WHERE token = ?').bind(t).run();
     await env.DB.batch(clearCodes(env, row.email));
-    return new Response(null, { status: 302, headers: { location: base + '/#signedin', 'set-cookie': await startSession(env, row) } });
+    return new Response(null, { status: 302, headers: { location: landing(url.searchParams.get('from')) || base + '/#signedin', 'set-cookie': await startSession(env, row) } });
   }
   if (p === '/api/auth/logout' && M === 'POST') {
     const sid = cookie(req, 'dw_sess'); if (sid) await env.DB.prepare('DELETE FROM sessions WHERE id = ?').bind(sid).run();
@@ -213,11 +225,29 @@ async function api(req, env, url, base) {
   if (!me) return err(401, 'Please sign in.');
 
   if (p === '/api/me' && M === 'GET') return json({ user: me });
+  // What another game keeps for this account: one JSON value per key
+  if ((m = p.match(/^\/api\/games\/([a-z]+)\/([a-z][a-z0-9-]{0,29})$/)) && GAMES.includes(m[1])) {
+    const [, game, key] = m;
+    if (M === 'GET') {
+      const r = await env.DB.prepare('SELECT data FROM game_data WHERE user_id = ? AND game = ? AND key = ?').bind(me.id, game, key).first();
+      return json({ data: r ? JSON.parse(r.data) : null });
+    }
+    if (M === 'PUT') {
+      const b = await body(req); if (b.data === undefined) return err(400, 'Nothing to save.');
+      if (b.data === null) { await env.DB.prepare('DELETE FROM game_data WHERE user_id = ? AND game = ? AND key = ?').bind(me.id, game, key).run(); return json({ ok: true }); }
+      const s = JSON.stringify(b.data); if (s.length > DATA_MAX) return err(413, 'That is too much to save.');
+      const others = await env.DB.prepare('SELECT COUNT(*) AS n FROM game_data WHERE user_id = ? AND game = ? AND key != ?').bind(me.id, game, key).first();
+      if (others.n >= DATA_KEYS) return err(409, 'There is no room to save more.');
+      await env.DB.prepare('INSERT INTO game_data (user_id, game, key, data, updated) VALUES (?, ?, ?, ?, ?) ON CONFLICT(user_id, game, key) DO UPDATE SET data = excluded.data, updated = excluded.updated').bind(me.id, game, key, s, Date.now()).run();
+      return json({ ok: true });
+    }
+  }
   // Delete the account and everything tied to it
   if (p === '/api/me' && M === 'DELETE') {
     const b = await body(req); if (b.confirm !== 'DELETE') return err(400, 'Type DELETE to confirm.');
     await env.DB.batch([
       env.DB.prepare('DELETE FROM saves WHERE user_id = ?').bind(me.id),
+      env.DB.prepare('DELETE FROM game_data WHERE user_id = ?').bind(me.id),
       env.DB.prepare('DELETE FROM links WHERE owner_id = ? OR friend_id = ?').bind(me.id, me.id),
       env.DB.prepare('DELETE FROM invites WHERE owner_id = ?').bind(me.id),
       env.DB.prepare('DELETE FROM visit_passes WHERE owner_id = ? OR friend_id = ?').bind(me.id, me.id),

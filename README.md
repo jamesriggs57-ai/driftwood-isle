@@ -55,6 +55,18 @@ On vinatix.com (and www.vinatix.com) the root `/` is the Vinatix publisher page,
 
 Block Drop, a small falling-block puzzle, is one self-contained page at `client/blockdrop/index.html`. It is a plain static file (no server calls; the best score stays in the browser), served at `/blockdrop/`, and `/blockdrop` redirects there. It reaches vinatix.com the same way `/` does: through a custom domain on the Worker, or a route `vinatix.com/blockdrop*` if the Worker only has `/driftwood*`.
 
+## One account for every game
+
+The email sign-in here is the account for everything on vinatix.com. `dw_sess` is set on path `/`, so every page on the site sends it, and other games call this Worker at the root of the site:
+
+- `GET /api/account`: `{ user }`, null when signed out.
+- `POST /api/auth/start` with `from` (`home`, `party` or `blockdrop`): the link in the email then lands on that page and not in Driftwood. New emails without a name get `needName: true` back.
+- `GET` and `PUT /api/games/GAME/KEY`: one small JSON value per key for the signed-in account, in the `game_data` table. Games are listed in `GAMES` in `server/src/index.js`. Put `{ data: null }` to delete.
+
+The home page (`client/home.html`) has the site's own sign-in, sign-out and account deletion. The party game (repo `vinatix-party`) uses `client/js/account.js` there. splashpar.com is another domain, so it can't share the cookie.
+
+`game_data` must exist before this code is deployed: `npx wrangler d1 execute driftwood --remote --file=schema.sql` (every statement is safe to run again).
+
 ## How it works
 
 **Guest mode** (no account): pick Village, Spread out or Highlands. Saved only in the browser, with warnings. Limits: wallet up to 10,000 clams (sales that would go over are refused), common and uncommon finds only (no rare or better fish, bugs, fossils or beach finds, no traveling rare-goods seller), house up to 12 floor squares, a smaller set of house styles. "Make an account" moves the guest island online; the server re-applies the guest limits once on import in case the browser copy was edited, then lifts them.

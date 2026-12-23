@@ -303,7 +303,7 @@ async function renderPanel() {
       body.innerHTML = `<div class="notice">Signed in as <b>${esc(B.user.displayName)}</b> <span class="muted">(${esc(B.user.email)})</span><br><span class="muted">${B.offline ? 'You are offline. Changes are kept on this device and saved online once you reconnect.' : 'Your island is saved online.'}</span></div>
         <button class="btn alt" id="logout">Sign out</button>
         <div style="margin-top:18px"><button class="btn sm alt" id="delAcct">Delete my account</button></div>`;
-      $('#delAcct').onclick = async () => { const t = window.prompt ? window.prompt('This deletes your island, friends and mail for good. Type DELETE to confirm.') : null; if (t !== 'DELETE') return;
+      $('#delAcct').onclick = async () => { const t = window.prompt ? window.prompt('This deletes your island, friends and mail, and everything saved in the other games on vinatix.com, for good. Type DELETE to confirm.') : null; if (t !== 'DELETE') return;
         const r = await api('/api/me', { method: 'DELETE', body: { confirm: 'DELETE' } }); if (r.ok) { blocked = true; try { localStorage.removeItem(pendKey()); } catch {} dropOffline(); location.href = location.pathname; } else G().net.toast(r.error || 'Could not delete.'); };
       $('#logout').onclick = async () => { await flush(); await api('/api/auth/logout', { method: 'POST' }); try { localStorage.removeItem('dw-signedin'); } catch {} dropOffline(); location.href = location.pathname; };
     }

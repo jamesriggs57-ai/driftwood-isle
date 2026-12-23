@@ -65,6 +65,11 @@ html,body{margin:0;height:100%;overflow:hidden;background:#9fd8e8;font-family:'F
 #spellBar{position:absolute;display:flex;flex-direction:column;align-items:flex-end;gap:6px;pointer-events:auto;z-index:2}
 #spellBar .sp{font-family:inherit;font-weight:700;font-size:13px;padding:7px 12px;border-radius:16px;border:3px solid var(--line);background:var(--cream);color:#5b4332;box-shadow:0 3px 0 rgba(91,67,50,.22);cursor:pointer;white-space:nowrap}
 #spellBar .sp.on{background:#7a5ac0;border-color:#4e3690;color:#fff}
+#spellBar .spCur{background:#7a5ac0;border-color:#4e3690;color:#fff;padding:9px 14px;font-size:14px;display:flex;align-items:center;gap:8px;touch-action:manipulation}
+#spellBar .spCaret{font-size:12px;opacity:.85}
+#spellBar .spList{display:flex;flex-direction:column;align-items:stretch;gap:5px;padding:8px;border-radius:16px;border:3px solid var(--line);background:var(--cream);box-shadow:0 4px 0 rgba(91,67,50,.22);overflow-y:auto;-webkit-overflow-scrolling:touch;min-width:150px}
+#spellBar .spList .sp{box-shadow:none;padding:9px 14px;text-align:left;touch-action:manipulation}
+#spellBar .spHd{font-size:11px;font-weight:700;color:#8b6b50;text-transform:uppercase;letter-spacing:.04em;padding:4px 4px 0}
 #hud.magic #spellBar,.uihide #spellBar,#hud.layout #spellBar,#hud.building #spellBar,#hud.inbay #spellBar,#hud.inboat #spellBar{display:none!important}
 #swingBtn:active{transform:translateY(3px);box-shadow:0 1px 0 #b8642a}
 #hud.layout #swingBtn,.uihide #swingBtn,#hud.menuprev #swingBtn,#hud.building #swingBtn{visibility:hidden}

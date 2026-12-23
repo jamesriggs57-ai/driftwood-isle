@@ -7962,13 +7962,24 @@ function updateSpellMark(){ const on=bookOut() && !magicMode && !cine && !dlgSta
 // a tap on the ground near you with the book out casts there (further away, you walk there as usual)
 function spellTap(cx, cy){ if (!bookOut() || !canCast()) return false; const g=groundAtScreen(cx,cy); if (!g) return false;
   if (Math.hypot(g.x-player.pos.x, g.z-player.pos.z)>HAND_REACH) return false; castSpell(Math.floor(g.x/TC), Math.floor(g.z/TC)); return true; }
-// the row of spells over the cast button
-let spellBarEl=null;
+// the spell in hand, over the cast button. v1.166 a dropdown: one button names the spell in hand, a tap opens the list of
+// every spell you know (it opens upward and scrolls if the screen is short), a tap on one picks it and closes the list.
+let spellBarEl=null, spellListOpen=false;
+function spellListShut(){ if (!spellListOpen) return; spellListOpen=false; renderSpellBar(); }
 function renderSpellBar(){ const show=bookOut() && !magicMode && CAN_EDIT; if (!spellBarEl){ if (!show) return; spellBarEl=document.createElement('div'); spellBarEl.id='spellBar'; $('#hud').appendChild(spellBarEl);
-    spellBarEl.addEventListener('pointerdown', e=>e.stopPropagation()); }
-  spellBarEl.style.display=show?'':'none'; if (!show) return; spellBarEl.style.right=(innerWidth-(parseFloat(swingBtn.style.left)||innerWidth-110)+10)+'px'; spellBarEl.style.top=((parseFloat(swingBtn.style.top)||innerHeight-210)-6)+'px'; const cur=spellMode(), key=spellModes().join(',')+'|'+cur; if (spellBarEl.dataset.k===key) return; spellBarEl.dataset.k=key;
-  spellBarEl.innerHTML=spellModes().map(m=>`<button class="sp${m===cur?' on':''}" data-sp="${m}">${SPELL_MODE[m]}</button>`).join('');
-  spellBarEl.querySelectorAll('[data-sp]').forEach(b=>b.onclick=e=>{ e.stopPropagation(); spellSt().m=b.dataset.sp; Snd.click(); spellTargetDirty=true; renderSpellBar(); updateActButton(); save(); }); }
+    spellBarEl.addEventListener('pointerdown', e=>e.stopPropagation());
+    document.addEventListener('pointerdown', e=>{ if (spellListOpen && !spellBarEl.contains(e.target)) spellListShut(); }, true); }
+  if (!show) spellListOpen=false;
+  spellBarEl.style.display=show?'':'none'; if (!show) return;
+  const top=parseFloat(swingBtn.style.top)||innerHeight-210;
+  spellBarEl.style.right=(innerWidth-(parseFloat(swingBtn.style.left)||innerWidth-110)+10)+'px'; spellBarEl.style.top=''; spellBarEl.style.bottom=(innerHeight-top+6)+'px';
+  const room=Math.max(110, top-140), cur=spellMode(), key=spellModes().join(',')+'|'+cur+'|'+(spellListOpen?1:0)+'|'+Math.round(room);
+  if (spellBarEl.dataset.k===key) return; spellBarEl.dataset.k=key;
+  const list=spellListOpen ? `<div class="spList" style="max-height:${Math.round(room)}px">${SPELLS.filter(sp=>knowsSpell(sp.id)).map(sp=>`<div class="spHd">${sp.name}</div>`+sp.modes.map(m=>`<button class="sp${m===cur?' on':''}" data-sp="${m}">${SPELL_MODE[m]}</button>`).join('')).join('')}</div>` : '';
+  spellBarEl.innerHTML=list+`<button class="sp spCur${spellListOpen?' open':''}" data-cur="1" aria-haspopup="true" aria-expanded="${spellListOpen}">${SPELL_MODE[cur]}<span class="spCaret">${spellListOpen?'&#9662;':'&#9652;'}</span></button>`;
+  spellBarEl.querySelector('[data-cur]').onclick=e=>{ e.stopPropagation(); spellListOpen=!spellListOpen; Snd.click(); renderSpellBar(); };
+  spellBarEl.querySelectorAll('[data-sp]').forEach(b=>b.onclick=e=>{ e.stopPropagation(); spellSt().m=b.dataset.sp; spellListOpen=false; Snd.click(); spellTargetDirty=true; renderSpellBar(); updateActButton(); save(); });
+  const L=spellBarEl.querySelector('.spList .on'); if (L && L.scrollIntoView) L.scrollIntoView({ block:'nearest' }); }
 
 /* ---- v1.154 presets: ready-made landscapes with round edges, each small, medium or large. Pick one, tap where it goes (or
    drag it about), turn it, then Place it. The ground shows it straight away, before it is placed. Placed ones are part of the
@@ -13657,4 +13668,4 @@ window.__game.v1137 = { ripeYield, Plant, Tree, plantEnts, trees, CROPS, PLANTS,
 window.__game.v1139 = { talkHall, hallNews, hallTownLines, hallNeighborLine, HALL_COST, HALL_NAMES, dayKeyOf, today, dayNum, RESIDENTS, charterReqs, get GUEST(){ return GUEST; }, get dlg(){ return dlgState; } };   // v1.139 Clementine's quicker talk (tests)
 window.__game.v1130 = { ORC, orchTick, orchAll, orchLeft, orchWhere, orchFrame, orchCollect, orchStart, orchMore, orchSimDay, orchExtend, orchApply, orchCap, orchTier, orchRoom, orchGain, orchMigrate, orchLine, orchFruitEnts, orchAnyTree, incEnts, incOf, talkIncome, refreshIncome, trees, plantEnts, ISLES, Picker, sday, get guest(){ return GUEST; }, get dlg(){ return dlgState; } };   // v1.130 Russet's rounds: tests
 window.__game.v1162 = { get S(){ return S; }, MK, mkt, saleTotal, sellBase, sellPrice, teaBase, teaPrice, mktLine, openShop, openTeaRoom, entryPrice, get SY(){ return SY; } };   // v1.162 fruit market tests
-window.__game.v163 = { get WL_RAPIDS(){ return WL_RAPIDS; }, wlFlow, isFishWater, waterType, fishWl, raisedDeep, waterSurfY, spillsOver, planSpills, featWater, get FV(){ return FV; }, FEATS, SPELLS, spellSt, nextSpell, spellPay, learnSpell, teachSpell, spellChoices, changeChoice, changeMenu, changeFresh, castSpell, handRule, handNoGo, spellFront, spellMode, bookOut, waterLevelAt, dryGround, liveFromSave, liveMark, pathCells, visPathDist, paintedPathDist, PATHN, terraNet:d=>terraNet('peer', d), get spellBusy(){ return spellBusy; }, get WL_FALLS(){ return WL_FALLS; }, WL_G, TERRA, addItem:id=>addItem(id), HAND_UP, HAND_DOWN, get PAINT_IM(){ return PAINT_IM; }, COVER, TBR, liveReplanBridges, updateSpellMark, get spellMark(){ return spellMark; }, renderSpellBar };
+window.__game.v163 = { get WL_RAPIDS(){ return WL_RAPIDS; }, wlFlow, isFishWater, waterType, fishWl, raisedDeep, waterSurfY, spillsOver, planSpills, featWater, get FV(){ return FV; }, FEATS, SPELLS, spellSt, nextSpell, spellPay, learnSpell, teachSpell, spellChoices, changeChoice, changeMenu, changeFresh, castSpell, handRule, handNoGo, spellFront, spellMode, bookOut, waterLevelAt, dryGround, liveFromSave, liveMark, pathCells, visPathDist, paintedPathDist, PATHN, terraNet:d=>terraNet('peer', d), get spellBusy(){ return spellBusy; }, get WL_FALLS(){ return WL_FALLS; }, WL_G, TERRA, addItem:id=>addItem(id), HAND_UP, HAND_DOWN, get PAINT_IM(){ return PAINT_IM; }, COVER, TBR, liveReplanBridges, updateSpellMark, get spellMark(){ return spellMark; }, renderSpellBar, get spellListOpen(){ return spellListOpen; } };

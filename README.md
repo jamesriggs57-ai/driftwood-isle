@@ -51,7 +51,7 @@ The game runs at the root of any address the Worker is on and also under `/drift
 The `dw_sess` cookie is set on path `/`, so a sign-in at one path counts at the other.
 
 
-On vinatix.com (and www.vinatix.com) the root `/` is the Vinatix publisher page, `client/home.html`, which lists the games. The Worker serves it for `/` on those hosts only; any other address (like `*.workers.dev`) still opens the game at the root. Old links to the root that carry a query or a hash (invites, `#signedin`, `#dev`) are forwarded by that page to `/driftwood/` with the query and hash kept. `client/robots.txt` and `client/sitemap.xml` point search engines at `/`, `/driftwood/`, `/wiki/`, `/blockdrop/` and `/party/`. Doodle Ragdoll Party (`/party/`, and its demo at `/party/demo/`) is only linked from here: it is its own Worker in the `vinatix-party` repo.
+On vinatix.com (and www.vinatix.com) the root `/` is the Vinatix publisher page, `client/home.html`, which lists the games. The Worker serves it for `/` on those hosts only; any other address (like `*.workers.dev`) still opens the game at the root. Old links to the root that carry a query or a hash (invites, `#signedin`, `#dev`) are forwarded by that page to `/driftwood/` with the query and hash kept. `client/robots.txt` and `client/sitemap.xml` point search engines at `/`, `/driftwood/`, `/wiki/`, `/blockdrop/` and `/party/`. Blobnoxious (`/party/`, and its demo at `/party/demo/`) is only linked from here: it is its own Worker in the `vinatix-party` repo.
 
 Block Drop, a small falling-block puzzle, is one self-contained page at `client/blockdrop/index.html`. It is a plain static file (no server calls; the best score stays in the browser), served at `/blockdrop/`, and `/blockdrop` redirects there. It reaches vinatix.com the same way `/` does: through a custom domain on the Worker, or a route `vinatix.com/blockdrop*` if the Worker only has `/driftwood*`.
 
@@ -63,7 +63,7 @@ The email sign-in here is the account for everything on vinatix.com. `dw_sess` i
 - `POST /api/auth/start` with `from` (`home`, `party` or `blockdrop`): the link in the email then lands on that page and not in Driftwood. New emails without a name get `needName: true` back.
 - `GET` and `PUT /api/games/GAME/KEY`: one small JSON value per key for the signed-in account, in the `game_data` table. Games are listed in `GAMES` in `server/src/index.js`. Put `{ data: null }` to delete.
 
-The home page (`client/home.html`) has the site's own sign-in, sign-out and account deletion. The party game (repo `vinatix-party`) uses `client/js/account.js` there. splashpar.com is another domain, so it can't share the cookie.
+The home page (`client/home.html`) has the site's own sign-in, sign-out and account deletion. Blobnoxious, the party game (repo `vinatix-party`), uses `client/js/account.js` there. splashpar.com is another domain, so it can't share the cookie.
 
 `game_data` must exist before this code is deployed: `npx wrangler d1 execute driftwood --remote --file=schema.sql` (every statement is safe to run again).
 

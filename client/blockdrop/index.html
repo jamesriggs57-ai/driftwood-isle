@@ -19,21 +19,22 @@
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Shantell+Sans:ital,wght@0,300..800;1,300..800&display=swap" rel="stylesheet">
 <style>
   :root{--ink:#24323a;--soft:#5d6d75;--bg:#f6f1e7;--card:#fffdf8;--line:#e6dccb;--accent:#2f8f83;--coral:#e2604d}
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;
     -webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-  html,body{margin:0;min-height:100%;background:var(--bg);font-family:'Nunito',system-ui,sans-serif;color:var(--ink);
+  html,body{margin:0;min-height:100%;background:var(--bg);font-family:'Shantell Sans',system-ui,sans-serif;color:var(--ink);
     touch-action:none;overscroll-behavior:none}
   body{display:flex;justify-content:center;align-items:flex-start;padding:8px}
   .app{width:100%;max-width:400px}
   .top{display:flex;align-items:center;justify-content:space-between;padding:2px 4px 8px}
-  .home{font-family:'Fredoka',system-ui,sans-serif;font-weight:700;font-size:16px;letter-spacing:.4px;color:var(--soft);
+  .home{font-family:'Shantell Sans',system-ui,sans-serif;font-weight:700;font-size:16px;letter-spacing:.4px;color:var(--soft);
     text-decoration:none;padding:6px 2px}
   .home:hover{color:var(--ink)}
   @media (display-mode: standalone){.home{visibility:hidden}}
-  .title{font-family:'Fredoka',system-ui,sans-serif;font-weight:600;font-size:20px;margin:0}
+  .title{font-family:'Shantell Sans',system-ui,sans-serif;font-weight:600;font-size:20px;margin:0}
   .panel{background:var(--card);border:2px solid var(--line);border-radius:20px;padding:12px}
   .screen{display:flex;gap:10px;position:relative}
   canvas{display:block}
@@ -41,21 +42,21 @@
     height:auto;border-radius:12px;border:2px solid var(--line);background:#fffdf8}
   .side{flex:1;display:flex;flex-direction:column;gap:7px}
   .box{background:var(--bg);border-radius:12px;padding:5px 6px 6px;text-align:center}
-  .box .lbl{font-family:'Fredoka',system-ui,sans-serif;font-weight:600;font-size:11px;letter-spacing:1px;color:var(--soft);text-transform:uppercase}
-  .box .val{font-family:'Fredoka',system-ui,sans-serif;font-weight:600;font-size:18px;line-height:1.2}
+  .box .lbl{font-family:'Shantell Sans',system-ui,sans-serif;font-weight:600;font-size:11px;letter-spacing:1px;color:var(--soft);text-transform:uppercase}
+  .box .val{font-family:'Shantell Sans',system-ui,sans-serif;font-weight:600;font-size:18px;line-height:1.2}
   #next{width:100%;height:auto}
   .overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
     background:rgba(255,253,248,.94);border-radius:12px;text-align:center;gap:10px;padding:12px}
   .overlay.hidden{display:none}
-  .overlay h1{margin:0;font-family:'Fredoka',system-ui,sans-serif;font-weight:700;font-size:28px;color:var(--accent)}
+  .overlay h1{margin:0;font-family:'Shantell Sans',system-ui,sans-serif;font-weight:700;font-size:28px;color:var(--accent)}
   .overlay p{margin:0;font-size:14px;color:var(--soft);font-weight:700}
   .lvlgrid{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
-  .lvlgrid button{font:600 15px 'Fredoka',system-ui,sans-serif;width:38px;height:34px;background:var(--card);color:var(--ink);
+  .lvlgrid button{font:600 15px 'Shantell Sans',system-ui,sans-serif;width:38px;height:34px;background:var(--card);color:var(--ink);
     border:2px solid var(--line);border-radius:10px;cursor:pointer}
   .lvlgrid button.sel{background:var(--accent);border-color:var(--accent);color:#fff}
   .controls{display:flex;justify-content:space-between;align-items:center;margin-top:16px}
   .dpad{display:grid;grid-template-columns:repeat(3,72px);grid-template-rows:repeat(2,72px);gap:4px}
-  .btn{background:var(--ink);color:var(--bg);border:none;border-radius:16px;font:700 26px 'Fredoka',system-ui,sans-serif;
+  .btn{background:var(--ink);color:var(--bg);border:none;border-radius:16px;font:700 26px 'Shantell Sans',system-ui,sans-serif;
     box-shadow:0 4px 0 #111c22;cursor:pointer;touch-action:none;display:flex;align-items:center;justify-content:center;padding:0}
   .btn:active,.btn.on{transform:translateY(3px);box-shadow:0 1px 0 #111c22}
   .btn svg{width:30px;height:30px;fill:currentColor}

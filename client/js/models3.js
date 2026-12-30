@@ -8,7 +8,7 @@ import { tbox, tmat, window1, door1, wallLantern, chimney1, cottageRoof, mergeSt
 const WOOD=0xa8754a, WOOD2=0x8b5e3a, WOODL=0xc99a6a;
 function sign(text, bg='#fff1d6', fg='#5b4336', w=2.4){
   const cv=document.createElement('canvas'); cv.width=512; cv.height=128; const x=cv.getContext('2d');
-  x.fillStyle=bg; x.fillRect(0,0,512,128); x.fillStyle=fg; x.font='700 56px Fredoka, sans-serif'; x.textAlign='center'; x.textBaseline='middle'; x.fillText(text,256,68);
+  x.fillStyle=bg; x.fillRect(0,0,512,128); x.fillStyle=fg; x.font='700 56px "Shantell Sans", sans-serif'; x.textAlign='center'; x.textBaseline='middle'; x.fillText(text,256,68);
   const t=new THREE.CanvasTexture(cv); t.colorSpace=THREE.SRGBColorSpace; const g=new THREE.Group();
   mk(G.box(w+0.12,w/4+0.12,0.08), M(WOOD2), 0,0,0,g); mk(G.box(w,w/4,0.1), new THREE.MeshStandardMaterial({ map:t, roughness:0.8 }), 0,0,0.01,g); return g;
 }

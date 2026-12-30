@@ -97,7 +97,7 @@ function planTex(of){ if (planTexCache[of]) return planTexCache[of]; return plan
   x.strokeStyle='rgba(255,255,255,.25)'; x.lineWidth=1; for (let i=0;i<w;i+=16){ x.beginPath(); x.moveTo(i,0); x.lineTo(i,h); x.stroke(); } for (let i=0;i<h;i+=16){ x.beginPath(); x.moveTo(0,i); x.lineTo(w,i); x.stroke(); }
   x.strokeStyle='#f0f6ff'; x.lineWidth=2.5; let s=of.length*7919; const r=()=>{ s=(s*16807)%2147483647; return s/2147483647; };
   x.beginPath(); x.arc(w/2,h/2,34,0,TAU); x.stroke(); for (let i=0;i<6;i++){ x.beginPath(); x.moveTo(30+r()*196, 15+r()*98); x.lineTo(30+r()*196, 15+r()*98); x.stroke(); }
-  x.font='bold 15px sans-serif'; x.fillStyle='#f0f6ff'; x.fillText('PLAN', 12, 22); }); }
+  x.font='bold 15px "Shantell Sans", sans-serif'; x.fillStyle='#f0f6ff'; x.fillText('PLAN', 12, 22); }); }
 function scroll(g, of, s=1){
   const paper=new THREE.MeshStandardMaterial({ map:planTex(of||'x'), roughness:0.7 });
   const roll=mk(CYL(0.12*s,0.12*s,0.7*s,20), paper, 0,0.12*s,0,g); roll.rotation.z=Math.PI/2;

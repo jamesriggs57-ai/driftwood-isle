@@ -371,7 +371,7 @@ export function hangingSign(p, x, y, z, text, bg='#fff1d6', fg='#5b4336', ry=Mat
   const s=new THREE.Group(); s.position.set(x,y,z); p.add(s); const iron=M(0x3a302a);
   mk(G.box(0.05,0.05,0.9), iron, 0,0.38,0.45,s); for (const zz of [0.2,0.75]) mk(G.cyl(0.01,0.01,0.12,4), iron, 0,0.3,zz,s);
   const cv=document.createElement('canvas'); cv.width=256; cv.height=160; const x2=cv.getContext('2d'); x2.fillStyle=bg; x2.fillRect(0,0,256,160); x2.fillStyle=fg; x2.textAlign='center'; x2.textBaseline='middle';
-  x2.font='700 '+(text.length>2?54:96)+'px Fredoka, sans-serif'; x2.fillText(text,128,84);
+  x2.font='700 '+(text.length>2?54:96)+'px "Shantell Sans", sans-serif'; x2.fillText(text,128,84);
   const t=new THREE.CanvasTexture(cv); t.colorSpace=THREE.SRGBColorSpace; const sm=new THREE.MeshStandardMaterial({ map:t, roughness:0.8 }), fr=M(0x8b5e3a);
   const b=new THREE.Group(); b.position.set(0,0,0.48); b.rotation.y=ry-Math.PI/2; s.add(b);
   mk(G.box(0.08,0.5,0.76), fr, 0,0,0,b); const f1=mk(new THREE.PlaneGeometry(0.68,0.42), sm, 0.045,0,0,b); f1.rotation.y=Math.PI/2; const f2=mk(new THREE.PlaneGeometry(0.68,0.42), sm, -0.045,0,0,b); f2.rotation.y=-Math.PI/2;

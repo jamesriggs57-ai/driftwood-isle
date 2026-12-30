@@ -85,7 +85,7 @@ function sideNames(g, H, text, u, y, w, h, color){ const du=0.03, L=H.xAt(1,0)-H
   for (const s of [1,-1]){ const nm=nameBoard(text, w, h, color); nm.position.set(H.xAt(u,y), y, s*(H.zAt(u,y)+0.025)); nm.rotation.y = s>0 ? ang : Math.PI-ang; g.add(nm); } }
 function nameBoard(text, w, h, color='#1f3348', font='700 italic'){
   const cv=document.createElement('canvas'); cv.width=256; cv.height=64; const x=cv.getContext('2d'); x.clearRect(0,0,256,64);
-  x.fillStyle=color; x.font=font+' 40px Fredoka, Georgia, serif'; x.textAlign='center'; x.textBaseline='middle'; x.fillText(text,128,34);
+  x.fillStyle=color; x.font=font+' 40px "Shantell Sans", sans-serif'; x.textAlign='center'; x.textBaseline='middle'; x.fillText(text,128,34);
   const t=new THREE.CanvasTexture(cv); t.colorSpace=THREE.SRGBColorSpace;
   const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h), new THREE.MeshStandardMaterial({ map:t, transparent:true, roughness:0.6, depthWrite:false, polygonOffset:true, polygonOffsetFactor:-2 })); m.castShadow=false; return m; }
 const line = (a, b, r, mat, parent, sag=0) => { const A=new THREE.Vector3(...a), B=new THREE.Vector3(...b);

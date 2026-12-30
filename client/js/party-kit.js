@@ -13,7 +13,7 @@ export function iconTex(kind) {
   if (kind === 'drop') { x.fillStyle = '#3a9ad8'; x.beginPath(); x.moveTo(32, 12); x.bezierCurveTo(44, 28, 46, 34, 46, 38); x.arc(32, 38, 14, 0, Math.PI); x.bezierCurveTo(18, 34, 20, 28, 32, 12); x.fill(); }
   else if (kind === 'star') { x.fillStyle = '#f2b928'; x.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 9 : 20; x.lineTo(32 + Math.cos(a) * r, 33 + Math.sin(a) * r); } x.closePath(); x.fill(); }
   else if (kind === 'bone') { x.fillStyle = '#e8dcc0'; x.strokeStyle = '#8a7a5a'; x.save(); x.translate(32, 32); x.rotate(-0.6); x.fillRect(-14, -4, 28, 8); for (const s of [-1, 1]) for (const t of [-1, 1]) { x.beginPath(); x.arc(s * 15, t * 5, 6, 0, Math.PI * 2); x.fill(); } x.restore(); }
-  else { x.fillStyle = '#5b4332'; x.font = 'bold 34px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('?', 32, 34); }
+  else { x.fillStyle = '#5b4332'; x.font = 'bold 34px "Shantell Sans", sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('?', 32, 34); }
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return TEX[kind] = t; }
 export function iconSprite(kind, s = 0.5) {
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: iconTex(kind), transparent: true, depthWrite: false, depthTest: false }));

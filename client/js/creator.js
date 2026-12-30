@@ -15,7 +15,7 @@ const css = `
 #creator .copts{flex:1;overflow-y:auto;padding:0 4px 10px;min-height:0}
 #creator .crow{margin:8px 0 2px;font-weight:700;color:var(--brown,#5b4336);font-size:15px}
 #creator .cchips{display:flex;flex-wrap:wrap;gap:6px}
-#creator .chip{border:3px solid transparent;background:#fff;border-radius:14px;padding:6px 10px;font:600 14px Fredoka,sans-serif;color:var(--brown,#5b4336);cursor:pointer;box-shadow:0 2px 0 rgba(91,67,50,.15)}
+#creator .chip{border:3px solid transparent;background:#fff;border-radius:14px;padding:6px 10px;font:600 14px "Shantell Sans", sans-serif;color:var(--brown,#5b4336);cursor:pointer;box-shadow:0 2px 0 rgba(91,67,50,.15)}
 #creator .chip.on{border-color:#f2a240;background:#fff3dc}
 #creator .sw{width:38px;height:38px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 2px rgba(91,67,50,.2);cursor:pointer;position:relative}
 #creator .sw.on{box-shadow:0 0 0 3px #f2a240}

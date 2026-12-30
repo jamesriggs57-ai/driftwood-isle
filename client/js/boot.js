@@ -14,6 +14,15 @@ export const OFFLINE_KEY = 'driftwood-offline';   // { user, v, d }: your own is
 const PLAYER_KEYS = ['player','clams','inv','seen','rec','friend','pack','tools','toolEver','toolOffer','equip','stats','craft','craftHint','caught','settings','quests','potions','bike','cook','fed','rare','wardrobe','ach','look','contacts','letters','talk','woodLater','mkt','spells'];   // v1.54: must match PLAYER_KEYS in online.js, or a visit or trip starts without these and saves over them
 const WORLD_KEYS = ['island','seed','placed','ground','plants','cut','home','shops','museum','nativeFruit','layout','house','fund','gen','terra','magic','fruitPicked','refLamps','stumps','town','mentor','gardens','fences','story','reef','pinesCut'];
 const $ = s => document.querySelector(s);
+// v1.167 signs, the map and other labels are painted onto pictures once, so the game waits for Shantell Sans before it starts
+// (at most 3 seconds from opening the page; with no font by then it goes on with the phone's own font)
+const fontsReady = (() => {
+  try {
+    if (!document.fonts || !document.fonts.load) return Promise.resolve();
+    const faces = ['400', '700', 'italic 600'].map(w => document.fonts.load(`${w} 20px "Shantell Sans"`));
+    return Promise.race([Promise.all(faces), new Promise(r => setTimeout(r, 3000))]).catch(() => {});
+  } catch { return Promise.resolve(); }
+})();
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' })[c]);
 
 // Server addresses are relative to the page, so the game works at the root and under a path like vinatix.com/driftwood/
@@ -276,6 +285,7 @@ function build(B) {
 }
 async function launch(B) {
   window.__BOOT = B;
+  await fontsReady;
   const net = await import('./online.js');
   net.setup(B);   // save handlers, live room, friends panel
   await import('./main.js');

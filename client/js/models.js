@@ -45,7 +45,7 @@ export function addGlow(parent, y, s=2.2, color=0xffd08a){ const sp=new THREE.Sp
 export function textSprite(text, color='#5b4336', bg='rgba(255,248,234,.95)', size=1){
   const cv=document.createElement('canvas'); cv.width=128; cv.height=128; const x=cv.getContext('2d');
   x.fillStyle=bg; x.beginPath(); x.arc(64,64,52,0,TAU); x.fill(); x.lineWidth=6; x.strokeStyle='#e7d1a6'; x.stroke();
-  x.fillStyle=color; x.font='700 64px Fredoka, sans-serif'; x.textAlign='center'; x.textBaseline='middle'; x.fillText(text,64,68);
+  x.fillStyle=color; x.font='700 64px "Shantell Sans", sans-serif'; x.textAlign='center'; x.textBaseline='middle'; x.fillText(text,64,68);
   const t=new THREE.CanvasTexture(cv); t.colorSpace=THREE.SRGBColorSpace;
   const sp=new THREE.Sprite(new THREE.SpriteMaterial({ map:t, depthTest:false, transparent:true })); sp.scale.set(size,size,1); sp.renderOrder=10; return sp;
 }

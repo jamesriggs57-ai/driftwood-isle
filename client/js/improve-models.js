@@ -16,7 +16,7 @@ function label(lines, { w=256, h=128, bg='#f4e4c0', fg='#5b4336', border='#8b5e3
   const cv=document.createElement('canvas'); cv.width=w; cv.height=h; const x=cv.getContext('2d');
   x.fillStyle=bg; x.fillRect(0,0,w,h); if (border){ x.strokeStyle=border; x.lineWidth=8; x.strokeRect(4,4,w-8,h-8); }
   x.fillStyle=fg; x.textAlign='center'; x.textBaseline='middle';
-  const L=[].concat(lines); L.forEach((t,i)=>{ const fs=i===0?size:Math.round(size*0.72); x.font=`700 ${fs}px Fredoka, sans-serif`; x.fillText(String(t).slice(0,22), w/2, h*(i+1)/(L.length+1)); });
+  const L=[].concat(lines); L.forEach((t,i)=>{ const fs=i===0?size:Math.round(size*0.72); x.font=`700 ${fs}px "Shantell Sans", sans-serif`; x.fillText(String(t).slice(0,22), w/2, h*(i+1)/(L.length+1)); });
   const t=new THREE.CanvasTexture(cv); t.colorSpace=THREE.SRGBColorSpace; return new THREE.MeshStandardMaterial({ map:t, roughness:0.85 });
 }
 const post = (g, x, h=1.1, c=WOOD2) => mk(G.box(0.08,h,0.08), M(c), x, h/2, 0, g);

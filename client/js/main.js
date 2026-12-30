@@ -3,7 +3,7 @@
    Part 1: save state, renderer, island shape, terrain, water, paths, rooms
    ===================================================================== */
 import * as THREE from 'three';
-import { TAU, clamp, lerp, smooth, mulberry32, hashStr, hash2, vnoise, fbm, weightedPick, inHours, inMonths, fmt, polyDist, segDist, Time, seasonOf } from './util.js';
+import { fitFont, TAU, clamp, lerp, smooth, mulberry32, hashStr, hash2, vnoise, fbm, weightedPick, inHours, inMonths, fmt, polyDist, segDist, Time, seasonOf } from './util.js';
 import { WOOD_START, WOOD_TEN, WOOD_ORDER, WOOD_MILESTONES, WOOD_PLAN_PRICE, WOOD_TEN_KINDS, WOOD_TEN_MADE, WOOD_BATCH, WOOD_PER_KIND, WOOD_MS_PER_DAY, HOME_SET } from './content.js';
 import { TICKET_THEMES } from './content.js';   // v1.39 fixes: captain's parting line
 import { TIPS } from './content.js';   // v1.82 fishing tips: spots, fast water
@@ -11571,7 +11571,8 @@ function drawPlan(cv, drawRect){
     if (B.tab==='layout' && B.mode==='rooms') for(const [hx,hy] of [[sel.x+sel.w/2,sel.z],[sel.x+sel.w/2,sel.z+sel.d],[sel.x,sel.z+sel.d/2],[sel.x+sel.w,sel.z+sel.d/2]]){ x.fillStyle='#4f9a3a'; x.beginPath(); x.arc(X(hx),Y(hy),7,0,TAU); x.fill(); x.fillStyle='#fff'; x.beginPath(); x.arc(X(hx),Y(hy),3,0,TAU); x.fill(); } }
   if (drawRect){ const [a,b]=drawRect; x.fillStyle='rgba(124,195,90,.45)'; x.strokeStyle='#4f9a3a'; x.lineWidth=2; const X0=Math.min(a[0],b[0]), Z0=Math.min(a[1],b[1]), w=Math.abs(a[0]-b[0])+1, d=Math.abs(a[1]-b[1])+1; x.fillRect(X(X0),Y(Z0),w*cs,d*cs); x.strokeRect(X(X0),Y(Z0),w*cs,d*cs); }
   x.restore();
-  x.fillStyle='#8b6b50'; x.font='600 12px "Shantell Sans", sans-serif'; x.textAlign='center'; x.fillText(B.mode==='doors' && B.tab==='layout' ? 'Tap a dotted line in a room for a wall, again for a doorway. Drag along it for a long wall.' : up?`${FLOOR_NAME[n]} (shaded: rooms below) · front is at the bottom`:'front of the lot (path side) is at the bottom', W/2, H+15);
+  x.fillStyle='#8b6b50'; const hint=B.mode==='doors' && B.tab==='layout' ? 'Tap a dotted line in a room for a wall, again for a doorway. Drag along it for a long wall.' : up?`${FLOOR_NAME[n]} (shaded: rooms below) · front is at the bottom`:'front of the lot (path side) is at the bottom';
+  fitFont(x, hint, W-12, 12, '600', 8); x.textAlign='center'; x.fillText(hint, W/2, H+15);
 }
 // Pointer handling for the plan: one finger or the mouse uses the current tool, two fingers pinch and pan, the wheel zooms
 function bindPlan(cv, tool){
@@ -13254,7 +13255,7 @@ const remotes=new Map();
 const EMOTE_TEXT={ wave:'Hi!', happy:'Yay!', laugh:'Haha!', heart:'Love it!', surprised:'Whoa!', sad:'Aww...', thinking:'Hmm...', sleepy:'Zzz', thanks:'Thanks!', bye:'Bye!' };
 const LOOKS=[[0xe88a6a,0x3a2a20],[0x7cc07a,0xc9a06a],[0xb08ad8,0x2a2a2a],[0xf2c64a,0x8a5a3a],[0x5a8ad8,0xe0c080],[0xe86a9a,0x6a4030]];
 function nameTag(text){
-  const cv=document.createElement('canvas'); cv.width=320; cv.height=80; const x=cv.getContext('2d'); x.font='700 40px "Shantell Sans", sans-serif';
+  const cv=document.createElement('canvas'); cv.width=320; cv.height=80; const x=cv.getContext('2d'); fitFont(x, text, 256, 40);
   const w=Math.min(300, x.measureText(text).width+44); x.fillStyle='rgba(255,248,234,.95)'; x.strokeStyle='#e7d1a6'; x.lineWidth=5;
   x.beginPath(); x.roundRect((320-w)/2, 10, w, 60, 30); x.fill(); x.stroke(); x.fillStyle='#5b4336'; x.textAlign='center'; x.textBaseline='middle'; x.fillText(text,160,42);
   const t=new THREE.CanvasTexture(cv); t.colorSpace=THREE.SRGBColorSpace;

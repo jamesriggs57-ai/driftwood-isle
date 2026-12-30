@@ -8,7 +8,7 @@
    - keepsakes the trade-route towns send by post
    ===================================================================== */
 import * as THREE from 'three';
-import { TAU, mulberry32 } from './util.js';
+import { TAU, mulberry32, fitFont } from './util.js';
 import { M, mk, G, glowMat, addGlow, ITEM_BUILDERS, FURN_BUILDERS } from './models.js';
 import { tmat, tbox, mergeStatic, cottageRoof, window1, wallLantern, chimney1, hangingSign, scallopAwning, mossTop, barrel1, flowerBed1, sack, pot } from './cottage.js';
 
@@ -20,7 +20,7 @@ const glass = (c=0xbfe8f4, o=0.3) => new THREE.MeshPhysicalMaterial({ color:c, t
 const warmWater = () => new THREE.MeshStandardMaterial({ color:0x7ac8c8, roughness:0.08, metalness:0.1, transparent:true, opacity:0.88 });
 function label(text, w=256, h=96, bg='#f4e6c8', fg='#5b4336', px=40){
   const cv=document.createElement('canvas'); cv.width=w; cv.height=h; const x=cv.getContext('2d'); x.fillStyle=bg; x.fillRect(0,0,w,h); x.fillStyle=fg; x.textAlign='center'; x.textBaseline='middle';
-  x.font=`700 ${px}px "Shantell Sans", sans-serif`; x.fillText(text, w/2, h/2+2); const t=new THREE.CanvasTexture(cv); t.colorSpace=THREE.SRGBColorSpace; return new THREE.MeshStandardMaterial({ map:t, roughness:0.85 }); }
+  fitFont(x, text, w*0.9, px); x.fillText(text, w/2, h/2+2); const t=new THREE.CanvasTexture(cv); t.colorSpace=THREE.SRGBColorSpace; return new THREE.MeshStandardMaterial({ map:t, roughness:0.85 }); }
 
 /* ---------- bag things ---------- */
 ITEM_BUILDERS.sailcloth = (g) => { const c=M(0xeee4cc,{ roughness:0.95 }); const roll=mk(G.cyl(0.16,0.16,0.7,14), c, 0,0.17,0,g); roll.rotation.z=Math.PI/2;

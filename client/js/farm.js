@@ -1,6 +1,6 @@
 // v1.8 garden models: tilled soil, fence styles (instanced, so a big garden stays cheap to draw), gate posts and decorations.
 import * as THREE from 'three';
-import { TAU, mulberry32 } from './util.js';
+import { TAU, mulberry32, fitFont } from './util.js';
 import { M, MF, mk, G, glowMat, addGlow, FENCE_STYLE } from './models.js';
 
 export const CELL = 0.9;
@@ -48,7 +48,7 @@ export function buildGardenSign(label, color){
   const cv=document.createElement('canvas'); cv.width=256; cv.height=128; const x=cv.getContext('2d');
   x.fillStyle='#f4e4c0'; x.fillRect(0,0,256,128); x.strokeStyle='#8b5e3a'; x.lineWidth=10; x.strokeRect(5,5,246,118);
   x.fillStyle='#'+new THREE.Color(color).getHexString(); x.beginPath(); x.arc(46,64,24,0,TAU); x.fill();
-  x.fillStyle='#5b4336'; x.font='700 38px "Shantell Sans", sans-serif'; x.textBaseline='middle'; x.fillText(label.length>9?label.slice(0,9):label, 82, 68);
+  x.fillStyle='#5b4336'; const lbl=label.length>9?label.slice(0,9):label; fitFont(x, lbl, 160, 38); x.textBaseline='middle'; x.fillText(lbl, 82, 68);
   const t=new THREE.CanvasTexture(cv); t.colorSpace=THREE.SRGBColorSpace;
   const g=new THREE.Group(); for (const s of [-0.28,0.28]) mk(G.box(0.07,0.95,0.07), M(WOOD2), s,0.47,0,g);
   mk(G.box(0.74,0.4,0.05), M(WOOD), 0,0.78,0,g); mk(new THREE.PlaneGeometry(0.68,0.34), new THREE.MeshStandardMaterial({ map:t, roughness:0.85 }), 0,0.78,0.03,g);

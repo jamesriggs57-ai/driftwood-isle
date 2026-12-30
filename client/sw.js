@@ -4,10 +4,10 @@
 //
 // The file list isn't written out by hand: on install this reads index.html and follows every import from js/boot.js,
 // so new modules are picked up without editing this file. Bump CACHE only to throw away everything saved.
-const CACHE = 'driftwood-v2';   // v1.167 new font (Shantell Sans): start the saved copy fresh
+const CACHE = 'driftwood-v3';   // v1.168 new fonts (Lilita One and Nunito): start the saved copy fresh
 const ROOT = new URL('./', location).href;
 const EXTRA = ['./', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png', './vendor/three.module.js'];
-const FONT_CSS = 'https://fonts.googleapis.com/css2?family=Shantell+Sans:ital,wght@0,300..800;1,300..800&display=swap';
+const FONT_CSS = 'https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:ital,wght@0,200..1000;1,200..1000&display=swap';
 
 async function crawl(c) {
   const seen = new Set(), todo = [];

@@ -124,7 +124,7 @@ export function drawChart(chart, st){ const cv=chart.userData.canvas, x=cv.getCo
   x.strokeStyle='rgba(232,200,104,.35)'; x.lineWidth=2; x.beginPath(); x.arc(W/2,H/2,H*0.46,0,TAU); x.stroke(); x.beginPath(); x.arc(W/2,H/2,H*0.3,0,TAU); x.stroke();
   for (let i=0;i<12;i++){ const a=i/12*TAU; x.beginPath(); x.moveTo(W/2+Math.cos(a)*H*0.3, H/2+Math.sin(a)*H*0.3); x.lineTo(W/2+Math.cos(a)*H*0.46, H/2+Math.sin(a)*H*0.46); x.stroke(); }
   for (let i=0;i<170;i++){ x.fillStyle=`rgba(255,250,230,${0.3+r()*0.6})`; x.beginPath(); x.arc(r()*W, r()*H, 0.6+r()*1.6, 0, TAU); x.fill(); }
-  x.font='600 17px "Shantell Sans", sans-serif'; x.textAlign='center';
+  x.font='700 17px Nunito, sans-serif'; x.textAlign='center';
   for (const [nm,pts] of CONSTEL){ x.strokeStyle='rgba(232,200,104,.75)'; x.lineWidth=2; x.beginPath(); pts.forEach(([u,v],i)=>i?x.lineTo(u*W,v*H):x.moveTo(u*W,v*H)); x.stroke();
     x.fillStyle='#fff6d8'; for (const [u,v] of pts){ x.beginPath(); x.arc(u*W,v*H,4,0,TAU); x.fill(); }
     const cx=pts.reduce((s,p)=>s+p[0],0)/pts.length*W, cy=Math.max(...pts.map(p=>p[1]))*H+20; x.fillStyle='#e8c868'; x.fillText(nm, cx, Math.min(H-8, cy)); }
@@ -132,10 +132,10 @@ export function drawChart(chart, st){ const cv=chart.userData.canvas, x=cv.getCo
   const sx=W*0.47, sy=H*0.5; x.save();
   if (st.starfall){ const g2=x.createRadialGradient(sx,sy,2,sx,sy,48); g2.addColorStop(0,'rgba(255,250,220,1)'); g2.addColorStop(0.3,'rgba(200,190,255,.7)'); g2.addColorStop(1,'rgba(120,110,255,0)'); x.fillStyle=g2; x.beginPath(); x.arc(sx,sy,48,0,TAU); x.fill();
     x.strokeStyle='#fff6d8'; x.lineWidth=2; for (let i=0;i<8;i++){ const a=i/8*TAU, L=i%2?16:30; x.beginPath(); x.moveTo(sx+Math.cos(a)*6,sy+Math.sin(a)*6); x.lineTo(sx+Math.cos(a)*L,sy+Math.sin(a)*L); x.stroke(); }
-    x.fillStyle='#fff6d8'; x.font='700 20px "Shantell Sans", sans-serif'; x.fillText('Starfall', sx, sy+56); }
+    x.fillStyle='#fff6d8'; x.font='20px "Lilita One", sans-serif'; x.fillText('Starfall', sx, sy+56); }
   else { x.setLineDash([5,7]); x.strokeStyle='rgba(255,246,216,.7)'; x.lineWidth=2; x.beginPath(); x.arc(sx,sy,22,0,TAU); x.stroke(); x.setLineDash([]);
-    x.fillStyle='rgba(255,246,216,.85)'; x.font='italic 600 17px "Shantell Sans", sans-serif'; x.fillText(st.charter ? 'Starfall? Soon.' : 'Starfall?', sx, sy+46); }
-  x.restore(); x.fillStyle='rgba(232,200,104,.9)'; x.font='italic 600 22px "Shantell Sans", sans-serif'; x.fillText('The sky over '+String(st.island||'the island').slice(0,24), W/2, 30);
+    x.fillStyle='rgba(255,246,216,.85)'; x.font='italic 700 17px Nunito, sans-serif'; x.fillText(st.charter ? 'Starfall? Soon.' : 'Starfall?', sx, sy+46); }
+  x.restore(); x.fillStyle='rgba(232,200,104,.9)'; x.font='italic 700 22px Nunito, sans-serif'; x.fillText('The sky over '+String(st.island||'the island').slice(0,24), W/2, 30);
   chart.userData.mat.map.needsUpdate=true; }
 
 function workbench(){ const g=new THREE.Group(), wood=M(0x7a5236), dark=M(0x4e3424);

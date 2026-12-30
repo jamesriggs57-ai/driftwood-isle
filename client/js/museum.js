@@ -268,7 +268,7 @@ function textPlate(text, sub, w=512, h=128, style='brass'){
     x.fillStyle=g; x.fillRect(0,0,w,h); x.strokeStyle=style==='brass'?'#8a5e1e':'#c9a050'; x.lineWidth=h*0.06; x.strokeRect(h*0.06,h*0.06,w-h*0.12,h-h*0.12);
     x.fillStyle=style==='brass'?'#3e2810':'#f4d690'; x.textAlign='center'; x.textBaseline='middle';
     // v1.68 long names (a shared tank's two group names) shrink to fit the plate
-    const fit=(size, weight, t)=>{ let f=size; x.font=`${weight} ${f}px "Shantell Sans", sans-serif`; const mw=w*0.88, tw=x.measureText ? x.measureText(t).width : 0; if (tw>mw){ f=Math.max(8, Math.floor(f*mw/tw)); x.font=`${weight} ${f}px "Shantell Sans", sans-serif`; } };
+    const fit=(size, weight, t)=>{ let f=size; x.font=weight>=700?`${f}px "Lilita One", sans-serif`:`${weight} ${f}px Nunito, sans-serif`; const mw=w*0.88, tw=x.measureText ? x.measureText(t).width : 0; if (tw>mw){ f=Math.max(8, Math.floor(f*mw/tw)); x.font=weight>=700?`${f}px "Lilita One", sans-serif`:`${weight} ${f}px Nunito, sans-serif`; } };
     fit(Math.round(h*(sub?0.36:0.48)), 700, text); x.fillText(text, w/2, sub?h*0.4:h*0.53);
     if (sub){ fit(Math.round(h*0.22), 500, sub); x.globalAlpha=0.8; x.fillText(sub, w/2, h*0.74); } }); }
 function wrapModel(id, size, axis){   // model centered on its middle, scaled so its longest side (or length) is `size`

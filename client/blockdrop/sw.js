@@ -1,9 +1,9 @@
 // Block Drop offline support. Keeps the game's files on the device so it opens with no connection.
 // Online, every request goes to the network first (so updates show up right away) and the copy here is refreshed.
 // Offline, or when the network takes too long, the saved copy is used.
-const CACHE = 'blockdrop-v2';   // new font (Shantell Sans): start the saved copy fresh
+const CACHE = 'blockdrop-v3';   // new fonts (Lilita One and Nunito): start the saved copy fresh
 const FILES = ['./', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
-const FONT_CSS = 'https://fonts.googleapis.com/css2?family=Shantell+Sans:ital,wght@0,300..800;1,300..800&display=swap';
+const FONT_CSS = 'https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:ital,wght@0,200..1000;1,200..1000&display=swap';
 
 self.addEventListener('install', e => {
   e.waitUntil((async () => {

@@ -23,8 +23,8 @@ function crest(name, big){
     x.strokeStyle='#e8c060'; x.lineWidth=14; x.stroke();
     x.fillStyle='#fff4dc'; x.save(); x.translate(256,120); for (let i=-3;i<=3;i++){ x.save(); x.rotate(i*0.24); x.beginPath(); x.ellipse(0,-12,15,62,0,0,TAU); x.fill(); x.restore(); } x.restore();
     x.fillStyle='#e8c060'; x.beginPath(); x.arc(256,178,20,0,TAU); x.fill();
-    x.fillStyle='#fff4dc'; x.textAlign='center'; x.textBaseline='middle'; let fs=46; x.font=`700 ${fs}px "Shantell Sans", sans-serif`; const t=String(n||'Our island').slice(0,22);
-    while (x.measureText(t).width>440 && fs>24){ fs-=2; x.font=`700 ${fs}px "Shantell Sans", sans-serif`; } x.fillText(t,256,248); };
+    x.fillStyle='#fff4dc'; x.textAlign='center'; x.textBaseline='middle'; let fs=46; x.font=`${fs}px "Lilita One", sans-serif`; const t=String(n||'Our island').slice(0,22);
+    while (x.measureText(t).width>440 && fs>24){ fs-=2; x.font=`${fs}px "Lilita One", sans-serif`; } x.fillText(t,256,248); };
   draw(name); const mat=canvasMat(cv);
   const shape=mk(G.box(w,h,0.05), mat, 0,0,0.04,g); shape.castShadow=false;
   mk(G.cyl(0.04,0.04,w+0.4,8), M(GOLD,{metalness:0.6,roughness:0.35}), 0,h/2+0.06,0.06,g).rotation.z=Math.PI/2;
@@ -38,7 +38,7 @@ function desk(big){ const g=new THREE.Group(), w=big?3.2:2.6, d=0.95;
   mk(G.box(w,0.86,d), M(WOOD2), 0,0.43,0,g); mk(G.box(w+0.14,0.07,d+0.12), M(WOOD), 0,0.9,0,g); mk(G.box(w-0.3,0.012,d-0.25), M(0x3f7a55), 0,0.94,0,g);
   for (const s of [-1,1]) mk(G.box(0.7,0.6,0.02), M(WOOD), s*(w/2-0.55),0.45,d/2+0.01,g);
   mk(G.box(0.9,0.3,0.03), M(0xfff1d6), 0,0.6,d/2+0.02,g);   // name plate panel
-  const pl=newCanvas(256,96), px=pl.getContext('2d'); px.fillStyle='#fff1d6'; px.fillRect(0,0,256,96); px.fillStyle='#5b4336'; px.font='700 34px "Shantell Sans", sans-serif'; px.textAlign='center'; px.textBaseline='middle'; px.fillText('Island Office',128,50);
+  const pl=newCanvas(256,96), px=pl.getContext('2d'); px.fillStyle='#fff1d6'; px.fillRect(0,0,256,96); px.fillStyle='#5b4336'; px.font='34px "Lilita One", sans-serif'; px.textAlign='center'; px.textBaseline='middle'; px.fillText('Island Office',128,50);
   mk(G.box(0.86,0.28,0.01), canvasMat(pl), 0,0.6,d/2+0.04,g);
   for (let i=0;i<3;i++){ const p=mk(G.box(0.34,0.012,0.44), M(0xfffaf0), -w/2+0.6+i*0.05, 0.955+i*0.012, -0.05+i*0.03, g); p.rotation.y=0.1*i-0.1; p.castShadow=false; }
   mk(G.cyl(0.06,0.07,0.08,10), M(0x2a2a3a), w/2-0.55,0.99,-0.1,g); mk(G.cyl(0.012,0.012,0.22,6), M(0xffffff), w/2-0.5,1.07,-0.12,g).rotation.z=-0.4;
@@ -48,7 +48,7 @@ function desk(big){ const g=new THREE.Group(), w=big?3.2:2.6, d=0.95;
 // a cork board for the Island Records, with pinned cards (drawn by drawRecords)
 function recordsBoard(){ const g=new THREE.Group(), w=2.6, h=1.6, cv=newCanvas(640, 400), mat=canvasMat(cv);
   mk(G.box(w+0.16,h+0.16,0.08), M(WOODD), 0,0,0,g); mk(G.box(w,h,0.03), mat, 0,0,0.05,g);
-  const cap=newCanvas(512,96), cx=cap.getContext('2d'); cx.fillStyle='#5b4336'; cx.fillRect(0,0,512,96); cx.fillStyle='#fff1d6'; cx.font='700 52px "Shantell Sans", sans-serif'; cx.textAlign='center'; cx.textBaseline='middle'; cx.fillText('Island Records',256,52);
+  const cap=newCanvas(512,96), cx=cap.getContext('2d'); cx.fillStyle='#5b4336'; cx.fillRect(0,0,512,96); cx.fillStyle='#fff1d6'; cx.font='52px "Lilita One", sans-serif'; cx.textAlign='center'; cx.textBaseline='middle'; cx.fillText('Island Records',256,52);
   mk(G.box(1.5,0.3,0.05), canvasMat(cap), 0,h/2+0.26,0.02,g);
   g.userData.canvas=cv; g.userData.mat=mat; return g; }
 export function drawRecords(board, cards){ const cv=board.userData.canvas, x=cv.getContext('2d'); x.fillStyle=col(CORK); x.fillRect(0,0,640,400);
@@ -56,15 +56,15 @@ export function drawRecords(board, cards){ const cv=board.userData.canvas, x=cv.
   const tints=['#fff8ea','#fdf0c8','#e8f4ff','#f4e8ff','#e8ffe8','#ffe8e0'];
   cards.slice(0,6).forEach((c,i)=>{ const cx=26+(i%3)*204, cy=24+Math.floor(i/3)*190, tilt=((i*37)%7-3)*0.012; x.save(); x.translate(cx+92,cy+82); x.rotate(tilt);
     x.fillStyle='rgba(0,0,0,0.18)'; x.fillRect(-88,-74,184,160); x.fillStyle=tints[i%tints.length]; x.fillRect(-92,-80,184,160);
-    x.fillStyle='#8a6a4a'; x.font='600 22px "Shantell Sans", sans-serif'; x.textAlign='center'; x.textBaseline='middle'; x.fillText(c[0],0,-46);
-    x.fillStyle='#3a2e28'; let fs=54; x.font=`700 ${fs}px "Shantell Sans", sans-serif`; while (x.measureText(c[1]).width>168 && fs>26){ fs-=2; x.font=`700 ${fs}px "Shantell Sans", sans-serif`; } x.fillText(c[1],0,8);
-    if (c[2]){ x.fillStyle='#8a7a6a'; x.font='500 19px "Shantell Sans", sans-serif'; x.fillText(c[2],0,54); }
+    x.fillStyle='#8a6a4a'; x.font='700 22px Nunito, sans-serif'; x.textAlign='center'; x.textBaseline='middle'; x.fillText(c[0],0,-46);
+    x.fillStyle='#3a2e28'; let fs=54; x.font=`${fs}px "Lilita One", sans-serif`; while (x.measureText(c[1]).width>168 && fs>26){ fs-=2; x.font=`${fs}px "Lilita One", sans-serif`; } x.fillText(c[1],0,8);
+    if (c[2]){ x.fillStyle='#8a7a6a'; x.font='600 19px Nunito, sans-serif'; x.fillText(c[2],0,54); }
     x.fillStyle='#d8504a'; x.beginPath(); x.arc(0,-72,8,0,TAU); x.fill(); x.restore(); });
   refresh(board.userData.mat); }
 // the islanders' portraits, two rows of little framed heads with names (drawn by drawPortraits)
 function portraitWall(){ const g=new THREE.Group(), w=3.4, h=1.7, cv=newCanvas(800, 400), mat=canvasMat(cv, { transparent:true });
   mk(G.box(w,h,0.02), mat, 0,0,0.02,g).castShadow=false;
-  const cap=newCanvas(512,96), cx=cap.getContext('2d'); cx.fillStyle='#5b4336'; cx.fillRect(0,0,512,96); cx.fillStyle='#fff1d6'; cx.font='700 50px "Shantell Sans", sans-serif'; cx.textAlign='center'; cx.textBaseline='middle'; cx.fillText('Our islanders',256,52);
+  const cap=newCanvas(512,96), cx=cap.getContext('2d'); cx.fillStyle='#5b4336'; cx.fillRect(0,0,512,96); cx.fillStyle='#fff1d6'; cx.font='50px "Lilita One", sans-serif'; cx.textAlign='center'; cx.textBaseline='middle'; cx.fillText('Our islanders',256,52);
   mk(G.box(1.4,0.28,0.05), canvasMat(cap), 0,h/2+0.22,0.02,g);
   g.userData.canvas=cv; g.userData.mat=mat; return g; }
 const EARS = { hedgehog:'round', rabbit:'long', raccoon:'point', squirrel:'point', chipmunk:'round', dog:'flop', cat:'point', gopher:'round', lizard:'none', bear:'round', lion:'round' };
@@ -85,8 +85,8 @@ export function drawPortraits(wall, list){ const cv=wall.userData.canvas, x=cv.g
     x.fillStyle=muz; x.beginPath(); x.ellipse(hx,hy+14,20,14,0,0,TAU); x.fill();
     x.fillStyle='#2a1e1a'; for (const s of [-1,1]){ x.beginPath(); x.arc(hx+s*13,hy-4,4.5,0,TAU); x.fill(); } x.fillStyle=col(p.nose||0x2a1e1a); x.beginPath(); x.ellipse(hx,hy+8,5,3.5,0,0,TAU); x.fill();
     x.fillStyle='rgba(255,120,120,0.35)'; for (const s of [-1,1]){ x.beginPath(); x.arc(hx+s*24,hy+10,6,0,TAU); x.fill(); }
-    x.fillStyle='#fff1d6'; roundRect(x,X+14,Y+fh-38,fw-28,26,5); x.fill(); x.fillStyle='#5b4336'; let fs=20; x.font=`600 ${fs}px "Shantell Sans", sans-serif`; x.textAlign='center'; x.textBaseline='middle';
-    while (x.measureText(p.name).width>fw-34 && fs>12){ fs--; x.font=`600 ${fs}px "Shantell Sans", sans-serif`; } x.fillText(p.name,hx,Y+fh-25); });
+    x.fillStyle='#fff1d6'; roundRect(x,X+14,Y+fh-38,fw-28,26,5); x.fill(); x.fillStyle='#5b4336'; let fs=20; x.font=`700 ${fs}px Nunito, sans-serif`; x.textAlign='center'; x.textBaseline='middle';
+    while (x.measureText(p.name).width>fw-34 && fs>12){ fs--; x.font=`700 ${fs}px Nunito, sans-serif`; } x.fillText(p.name,hx,Y+fh-25); });
   refresh(wall.userData.mat); }
 export const lookColors = L => { const S=SPECIES[L.sp]||SPECIES.rabbit, sc=S.schemes[L.c]||S.schemes[0]; return { sp:L.sp, fur:sc.fur, muzzle:sc.muzzle, accent:sc.accent, nose:sc.nose }; };
 // a long table with a map of the island laid on it (the map is drawn onto mapCanvas)

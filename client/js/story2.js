@@ -6,7 +6,7 @@
    - commission and forge furniture: four-poster bed, boat bookcase, long table, reef tank, iron lantern, iron gate, weathervane
    ===================================================================== */
 import * as THREE from 'three';
-import { TAU, clamp, lerp, smooth, mulberry32, hashStr, fitFont } from './util.js';
+import { TAU, clamp, lerp, smooth, mulberry32, hashStr, fitFont, fitText } from './util.js';
 import { M, mk, G, glowMat, addGlow, ITEM_BUILDERS, FURN_BUILDERS } from './models.js';
 import { tmat, tbox, mergeStatic, cottageRoof, window1, wallLantern, chimney1, ivy, timberFace, hangingSign, scallopAwning, bunting, pot, mossTop, barrel1, flowerBed1 } from './cottage.js';
 import { buildCoral } from './reef.js';
@@ -216,7 +216,7 @@ export function buildReefHallRoom(W, D, seed=1){
   // light shafts and a plaque by the door
   const lt=new THREE.PointLight(0x7ad8ff, 40, 22, 1.4); lt.position.set(0,3.6,0); lt.castShadow=false; g.add(lt);
   const lt2=new THREE.PointLight(0xfff0d0, 18, 12, 1.6); lt2.position.set(0,2.6,D/2-1.2); lt2.castShadow=false; g.add(lt2);
-  const pcv=document.createElement('canvas'); pcv.width=256; pcv.height=128; const px=pcv.getContext('2d'); px.fillStyle='#f4ead6'; px.fillRect(0,0,256,128); px.fillStyle='#2a4a5a'; px.textAlign='center'; px.font='700 26px "Shantell Sans", sans-serif'; px.fillText('THE REEF HALL',128,44); fitFont(px, 'Grown from cuttings out of Cay Bay.', 240, 18, '500'); px.fillText('Grown from cuttings out of Cay Bay.',128,78); px.fillText('Please do not tap the glass.',128,104);
+  const pcv=document.createElement('canvas'); pcv.width=256; pcv.height=128; const px=pcv.getContext('2d'); px.fillStyle='#f4ead6'; px.fillRect(0,0,256,128); px.fillStyle='#2a4a5a'; px.textAlign='center'; px.font='26px "Lilita One", sans-serif'; px.fillText('THE REEF HALL',128,44); fitText(px, 'Grown from cuttings out of Cay Bay.', 240, 18, '600'); px.fillText('Grown from cuttings out of Cay Bay.',128,78); px.fillText('Please do not tap the glass.',128,104);
   const pt=new THREE.CanvasTexture(pcv); pt.colorSpace=THREE.SRGBColorSpace; const pl=new THREE.Group(); pl.position.set(-TW/2-0.9, 0, D/2-1.6); g.add(pl); mk(G.box(0.08,1.0,0.08), M(0x5a3e28), 0,0.5,0,pl); mk(G.box(0.8,0.42,0.05), new THREE.MeshStandardMaterial({ map:pt, roughness:0.8 }), 0,1.1,0,pl).rotation.x=-0.3;
   for (const s of [-1,1]){ const b=mk(G.box(1.4,0.42,0.5), M(0x8a5e3a), s*(W/2-1.4), 0.21, D/2-2.3, g); b.rotation.y=s*0.5; }   // benches in the foyer, angled at the tunnel mouth
   return g; }

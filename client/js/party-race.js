@@ -617,14 +617,14 @@ body.raceOn #joyZone{display:none!important}
       const used = me ? me.lastLap >= Math.round(ph) : gs.lastLap >= Math.round(ph); const a = (ph - Math.floor(ph)) * TAU;
       g.save(); g.translate(c, c); g.rotate(a); g.beginPath(); g.moveTo(0, 10); g.lineTo(0, -116); g.lineWidth = 9; g.lineCap = 'round'; g.strokeStyle = dead ? '#b0a090' : used ? '#a08870' : '#5b4332'; g.stroke(); g.restore();
       g.beginPath(); g.arc(c, c, 14, 0, TAU); g.fillStyle = '#5b4332'; g.fill();
-      g.fillStyle = '#5b4332'; g.font = '700 30px "Shantell Sans", sans-serif'; g.textAlign = 'center'; g.fillText(dead ? 'Wait' : rapids ? 'Rapids' : '', c, c + 58); }
+      g.fillStyle = '#5b4332'; g.font = '30px "Lilita One", sans-serif'; g.textAlign = 'center'; g.fillText(dead ? 'Wait' : rapids ? 'Rapids' : '', c, c + 58); }
     else if (W.kind === 'bike') { const ph = R.ph === 'play' ? me.ph + (t - me.tPh) / me.T : me.ph, fr = ph - Math.floor(ph), coast = me.mode === 'coast' || me.air;
       const win = RC.BIKE.WIN / me.T; ring(70, 30, coast ? '#e6dccb' : '#cfe8b8'); ring(70, 8, coast ? '#c8bca8' : '#78c850');
       if (!coast) { const rr = 70 + (1 - fr) * 52, near = Math.min(fr, 1 - fr) <= win; if (fr > 0.08 || near) { g.beginPath(); g.arc(c, c, Math.max(56, rr), 0, TAU); g.lineWidth = 8; g.strokeStyle = near ? '#4a9a38' : '#5b4332'; g.stroke(); } }
       if (me.jump && !me.jump.ok && !me.jump.fail) { ring(108, 6, '#f0b040'); }
-      g.fillStyle = '#5b4332'; g.font = '700 30px "Shantell Sans", sans-serif'; g.textAlign = 'center'; g.fillText(coast ? (me.air ? 'Air!' : 'Coast') : me.mode === 'up' ? 'Uphill' : me.wob > 0 ? 'Wobble' : '', c, c + 10); }
+      g.fillStyle = '#5b4332'; g.font = '30px "Lilita One", sans-serif'; g.textAlign = 'center'; g.fillText(coast ? (me.air ? 'Air!' : 'Coast') : me.mode === 'up' ? 'Uphill' : me.wob > 0 ? 'Wobble' : '', c, c + 10); }
     else if (role === 'bail') { const f = W.canFill; ring(100, 26, '#eadcc2'); ring(100, 26, f >= 1 ? '#78c850' : f >= RC.LEAK.MIN ? '#9ec8e8' : '#c8d8e8', 0, f * TAU);
-      g.fillStyle = '#5b4332'; g.font = '700 32px "Shantell Sans", sans-serif'; g.textAlign = 'center'; g.fillText(f >= 1 ? 'Bail!' : 'Filling', c, c + 12); }
+      g.fillStyle = '#5b4332'; g.font = '32px "Lilita One", sans-serif'; g.textAlign = 'center'; g.fillText(f >= 1 ? 'Bail!' : 'Filling', c, c + 12); }
     if (W.kind === 'leaky') { const b = W.boat; g.fillStyle = 'rgba(40,110,170,.85)'; const h = 150 * b.W; g.fillRect(282, 225 - h, 14, h); g.strokeStyle = '#5b4332'; g.lineWidth = 3; g.strokeRect(282, 75, 14, 150); } }
   function showResults() {
     ensureUI(); const box = ui.$('#raceRes'); renderHud(); let html = '';

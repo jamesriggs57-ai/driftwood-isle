@@ -1,13 +1,22 @@
 // Shared helpers: math, seeded randomness, noise, and the game clock.
 export const TAU = Math.PI * 2;
-// v1.167 every bit of text in the game uses Shantell Sans. fitFont sets a canvas font and shrinks it a pixel at a time until the
-// text fits maxW, so signs and labels painted onto pictures stay inside their boards (the font runs wider than the old one)
-export const FONT = '"Shantell Sans", sans-serif';
-export function fitFont(x, text, maxW, size, weight = '700', min = Math.round(size * 0.55)) {
+// v1.168 fonts: Lilita One for titles, buttons and signs, Nunito for everything else. Lilita One has a single weight, so a
+// sign font never asks for bold (the browser would fake it). fitFont sets a sign font and shrinks it a pixel at a time until
+// the text fits maxW, so signs painted onto pictures stay inside their boards; fitText does the same in Nunito for small print.
+export const SIGN_FONT = '"Lilita One", sans-serif';
+export const TEXT_FONT = 'Nunito, sans-serif';
+function fitWith(x, text, maxW, size, min, make) {
   let fs = size; const t = String(text ?? '');
-  x.font = `${weight} ${fs}px ${FONT}`;
-  while (fs > min && x.measureText(t).width > maxW) { fs--; x.font = `${weight} ${fs}px ${FONT}`; }
+  x.font = make(fs);
+  while (fs > min && x.measureText(t).width > maxW) { fs--; x.font = make(fs); }
   return fs;
+}
+export function fitFont(x, text, maxW, size, style = '', min = Math.round(size * 0.55)) {
+  const it = /italic/.test(style) ? 'italic ' : '';
+  return fitWith(x, text, maxW, size, min, fs => `${it}${fs}px ${SIGN_FONT}`);
+}
+export function fitText(x, text, maxW, size, weight = '700', min = Math.round(size * 0.55)) {
+  return fitWith(x, text, maxW, size, min, fs => `${weight} ${fs}px ${TEXT_FONT}`);
 }
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const lerp = (a, b, t) => a + (b - a) * t;

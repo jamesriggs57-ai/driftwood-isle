@@ -250,7 +250,7 @@ Object.assign(FURN_BUILDERS, {
       if (cnt===0 && (r+c)%2) { const pk=mk(G.box(0.14,0.1,0.18), M(0xc9a06a), x,y+0.06,0.0,g); pk.rotation.y=0.15; } }
     const pc=new THREE.Group(); pc.position.set(-0.25,1.45,-0.05); pc.rotation.y=0.3; g.add(pc); mk(G.box(0.3,0.18,0.24), M(0xc9a06a), 0,0.09,0,pc); mk(G.box(0.31,0.012,0.04), M(0xf2ead8), 0,0.18,0,pc); mk(G.box(0.04,0.012,0.25), M(0xf2ead8), 0,0.18,0,pc); mk(G.tor(0.03,0.008,6,12), M(0xf2ead8), 0,0.2,0,pc);
     const st=new THREE.Group(); st.position.set(0.3,1.45,0.02); g.add(st); mk(G.box(0.14,0.03,0.1), shellMat(0x3a3a7a,{roughness:0.4}), 0,0.015,0,st); mk(CYL(0.025,0.03,0.08,10), woodMat(0xc8604a), 0.06,0.07,0.1,st); mk(G.sph(0.035,10,8), woodMat(0xc8604a), 0.06,0.13,0.1,st);
-    const sign=canvasTex(128,48,(x,w,h)=>{ x.fillStyle='#f6ecd6'; x.fillRect(0,0,w,h); x.strokeStyle='#8b5e3a'; x.lineWidth=4; x.strokeRect(2,2,w-4,h-4); x.fillStyle='#b8403a'; x.font='bold 28px "Shantell Sans", sans-serif'; x.textAlign='center'; x.textBaseline='middle'; x.fillText('MAIL',w/2,h/2+2); });
+    const sign=canvasTex(128,48,(x,w,h)=>{ x.fillStyle='#f6ecd6'; x.fillRect(0,0,w,h); x.strokeStyle='#8b5e3a'; x.lineWidth=4; x.strokeRect(2,2,w-4,h-4); x.fillStyle='#b8403a'; x.font='28px "Lilita One", sans-serif'; x.textAlign='center'; x.textBaseline='middle'; x.fillText('MAIL',w/2,h/2+2); });
     mk(G.box(0.4,0.15,0.02), new THREE.MeshStandardMaterial({ map:sign, roughness:0.8 }), 0,1.56,0.15,g).rotation.x=-0.1;
     anim(g,(t)=>env.forEach(([e,z0],i)=>{ const k=Math.max(0,Math.sin(t*0.7+i*1.9)); e.position.z=z0+k*k*0.08; })); },
   /* ---------- Thistle ---------- */

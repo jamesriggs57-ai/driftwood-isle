@@ -14,7 +14,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Shantell+Sans:ital,wght@0,300..800;1,300..800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:ital,wght@0,200..1000;1,200..1000&display=swap" rel="stylesheet">
 <style>
 :root{
   --cream:#fff8ea; --cream2:#f7e8c9; --line:#e7d1a6; --brown:#5b4332; --brown2:#8b6b50;
@@ -24,7 +24,7 @@
 img,svg,canvas{-webkit-user-drag:none;user-drag:none}
 html,body{position:fixed;inset:0;width:100%;-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .pb,.bbody,#netBody,#morePop{touch-action:pan-y}
-html,body{margin:0;height:100%;overflow:hidden;background:#9fd8e8;font-family:'Shantell Sans',system-ui,sans-serif;color:var(--brown);touch-action:none;overscroll-behavior:none}
+html,body{margin:0;height:100%;overflow:hidden;background:#9fd8e8;font-family:'Nunito',system-ui,sans-serif;color:var(--brown);touch-action:none;overscroll-behavior:none}
 #c{position:fixed;inset:0;width:100%;height:100%;display:block;outline:none;touch-action:none}
 #grade{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 45%,rgba(255,240,210,0) 55%,rgba(255,226,180,.10) 75%,rgba(70,50,80,.22) 100%);mix-blend-mode:multiply}
 .layer{position:fixed;inset:0;pointer-events:none;padding:calc(env(safe-area-inset-top) + 10px) calc(env(safe-area-inset-right) + 10px) calc(env(safe-area-inset-bottom) + 10px) calc(env(safe-area-inset-left) + 10px)}
@@ -367,6 +367,10 @@ body.compact #bMore{display:flex;position:relative}
 /* v1.152 island editor Preview: only the island shows, plus one button to go back to editing */
 body.lgPreview #hud,body.lgPreview #magicBar,body.lgPreview #bView,body.lgPreview #toasts,body.lgPreview .floatTxt,body.lgPreview #invTip{display:none!important}
 #lgPrevExit{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(18px + env(safe-area-inset-bottom));z-index:30;padding:10px 20px;font-size:16px;opacity:.92}
+/* v1.168 fonts: Lilita One (one weight) for titles, big buttons and headline numbers; Nunito for everything else. font-synthesis:none
+   stops the browser faking a bold Lilita One where a rule asks for 700 */
+html{font-synthesis:none}
+h1,h2,h3,.ph h2,.btn:not(.sm),#clock .t,#money,#start h1,#ldTo,#dlgName,.floatTxt{font-family:'Lilita One',system-ui,sans-serif;font-weight:400;letter-spacing:.3px}
 </style>
 <script>try{ if (sessionStorage.getItem('dw-magic') || sessionStorage.getItem('dw-portal')){ document.documentElement.classList.add('magicret'); setTimeout(function(){ document.documentElement.classList.remove('magicret'); }, 12000); } }catch(e){}</script>
 </head>

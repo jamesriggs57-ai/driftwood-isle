@@ -6,7 +6,7 @@
    - commission and forge furniture: four-poster bed, boat bookcase, long table, reef tank, iron lantern, iron gate, weathervane
    ===================================================================== */
 import * as THREE from 'three';
-import { TAU, clamp, lerp, smooth, mulberry32, hashStr } from './util.js';
+import { TAU, clamp, lerp, smooth, mulberry32, hashStr, fitFont } from './util.js';
 import { M, mk, G, glowMat, addGlow, ITEM_BUILDERS, FURN_BUILDERS } from './models.js';
 import { tmat, tbox, mergeStatic, cottageRoof, window1, wallLantern, chimney1, ivy, timberFace, hangingSign, scallopAwning, bunting, pot, mossTop, barrel1, flowerBed1 } from './cottage.js';
 import { buildCoral } from './reef.js';
@@ -83,7 +83,7 @@ export function buildSite(W, D, l1, l2, stack='logs'){
   const pine=tmat('board',0xd8b07a,1,0.2); for (let i=0;i<4;i++){ const p=new THREE.Mesh(G.box(1.6,0.07,0.24), pine); p.position.set(-1.2, 0.04+i*0.075, 0.6+(i%2)*0.03); p.castShadow=p.receiveShadow=true; g.add(p); }
   const sp=new THREE.Group(); sp.position.set(-1.8,0,D/2+0.9); g.add(sp); mk(G.box(0.08,1.2,0.08), wood, 0,0.6,0,sp);
   const cv=document.createElement('canvas'); cv.width=256; cv.height=128; const x=cv.getContext('2d'); x.fillStyle='#f4e6c8'; x.fillRect(0,0,256,128); x.fillStyle='#5b4336'; x.textAlign='center';
-  x.font='700 30px Fredoka, sans-serif'; x.fillText(l1,128,46); x.font='700 34px Fredoka, sans-serif'; x.fillText(l2,128,92);
+  fitFont(x, l1, 236, 30); x.fillText(l1,128,46); fitFont(x, l2, 236, 34); x.fillText(l2,128,92);
   const t=new THREE.CanvasTexture(cv); t.colorSpace=THREE.SRGBColorSpace; mk(G.box(0.9,0.46,0.05), new THREE.MeshStandardMaterial({ map:t, roughness:0.85 }), 0,1.1,0.05,sp);
   g.userData.door=[0, D/2]; g.userData.size={ W, D }; g.userData.rects=[[-0.4,-1.0,1.6,-0.2]]; return g; }
 
@@ -216,7 +216,7 @@ export function buildReefHallRoom(W, D, seed=1){
   // light shafts and a plaque by the door
   const lt=new THREE.PointLight(0x7ad8ff, 40, 22, 1.4); lt.position.set(0,3.6,0); lt.castShadow=false; g.add(lt);
   const lt2=new THREE.PointLight(0xfff0d0, 18, 12, 1.6); lt2.position.set(0,2.6,D/2-1.2); lt2.castShadow=false; g.add(lt2);
-  const pcv=document.createElement('canvas'); pcv.width=256; pcv.height=128; const px=pcv.getContext('2d'); px.fillStyle='#f4ead6'; px.fillRect(0,0,256,128); px.fillStyle='#2a4a5a'; px.textAlign='center'; px.font='700 26px Fredoka, sans-serif'; px.fillText('THE REEF HALL',128,44); px.font='500 18px Fredoka, sans-serif'; px.fillText('Grown from cuttings out of Cay Bay.',128,78); px.fillText('Please do not tap the glass.',128,104);
+  const pcv=document.createElement('canvas'); pcv.width=256; pcv.height=128; const px=pcv.getContext('2d'); px.fillStyle='#f4ead6'; px.fillRect(0,0,256,128); px.fillStyle='#2a4a5a'; px.textAlign='center'; px.font='700 26px "Shantell Sans", sans-serif'; px.fillText('THE REEF HALL',128,44); fitFont(px, 'Grown from cuttings out of Cay Bay.', 240, 18, '500'); px.fillText('Grown from cuttings out of Cay Bay.',128,78); px.fillText('Please do not tap the glass.',128,104);
   const pt=new THREE.CanvasTexture(pcv); pt.colorSpace=THREE.SRGBColorSpace; const pl=new THREE.Group(); pl.position.set(-TW/2-0.9, 0, D/2-1.6); g.add(pl); mk(G.box(0.08,1.0,0.08), M(0x5a3e28), 0,0.5,0,pl); mk(G.box(0.8,0.42,0.05), new THREE.MeshStandardMaterial({ map:pt, roughness:0.8 }), 0,1.1,0,pl).rotation.x=-0.3;
   for (const s of [-1,1]){ const b=mk(G.box(1.4,0.42,0.5), M(0x8a5e3a), s*(W/2-1.4), 0.21, D/2-2.3, g); b.rotation.y=s*0.5; }   // benches in the foyer, angled at the tunnel mouth
   return g; }

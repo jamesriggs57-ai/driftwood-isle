@@ -3,7 +3,7 @@
    Part 1: save state, renderer, island shape, terrain, water, paths, rooms
    ===================================================================== */
 import * as THREE from 'three';
-import { TAU, clamp, lerp, smooth, mulberry32, hashStr, hash2, vnoise, fbm, weightedPick, inHours, inMonths, fmt, polyDist, segDist, Time, seasonOf } from './util.js';
+import { fitFont, TAU, clamp, lerp, smooth, mulberry32, hashStr, hash2, vnoise, fbm, weightedPick, inHours, inMonths, fmt, polyDist, segDist, Time, seasonOf } from './util.js';
 import { WOOD_START, WOOD_TEN, WOOD_ORDER, WOOD_MILESTONES, WOOD_PLAN_PRICE, WOOD_TEN_KINDS, WOOD_TEN_MADE, WOOD_BATCH, WOOD_PER_KIND, WOOD_MS_PER_DAY, HOME_SET } from './content.js';
 import { TICKET_THEMES } from './content.js';   // v1.39 fixes: captain's parting line
 import { TIPS } from './content.js';   // v1.82 fishing tips: spots, fast water
@@ -6129,7 +6129,7 @@ function raceEnd(fin, msg){
   lines.push(all ? (first ? `Faster than everyone on the island. ${holderName('race')} will want to hear about this.` : 'Faster than everyone on the island again.') : `Still ahead of you: ${andList(top.slice(0,3))}${top.length>3?` and ${top.length-3} more`:''}.`);
   dialog('Race course', 420, lines, first ? ()=>{ giveItem('racecup', 1, 'Won'); toast(`+${fmt(RACE_PRIZE)} clams`, null, 'new', 'The race prize.'); } : null); }
 function raceHud(on, big){ let el=document.getElementById('race4'); if (!on){ if (el) el.remove(); return; }
-  if (!el){ el=document.createElement('div'); el.id='race4'; el.style.cssText='position:fixed;top:calc(env(safe-area-inset-top,0px) + 58px);left:50%;transform:translateX(-50%);z-index:30;background:rgba(255,248,234,.94);color:#5b4336;border-radius:16px;padding:6px 16px;font:700 20px Fredoka,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.2);pointer-events:none;text-align:center;min-width:120px'; document.body.appendChild(el); }
+  if (!el){ el=document.createElement('div'); el.id='race4'; el.style.cssText='position:fixed;top:calc(env(safe-area-inset-top,0px) + 58px);left:50%;transform:translateX(-50%);z-index:30;background:rgba(255,248,234,.94);color:#5b4336;border-radius:16px;padding:6px 16px;font:700 20px "Shantell Sans", sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.2);pointer-events:none;text-align:center;min-width:120px'; document.body.appendChild(el); }
   if (big) el.dataset.big=big; el.textContent = el.dataset.big && (!S4B.race || !S4B.race.go || performance.now()-S4B.race.t0<900) ? el.dataset.big : `${fmtT((performance.now()-S4B.race.t0)/1000)}  ·  flag ${Math.min(S4B.race.i+1, S4B.cps.length)} of ${S4B.cps.length}`; }
 function raceTick(){ const R=S4B.race; if (!R) return;
   if (World.inside || VISIT){ raceEnd(false, 'The race was called off.'); return; }
@@ -6770,8 +6770,8 @@ let portalEnt=null; const portalArches=[];
 function portalSignTex(){ const cv=document.createElement('canvas'); cv.width=512; cv.height=192; const x=cv.getContext('2d');
   const gr=x.createLinearGradient(0,0,0,192); gr.addColorStop(0,'#9a7350'); gr.addColorStop(1,'#7d5b3e'); x.fillStyle=gr; x.fillRect(0,0,512,192);
   x.strokeStyle='rgba(60,40,25,.35)'; x.lineWidth=2; for (let k=0;k<9;k++){ x.beginPath(); const y=14+k*20+Math.sin(k)*4; x.moveTo(0,y); x.bezierCurveTo(170,y+6,340,y-6,512,y+2); x.stroke(); }
-  x.fillStyle='#f4e6c8'; x.textAlign='center'; x.textBaseline='middle'; x.font='700 64px Georgia, serif'; x.fillText('Portal Station',256,78);
-  x.font='italic 600 34px Georgia, serif'; x.fillStyle='#ecdcb8'; x.fillText('to friends\' isles below',256,140);
+  x.fillStyle='#f4e6c8'; x.textAlign='center'; x.textBaseline='middle'; x.font='700 64px "Shantell Sans", sans-serif'; x.fillText('Portal Station',256,78);
+  x.font='italic 600 34px "Shantell Sans", sans-serif'; x.fillStyle='#ecdcb8'; x.fillText('to friends\' isles below',256,140);
   const t=new THREE.CanvasTexture(cv); t.colorSpace=THREE.SRGBColorSpace; return t; }
 function buildPortalEntrance(){
   const g=new THREE.Group(), r=mulberry32(77), stone=M(0x9a978c,{flatShading:true}), stone2=M(0x87857a,{flatShading:true}), dark=M(0x1e1a1a), moss=M(0x5f8a3e), wood=M(0x6a4a32), iron=M(0x2c2a28,{metalness:0.3,roughness:0.6});
@@ -7262,7 +7262,7 @@ function medalImg(a, locked){ const key=locked?'locked':a.id; if (MEDAL[key]) re
   const g=x.createRadialGradient(40,46,4,48,56,34); g.addColorStop(0,'#fff8e0'); g.addColorStop(0.35,c1); g.addColorStop(1,c2); x.fillStyle=g; x.beginPath(); x.arc(48,58,32,0,Math.PI*2); x.fill();
   x.lineWidth=4; x.strokeStyle='rgba(255,255,255,.75)'; x.beginPath(); x.arc(48,58,25,0,Math.PI*2); x.stroke();
   x.fillStyle=locked?'#fff':'#fffdf4'; x.textAlign='center'; x.textBaseline='middle';
-  if (locked){ x.font='bold 30px Fredoka, sans-serif'; x.fillText('?',48,59); }
+  if (locked){ x.font='bold 30px "Shantell Sans", sans-serif'; x.fillText('?',48,59); }
   else { const tiers=ACHIEVEMENTS.filter(b=>b.stat===a.stat), t=tiers.indexOf(a), stars=tiers.length<2?1:t<tiers.length/3?1:t<tiers.length*2/3?2:3;
     const star=(cx,cy,R)=>{ x.beginPath(); for (let i=0;i<10;i++){ const an=-Math.PI/2+i*Math.PI/5, rr=i%2?R*0.45:R; x.lineTo(cx+Math.cos(an)*rr, cy+Math.sin(an)*rr); } x.closePath(); x.fill(); };
     if (stars===1) star(48,58,15); else if (stars===2){ star(38,58,11); star(58,58,11); } else { star(48,50,10); star(36,64,9); star(60,64,9); } }
@@ -11547,7 +11547,7 @@ function drawPlan(cv, drawRect){
     [[0,1,X0,Y0+cs,X0+cs,Y0+cs,0],[0,-1,X0,Y0,X0+cs,Y0,1],[1,0,X0+cs,Y0,X0+cs,Y0+cs,2],[-1,0,X0,Y0,X0,Y0+cs,3]].forEach(([di,dj,x1,y1,x2,y2,wk])=>{ const nb=occ[j+dj]?.[i+di];
       if (nb===undefined||nb<0){ const isDoor = !up && dj===1 && full.door && full.door.i===i && full.door.j===j; line(x1,y1,x2,y2,LW+1,'#5b4332');
         const mx=(x1+x2)/2, my=(y1+y2)/2, hz=x1===x2, along=(a,c)=>line(mx-(hz?0:a),my-(hz?a:0),mx+(hz?0:a),my+(hz?a:0),c[0],c[1]);
-        if(isDoor){ line(x1+cs*0.25,y1,x2-cs*0.25,y2,LW+3,'#e0745a'); if (cs>22){ x.fillStyle='#5b4332'; x.font='600 10px Fredoka, sans-serif'; x.textAlign='center'; x.fillText('door',mx,y1+13); } }
+        if(isDoor){ line(x1+cs*0.25,y1,x2-cs*0.25,y2,LW+3,'#e0745a'); if (cs>22){ x.fillStyle='#5b4332'; x.font='600 10px "Shantell Sans", sans-serif'; x.textAlign='center'; x.fillText('door',mx,y1+13); } }
         else if (balcs.has(winKey(i,j,wk,row))){ along(cs*0.36,[LW+4,'#b07a4a']); const ox=hz?(di>0?1:-1):0, oz=hz?0:(dj>0?1:-1); x.strokeStyle='#b07a4a'; x.lineWidth=2; x.strokeRect(mx-cs*0.36*(hz?0.3:1)+ox*cs*0.06, my-cs*0.36*(hz?1:0.3)+oz*cs*0.06, cs*0.72*(hz?0.3:1), cs*0.72*(hz?1:0.3)); }
         else if (winAt(full,i,j,wk,row)) along(cs*0.22,[B.mode==='windows'?LW+3:LW+1,'#7cc8f0']);
         if (!up && trelAt(full,i,j,wk)){ const ox=hz?(di>0?4:-4):0, oy=hz?0:(dj>0?4:-4); x.strokeStyle='#4f9a3a'; x.lineWidth=LW+2; x.beginPath(); x.moveTo(mx-(hz?0:cs*0.3)+ox,my-(hz?cs*0.3:0)+oy); x.lineTo(mx+(hz?0:cs*0.3)+ox,my+(hz?cs*0.3:0)+oy); x.stroke(); }
@@ -11563,15 +11563,16 @@ function drawPlan(cv, drawRect){
   if (B.mode==='roof' && B.tab==='layout') for (const { r, q, dir } of roofParts(full, n)){ const cx=X(q.x+q.w/2), cy=Y(q.z+q.d/2), sel=r.id===B.sel;
     const hx = dir==='x' ? (q.w/2-0.25)*cs : 0, hy = dir==='z' ? (q.d/2-0.25)*cs : 0; line(cx-hx,cy-hy,cx+hx,cy+hy, sel?LW+3:LW+1, sel?'#c0503a':'#8b5e3a');
     x.fillStyle=sel?'#c0503a':'#8b5e3a'; for (const s of [-1,1]){ x.beginPath(); x.arc(cx+s*hx, cy+s*hy, Math.max(2.5,LW), 0, TAU); x.fill(); }
-    if (cs*Math.min(q.w,q.d)>34){ x.font='600 10px Fredoka, sans-serif'; x.textAlign='center'; x.fillText(r.roof ? BUILD.roofs.find(o=>o[0]===r.roof)[1] : (dir==='z'?'gable front':'gable side'), cx, cy+(dir==='x'?14:4)); } }
+    if (cs*Math.min(q.w,q.d)>34){ x.font='600 10px "Shantell Sans", sans-serif'; x.textAlign='center'; x.fillText(r.roof ? BUILD.roofs.find(o=>o[0]===r.roof)[1] : (dir==='z'?'gable front':'gable side'), cx, cy+(dir==='x'?14:4)); } }
   // stairs: up to the next floor, and the ones you came up
-  const stairsMark=(st, label, c)=>{ const X0=X(st.i), Y0=Y(st.j); x.fillStyle=c; for (let k=0;k<4;k++) x.fillRect(X0+cs*0.18, Y0+cs*(0.18+k*0.17), cs*0.64, cs*0.1); if (cs>26){ x.fillStyle='#5b4336'; x.font='600 10px Fredoka, sans-serif'; x.textAlign='center'; x.fillText(label, X0+cs/2, Y0+cs-3); } };
+  const stairsMark=(st, label, c)=>{ const X0=X(st.i), Y0=Y(st.j); x.fillStyle=c; for (let k=0;k<4;k++) x.fillRect(X0+cs*0.18, Y0+cs*(0.18+k*0.17), cs*0.64, cs*0.1); if (cs>26){ x.fillStyle='#5b4336'; x.font='600 10px "Shantell Sans", sans-serif'; x.textAlign='center'; x.fillText(label, X0+cs/2, Y0+cs-3); } };
   { const su=stairsOf(full,n+1); if (su && (floorHas(full,n+1) || (B.mode==='stairs' && B.floor===n+1))) stairsMark(su, 'up', 'rgba(139,107,80,.85)'); const sd=n>0?stairsOf(full,n):null; if (sd) stairsMark(sd, 'down', 'rgba(90,120,170,.75)'); }
   const sel=plan.rooms.find(r=>r.id===B.sel); if (sel && (B.tab!=='layout' || B.mode==='rooms' || B.mode==='roof')){ x.strokeStyle='#4f9a3a'; x.lineWidth=3; x.setLineDash([6,4]); x.strokeRect(X(sel.x)+3,Y(sel.z)+3,sel.w*cs-6,sel.d*cs-6); x.setLineDash([]);
     if (B.tab==='layout' && B.mode==='rooms') for(const [hx,hy] of [[sel.x+sel.w/2,sel.z],[sel.x+sel.w/2,sel.z+sel.d],[sel.x,sel.z+sel.d/2],[sel.x+sel.w,sel.z+sel.d/2]]){ x.fillStyle='#4f9a3a'; x.beginPath(); x.arc(X(hx),Y(hy),7,0,TAU); x.fill(); x.fillStyle='#fff'; x.beginPath(); x.arc(X(hx),Y(hy),3,0,TAU); x.fill(); } }
   if (drawRect){ const [a,b]=drawRect; x.fillStyle='rgba(124,195,90,.45)'; x.strokeStyle='#4f9a3a'; x.lineWidth=2; const X0=Math.min(a[0],b[0]), Z0=Math.min(a[1],b[1]), w=Math.abs(a[0]-b[0])+1, d=Math.abs(a[1]-b[1])+1; x.fillRect(X(X0),Y(Z0),w*cs,d*cs); x.strokeRect(X(X0),Y(Z0),w*cs,d*cs); }
   x.restore();
-  x.fillStyle='#8b6b50'; x.font='600 12px Fredoka, sans-serif'; x.textAlign='center'; x.fillText(B.mode==='doors' && B.tab==='layout' ? 'Tap a dotted line in a room for a wall, again for a doorway. Drag along it for a long wall.' : up?`${FLOOR_NAME[n]} (shaded: rooms below) · front is at the bottom`:'front of the lot (path side) is at the bottom', W/2, H+15);
+  x.fillStyle='#8b6b50'; const hint=B.mode==='doors' && B.tab==='layout' ? 'Tap a dotted line in a room for a wall, again for a doorway. Drag along it for a long wall.' : up?`${FLOOR_NAME[n]} (shaded: rooms below) · front is at the bottom`:'front of the lot (path side) is at the bottom';
+  fitFont(x, hint, W-12, 12, '600', 8); x.textAlign='center'; x.fillText(hint, W/2, H+15);
 }
 // Pointer handling for the plan: one finger or the mouse uses the current tool, two fingers pinch and pan, the wheel zooms
 function bindPlan(cv, tool){
@@ -11823,7 +11824,7 @@ let homeRack=null;
 function homeRackModel(){ const g=new THREE.Group(), W=M(0x8b5e3a), st=homeStock();
   for (const x of [-0.62,0.62]) mk(G.box(0.08,1.75,0.08), W, x,0.875,0,g);
   mk(G.box(1.3,1.0,0.05), M(0xf4e6c8), 0,1.2,-0.02,g); mk(G.box(1.42,0.08,0.1), W, 0,1.74,0,g); mk(G.box(1.36,0.05,0.34), W, 0,0.42,0.1,g);
-  const cv=document.createElement('canvas'); cv.width=256; cv.height=64; const x=cv.getContext('2d'); x.fillStyle='#6a8a4a'; x.fillRect(0,0,256,64); x.fillStyle='#fff8ea'; x.font='700 34px Fredoka, sans-serif'; x.textAlign='center'; x.textBaseline='middle'; x.fillText('Home Goods',128,34);
+  const cv=document.createElement('canvas'); cv.width=256; cv.height=64; const x=cv.getContext('2d'); x.fillStyle='#6a8a4a'; x.fillRect(0,0,256,64); x.fillStyle='#fff8ea'; x.font='700 34px "Shantell Sans", sans-serif'; x.textAlign='center'; x.textBaseline='middle'; x.fillText('Home Goods',128,34);
   const tx=new THREE.CanvasTexture(cv); tx.colorSpace=THREE.SRGBColorSpace; mk(G.box(1.1,0.28,0.04), new THREE.MeshStandardMaterial({ map:tx, roughness:0.8 }), 0,1.95,0,g);
   const TILE={ walls:0xd8b890, roofs:0xb85a4a, doors:0x8a5a3a, windows:0xbfe0f0, porches:0xc8a070, founds:0x9a9a98, chimneys:0xa05a40, stories:0xe8d8b8, floors:0xc89a6a, papers:0xe8d0d8,
     lights:0xffd27a, trellises:0x6a9a4a, balconies:0xc8a878, ceilings:0xfff0c8, sconces:0xd8b060, accents:0xffe0a0 };
@@ -12139,15 +12140,15 @@ function drawIslandMap(cv, o={}){
   if (S.home && S.home.built) mark([LOT.x, LOT.z], '#e2604d', 'Your house', true); else mark([LOT.x, LOT.z], '#e2604d', 'Your tent', true);
   for (const R of RESIDENTS) if (R.home && livesHere(R.id)) mark(R.home, '#ffffff', R.name);
   for (const I of ISLES) labels.push([X(I.cx), Z(I.cz), I.name, true]);
-  ctx.font='600 12px Fredoka, sans-serif'; ctx.textAlign='center'; ctx.textBaseline='top';
-  for (const [x,y,t,big] of labels){ ctx.font=(big?'700 13px':'600 12px')+' Fredoka, sans-serif'; ctx.lineWidth=3.5; ctx.strokeStyle='rgba(255,250,238,.95)'; ctx.strokeText(t,x,y); ctx.fillStyle='#4a3628'; ctx.fillText(t,x,y); }
+  ctx.font='600 12px "Shantell Sans", sans-serif'; ctx.textAlign='center'; ctx.textBaseline='top';
+  for (const [x,y,t,big] of labels){ ctx.font=(big?'700 13px':'600 12px')+' "Shantell Sans", sans-serif'; ctx.lineWidth=3.5; ctx.strokeStyle='rgba(255,250,238,.95)'; ctx.strokeText(t,x,y); ctx.fillStyle='#4a3628'; ctx.fillText(t,x,y); }
   // v1.27: the treasure map's X, once you've read it
   if (TRIP && S.day && S.day.tx && S.day.tx.map && S.day.tx.map.read && !S.day.tx.map.dug){ const m=S.day.tx.map, x=X(m.x), y=Z(m.z); ctx.strokeStyle='#c8302a'; ctx.lineWidth=4; ctx.lineCap='round'; ctx.beginPath(); ctx.moveTo(x-8,y-8); ctx.lineTo(x+8,y+8); ctx.moveTo(x+8,y-8); ctx.lineTo(x-8,y+8); ctx.stroke(); }
   // you are here
   if (!World.inside){ const px=X(player.pos.x), pz=Z(player.pos.z), f=player.face||0; ctx.save(); ctx.translate(px,pz); ctx.rotate(-f+Math.PI);
     ctx.fillStyle='#e2483d'; ctx.strokeStyle='#fff'; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(0,-9); ctx.lineTo(7,7); ctx.lineTo(0,3); ctx.lineTo(-7,7); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore(); }
   // compass
-  ctx.fillStyle='#5b4336'; ctx.font='700 14px Fredoka, sans-serif'; ctx.textAlign='center'; ctx.fillText('N', W-22, 10); ctx.beginPath(); ctx.moveTo(W-22,28); ctx.lineTo(W-27,40); ctx.lineTo(W-17,40); ctx.closePath(); ctx.fill();
+  ctx.fillStyle='#5b4336'; ctx.font='700 14px "Shantell Sans", sans-serif'; ctx.textAlign='center'; ctx.fillText('N', W-22, 10); ctx.beginPath(); ctx.moveTo(W-22,28); ctx.lineTo(W-27,40); ctx.lineTo(W-17,40); ctx.closePath(); ctx.fill();
 }
 /* v1.69 the map zooms: pinch, the mouse wheel or + and -, drag to move around once zoomed in, double-tap to zoom in there or back out.
    The view never leaves the map's edges, so the island can't be dragged off screen. Markers and names stay the same size at every zoom. */
@@ -13254,7 +13255,7 @@ const remotes=new Map();
 const EMOTE_TEXT={ wave:'Hi!', happy:'Yay!', laugh:'Haha!', heart:'Love it!', surprised:'Whoa!', sad:'Aww...', thinking:'Hmm...', sleepy:'Zzz', thanks:'Thanks!', bye:'Bye!' };
 const LOOKS=[[0xe88a6a,0x3a2a20],[0x7cc07a,0xc9a06a],[0xb08ad8,0x2a2a2a],[0xf2c64a,0x8a5a3a],[0x5a8ad8,0xe0c080],[0xe86a9a,0x6a4030]];
 function nameTag(text){
-  const cv=document.createElement('canvas'); cv.width=320; cv.height=80; const x=cv.getContext('2d'); x.font='700 40px Fredoka, sans-serif';
+  const cv=document.createElement('canvas'); cv.width=320; cv.height=80; const x=cv.getContext('2d'); fitFont(x, text, 256, 40);
   const w=Math.min(300, x.measureText(text).width+44); x.fillStyle='rgba(255,248,234,.95)'; x.strokeStyle='#e7d1a6'; x.lineWidth=5;
   x.beginPath(); x.roundRect((320-w)/2, 10, w, 60, 30); x.fill(); x.stroke(); x.fillStyle='#5b4336'; x.textAlign='center'; x.textBaseline='middle'; x.fillText(text,160,42);
   const t=new THREE.CanvasTexture(cv); t.colorSpace=THREE.SRGBColorSpace;

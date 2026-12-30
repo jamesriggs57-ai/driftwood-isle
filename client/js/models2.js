@@ -1,6 +1,6 @@
 // v0.5 models: player-designed houses (outside and inside), shops, museum, new furniture, shopkeepers, Mossby.
 import * as THREE from 'three';
-import { TAU, mulberry32 } from './util.js';
+import { TAU, mulberry32, fitFont } from './util.js';
 import { BUILD } from './content.js';
 import { asChar, M, MF, mk, G, outline, windowMat, glowMat, addGlow, FURN_BUILDERS, buildItemModel, buildAnimal } from './models.js';
 import { cottageRoof, mergeStatic, tbox, tmat, door1, window1, wallLantern, scallopAwning, bunting, barrel1, sack, pot, ivy, dormer, drapedNet, lobsterTrap, hangingVines, lushPlants, mossTop, flowerBed1 } from './cottage.js';
@@ -100,7 +100,7 @@ export function roofOn(g, style, W, D, baseY, roofC, trimC, wallKind, wallC, o={
 /* ---------- Shops and museum (outside) ---------- */
 function signBoard(text, bg='#fff1d6', fg='#5b4336', w=2.4){
   const cv=document.createElement('canvas'); cv.width=512; cv.height=128; const x=cv.getContext('2d');
-  x.fillStyle=bg; x.fillRect(0,0,512,128); x.fillStyle=fg; x.font='700 58px Fredoka, sans-serif'; x.textAlign='center'; x.textBaseline='middle'; x.fillText(text,256,68);
+  x.fillStyle=bg; x.fillRect(0,0,512,128); x.fillStyle=fg; fitFont(x, text, 460, 58); x.textAlign='center'; x.textBaseline='middle'; x.fillText(text,256,68);
   const t=new THREE.CanvasTexture(cv); t.colorSpace=THREE.SRGBColorSpace; const g=new THREE.Group();
   mk(G.box(w+0.12,w/4+0.12,0.08), M(0x8b5e3a), 0,0,0,g); mk(G.box(w,w/4,0.1), new THREE.MeshStandardMaterial({ map:t, roughness:0.8 }), 0,0,0.01,g); return g;
 }

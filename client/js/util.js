@@ -1,5 +1,14 @@
 // Shared helpers: math, seeded randomness, noise, and the game clock.
 export const TAU = Math.PI * 2;
+// v1.167 every bit of text in the game uses Shantell Sans. fitFont sets a canvas font and shrinks it a pixel at a time until the
+// text fits maxW, so signs and labels painted onto pictures stay inside their boards (the font runs wider than the old one)
+export const FONT = '"Shantell Sans", sans-serif';
+export function fitFont(x, text, maxW, size, weight = '700', min = Math.round(size * 0.55)) {
+  let fs = size; const t = String(text ?? '');
+  x.font = `${weight} ${fs}px ${FONT}`;
+  while (fs > min && x.measureText(t).width > maxW) { fs--; x.font = `${weight} ${fs}px ${FONT}`; }
+  return fs;
+}
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const lerp = (a, b, t) => a + (b - a) * t;
 export const smooth = (e0, e1, x) => { const t = clamp((x - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t); };

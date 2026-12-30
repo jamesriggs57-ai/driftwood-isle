@@ -8,7 +8,7 @@
    main.js decides what happens; this file only builds things.
    ===================================================================== */
 import * as THREE from 'three';
-import { TAU, clamp, lerp, smooth, mulberry32, hashStr, fbm, vnoise } from './util.js';
+import { TAU, clamp, lerp, smooth, mulberry32, hashStr, fbm, vnoise, fitFont } from './util.js';
 import { M, mk, G, glowMat, addGlow, ITEM_BUILDERS, buildTree } from './models.js';
 import { tmat, tbox, mergeStatic, cottageRoof, window1, door1, wallLantern, chimney1, ivy, timberFace, hangingSign, mossTop, barrel1 } from './cottage.js';
 import { buildFishInto } from './critters.js';
@@ -147,7 +147,7 @@ export function buildNurseryTank(grow=0){
   mk(G.cyl(0.04,0.04,0.04,8), M(0x8a9aa0), W/2-0.15, y0+0.05, 0, g);
   g.userData.update=(t)=>{ for (const b of bub){ const k=(t*0.35+b.userData.o)%1; b.position.y=y0+0.05+k*(Ht*0.82); b.position.x=W/2-0.15+Math.sin(t*3+b.userData.o*9)*0.03; } };
   // a little slate sign
-  const cv=document.createElement('canvas'); cv.width=256; cv.height=96; const x=cv.getContext('2d'); x.fillStyle='#3a4a48'; x.fillRect(0,0,256,96); x.fillStyle='#f4f0e0'; x.font='700 34px Fredoka, sans-serif'; x.textAlign='center'; x.textBaseline='middle'; x.fillText('Coral Nursery',128,50);
+  const cv=document.createElement('canvas'); cv.width=256; cv.height=96; const x=cv.getContext('2d'); x.fillStyle='#3a4a48'; x.fillRect(0,0,256,96); x.fillStyle='#f4f0e0'; fitFont(x, 'Coral Nursery', 236, 34); x.textAlign='center'; x.textBaseline='middle'; x.fillText('Coral Nursery',128,50);
   const t=new THREE.CanvasTexture(cv); t.colorSpace=THREE.SRGBColorSpace; mk(G.box(0.56,0.22,0.02), new THREE.MeshStandardMaterial({ map:t, roughness:0.9 }), 0, Hs-0.12, D/2+0.07, g);
   g.userData.size={ W:W+0.2, D:D+0.2 }; return g; }
 
@@ -343,7 +343,7 @@ export function buildWorkshopSite(){
   const pts=[...corners, corners[0]].map(([x,z])=>new THREE.Vector3(x,0.5,z)); g.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), str));
   for (let row=0;row<3;row++) for (let i=0;i<5-row;i++){ const l=mk(G.cyl(0.15,0.15,1.6,8), M(i%2?0x9a6a40:0x8a5a34), 0.6+(i-(4-row)/2)*0.32, 0.16+row*0.27, -0.6, g); l.rotation.x=Math.PI/2; }
   const sp=new THREE.Group(); sp.position.set(-1.8,0,D/2+0.9); g.add(sp); mk(G.box(0.08,1.2,0.08), wood, 0,0.6,0,sp);
-  const cv=document.createElement('canvas'); cv.width=256; cv.height=128; const x=cv.getContext('2d'); x.fillStyle='#f4e6c8'; x.fillRect(0,0,256,128); x.fillStyle='#5b4336'; x.font='700 30px Fredoka, sans-serif'; x.textAlign='center'; x.fillText('Future home of',128,46); x.font='700 36px Fredoka, sans-serif'; x.fillText('the Workshop!',128,92);
+  const cv=document.createElement('canvas'); cv.width=256; cv.height=128; const x=cv.getContext('2d'); x.fillStyle='#f4e6c8'; x.fillRect(0,0,256,128); x.fillStyle='#5b4336'; fitFont(x, 'Future home of', 236, 30); x.textAlign='center'; x.fillText('Future home of',128,46); fitFont(x, 'the Workshop!', 236, 36); x.fillText('the Workshop!',128,92);
   const t=new THREE.CanvasTexture(cv); t.colorSpace=THREE.SRGBColorSpace; mk(G.box(0.9,0.46,0.05), new THREE.MeshStandardMaterial({ map:t, roughness:0.85 }), 0,1.1,0.05,sp);
   g.userData.door=[0, D/2]; g.userData.size={ W, D }; g.userData.rects=[[-0.4,-1.0,1.6,-0.2]]; return g; }
 // the landmark on Old Pinewood: a huge old pine stump, mossy, with rings you could count for an afternoon

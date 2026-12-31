@@ -7967,22 +7967,37 @@ function updateSpellMark(){ const on=bookOut() && !magicMode && !cine && !dlgSta
 function spellTap(cx, cy){ if (!bookOut() || !canCast()) return false; const g=groundAtScreen(cx,cy); if (!g) return false;
   if (Math.hypot(g.x-player.pos.x, g.z-player.pos.z)>HAND_REACH) return false; castSpell(Math.floor(g.x/TC), Math.floor(g.z/TC)); return true; }
 // the spell in hand, over the cast button. v1.166 a dropdown: one button names the spell in hand, a tap opens the list of
-// every spell you know (it opens upward and scrolls if the screen is short), a tap on one picks it and closes the list.
+// every spell you know, a tap on one picks it and closes the list. v1.170 it sits at the edge of the screen on the cast
+// button's side, just above the buttons there (not out in the middle where it covered notes), the notes keep clear of it,
+// and it hides while someone is talking to you. The list opens upward, or beside the button when the screen is short.
 let spellBarEl=null, spellListOpen=false;
 function spellListShut(){ if (!spellListOpen) return; spellListOpen=false; renderSpellBar(); }
-function renderSpellBar(){ const show=bookOut() && !magicMode && CAN_EDIT; if (!spellBarEl){ if (!show) return; spellBarEl=document.createElement('div'); spellBarEl.id='spellBar'; $('#hud').appendChild(spellBarEl);
+// where the bar goes: the screen edge on the side of the action buttons, above the highest of them (below them if they
+// sit at the top), and how much room the list has
+function spellBarSpot(){ const ax=actCenter()[0], right=ax>innerWidth/2, edge=10;
+  const tops=[parseFloat(swingBtn.style.top), parseFloat(toolBtn.style.top), actCenter()[1]-48].filter(v=>isFinite(v));
+  const bots=[parseFloat(swingBtn.style.top)+72, parseFloat(toolBtn.style.top)+56, actCenter()[1]+48].filter(v=>isFinite(v));
+  const hi=tops.length ? Math.min(...tops) : innerHeight-210, lo=bots.length ? Math.max(...bots) : innerHeight-30;
+  const B=$('#bar'), barBot=B && B.offsetHeight ? B.getBoundingClientRect().bottom : 120, H=44;
+  const above=hi-8-H >= barBot+6, top=above ? hi-8-H : Math.min(lo+8, innerHeight-H-edge);
+  const up=top-barBot-12, down=innerHeight-top-edge-4;
+  return { right, edge, top, bottom:top+H, side:up<170, room:up<170 ? Math.max(110, down) : up-6 }; }
+function renderSpellBar(){ const show=bookOut() && !magicMode && CAN_EDIT && !dlgState; if (!spellBarEl){ if (!show) return; spellBarEl=document.createElement('div'); spellBarEl.id='spellBar'; $('#hud').appendChild(spellBarEl);
     spellBarEl.addEventListener('pointerdown', e=>e.stopPropagation());
     document.addEventListener('pointerdown', e=>{ if (spellListOpen && !spellBarEl.contains(e.target)) spellListShut(); }, true); }
   if (!show) spellListOpen=false;
-  spellBarEl.style.display=show?'':'none'; if (!show) return;
-  const top=parseFloat(swingBtn.style.top)||innerHeight-210;
-  spellBarEl.style.right=(innerWidth-(parseFloat(swingBtn.style.left)||innerWidth-110)+10)+'px'; spellBarEl.style.top=''; spellBarEl.style.bottom=(innerHeight-top+6)+'px';
-  const room=Math.max(110, top-140), cur=spellMode(), key=spellModes().join(',')+'|'+cur+'|'+(spellListOpen?1:0)+'|'+Math.round(room);
+  const hud=$('#hud'); spellBarEl.style.display=show?'':'none'; hud.classList.toggle('spellOut', show && !hud.matches('.layout,.building,.inbay,.inboat')); if (!show) return;
+  const P=spellBarSpot(), sa=P.right ? 'right' : 'left', sb=P.right ? 'left' : 'right';
+  spellBarEl.style[sa]=`calc(env(safe-area-inset-${sa}) + ${P.edge}px)`; spellBarEl.style[sb]='';
+  spellBarEl.classList.toggle('lft', !P.right); spellBarEl.classList.toggle('side', P.side); hud.classList.toggle('spellLft', !P.right);
+  if (P.side){ spellBarEl.style.top=P.top+'px'; spellBarEl.style.bottom=''; } else { spellBarEl.style.top=''; spellBarEl.style.bottom=(innerHeight-P.bottom)+'px'; }
+  const room=P.room, cur=spellMode(), key=spellModes().join(',')+'|'+cur+'|'+(spellListOpen?1:0)+'|'+Math.round(room)+'|'+(P.side?(P.right?'r':'l'):'u');
   if (spellBarEl.dataset.k===key) return; spellBarEl.dataset.k=key;
   const list=spellListOpen ? `<div class="spList" style="max-height:${Math.round(room)}px">${SPELLS.filter(sp=>knowsSpell(sp.id)).map(sp=>`<div class="spHd">${sp.name}</div>`+sp.modes.map(m=>`<button class="sp${m===cur?' on':''}" data-sp="${m}">${SPELL_MODE[m]}</button>`).join('')).join('')}</div>` : '';
-  spellBarEl.innerHTML=list+`<button class="sp spCur${spellListOpen?' open':''}" data-cur="1" aria-haspopup="true" aria-expanded="${spellListOpen}">${SPELL_MODE[cur]}<span class="spCaret">${spellListOpen?'&#9662;':'&#9652;'}</span></button>`;
+  spellBarEl.innerHTML=list+`<button class="sp spCur${spellListOpen?' open':''}" data-cur="1" aria-haspopup="true" aria-expanded="${spellListOpen}">${SPELL_MODE[cur]}<span class="spCaret">${P.side ? (P.right!==spellListOpen?'&#9666;':'&#9656;') : spellListOpen?'&#9662;':'&#9652;'}</span></button>`;
   spellBarEl.querySelector('[data-cur]').onclick=e=>{ e.stopPropagation(); spellListOpen=!spellListOpen; Snd.click(); renderSpellBar(); };
   spellBarEl.querySelectorAll('[data-sp]').forEach(b=>b.onclick=e=>{ e.stopPropagation(); spellSt().m=b.dataset.sp; spellListOpen=false; Snd.click(); spellTargetDirty=true; renderSpellBar(); updateActButton(); save(); });
+  const C=spellBarEl.querySelector('[data-cur]'); if (C && C.offsetWidth) hud.style.setProperty('--spellW', C.offsetWidth+'px');   // the notes keep this much clear
   const L=spellBarEl.querySelector('.spList .on'); if (L && L.scrollIntoView) L.scrollIntoView({ block:'nearest' }); }
 
 /* ---- v1.154 presets: ready-made landscapes with round edges, each small, medium or large. Pick one, tap where it goes (or

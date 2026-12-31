@@ -4,7 +4,7 @@
 html,body{margin:0}
 body{font-family:'Nunito',system-ui,sans-serif;color:var(--ink);background:var(--bg);line-height:1.6;font-size:17px;-webkit-font-smoothing:antialiased}
 a{color:inherit}
-img{display:block;max-width:100%}
+img{display:block;max-width:100%;height:auto}
 .wrap{max-width:1080px;margin:0 auto;padding:0 22px}
 h1,h2,h3,.brand,.btn{font-family:'Lilita One',system-ui,sans-serif;font-weight:400;letter-spacing:.2px}
 [hidden]{display:none!important}
@@ -47,7 +47,7 @@ h1,h2,h3,.brand,.btn{font-family:'Lilita One',system-ui,sans-serif;font-weight:4
 .more:hover{text-decoration:underline}
 
 /* game page */
-.ghero{display:grid;grid-template-columns:1fr 1.25fr;gap:40px;align-items:center;padding:24px 0 48px}
+.ghero{display:grid;grid-template-columns:1fr 1.25fr;gap:40px;align-items:center;padding-top:24px;padding-bottom:48px}
 .ghero h1{font-size:clamp(40px,6vw,64px);line-height:1;margin:6px 0 14px}
 .ghero .lead{font-size:20px;color:var(--soft);margin:0 0 24px}
 .ghero .acts{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
@@ -70,11 +70,13 @@ h1,h2,h3,.brand,.btn{font-family:'Lilita One',system-ui,sans-serif;font-weight:4
 .gallery figure{margin:0}
 .gallery figcaption{font-size:15px;color:var(--soft);margin-top:8px}
 .gallery .wide{grid-column:1/-1}
+.gallery.phones{grid-template-columns:repeat(4,1fr)}
+.gallery.phones figcaption{text-align:center}
 .devices{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
 .devices div{background:#fff;border:1px solid var(--line);border-radius:18px;padding:18px 20px}
 .devices b{display:block;font-family:'Lilita One',system-ui,sans-serif;font-weight:400;font-size:20px;margin-bottom:4px}
 .devices span{color:var(--soft);font-size:16px}
-.cta{text-align:center;padding:60px 0 70px}
+.cta{text-align:center;padding-top:60px;padding-bottom:70px}
 .cta h2{font-size:36px;margin:0 0 10px}
 .cta p{color:var(--soft);margin:0 0 22px}
 .stats{display:flex;flex-wrap:wrap;gap:28px;margin:26px 0 0}
@@ -108,7 +110,10 @@ footer a:hover{color:var(--ink)}
 @media (max-width:860px){
   .games{grid-template-columns:1fr}
   .ghero{grid-template-columns:1fr;gap:28px;padding-top:8px}
+  .ghero > *{min-width:0}
   .features,.devices,.others{grid-template-columns:1fr}
   .gallery{grid-template-columns:1fr}
+  .gallery.phones{grid-template-columns:repeat(2,1fr);gap:14px}
+  .frame.phone{border-width:5px;border-radius:22px}
   .nav .hide-s{display:none}
 }
